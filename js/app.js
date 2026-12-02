@@ -313,6 +313,10 @@ async function loadDocuments() {
       if (!document.getElementById('ocrReviewModal').classList.contains('hidden')) window.renderOcrReviewList();
     }
     renderFolderTree(); performSearch();
+
+    // TỰ ĐỘNG PHỤC HỒI VỊ TRÍ KHI NHẤN REFRESH (F5)
+    restoreViewerPositionOnRefresh();
+
   } catch (err) {
     statusBadge.textContent = "Lỗi kết nối";
     errorBox.classList.remove('hidden');
@@ -321,6 +325,35 @@ async function loadDocuments() {
 }
 
 reloadBtn.addEventListener('click', loadDocuments);
+
+// Hàm phục hồi vị trí đang xem sau khi Refresh
+function restoreViewerPositionOnRefresh() {
+  try {
+    let targetDocId = null, targetPage = 1, targetFile = null;
+    const hash = window.location.hash || "";
+    if (hash.includes('doc=')) {
+      const params = new URLSearchParams(hash.replace(/^#/, ''));
+      targetDocId = params.get('doc');
+      targetPage = parseInt(params.get('page') || '1', 10);
+      targetFile = params.get('file');
+    } else {
+      const savedState = safeGetLocal('viewer_last_state');
+      if (savedState) {
+        const parsed = JSON.parse(savedState);
+        targetDocId = parsed.docId;
+        targetPage = parsed.targetPageNum || 1;
+        targetFile = parsed.targetFileId;
+      }
+    }
+
+    if (targetDocId) {
+      const found = allDocuments.find(d => d.id === targetDocId || d.docGroupId === targetDocId);
+      if (found) {
+        window.openOriginalAtPage(found.id, targetPage, targetFile);
+      }
+    }
+  } catch (e) {}
+}
 
 // 5. Cây thư mục và danh mục
 function getFileBadgeMini(fileType) {
@@ -436,7 +469,7 @@ window.promptRenameFolderByIdx = async (fIdx) => {
   customFolders[fIdx] = newName; openFoldersState.add(newName);
   await setDoc(folderConfigDocRef, { folders: customFolders, updatedAt: Date.now() }, { merge: true }); safeSetLocal('my_custom_folders_v42', JSON.stringify(customFolders));
   for (const d of allDocuments.filter(d => (d.category || "Tài liệu chung") === oldName)) {
-    for (const idItem of (d.allDocIds || [d.id])) await updateDoc(doc(db, "tai_lieu_trien_khai", idItem), { category: newName });
+    for (const idItem of (d.allDocIds || [id])) await updateDoc(doc(db, "tai_lieu_trien_khai", idItem), { category: newName });
   }
   if (currentSelectedFolder === oldName) currentSelectedFolder = newName;
   await loadDocuments();
@@ -1118,7 +1151,6 @@ async function fetchAttachedFileBinary(docItem, fileId, onProgress) {
   if (onProgress) onProgress(`Đang tải tệp "${targetFile ? targetFile.fileName : 'đính kèm'}"...`);
 
   let snap = null;
-  // Thử tìm theo fileChunkKey trước (nếu là file mới)
   if (gId && fileId && fileId !== 'file_legacy') {
     try {
       const fileChunkKey = `${gId}_${fileId}`;
@@ -1126,7 +1158,6 @@ async function fetchAttachedFileBinary(docItem, fileId, onProgress) {
     } catch (e) {}
   }
 
-  // Nếu không có, tìm theo docGroupId hoặc docId
   if (!snap || snap.empty) {
     const queryGroupId = docItem.docGroupId || docItem.id;
     if (queryGroupId) {
@@ -1171,14 +1202,20 @@ window.downloadOrOpenFile = async (docId, mode = 'download', specificFileId = nu
 };
 
 window.openOriginalAtPage = async (docId, targetPageNum = 1, targetFileId = null) => {
-  const item = allDocuments.find(x => x.id === docId); if (!item) return;
-  selectedDocIdInTree = docId;
+  const item = allDocuments.find(x => x.id === docId || x.docGroupId === docId); if (!item) return;
+  selectedDocIdInTree = item.id;
   renderFolderTree();
   activeViewerDoc = item;
   pdfState.activeKw1 = searchInput1.value.trim();
   pdfState.activeKw2 = searchInput2.value.trim();
   isRawTextMode = false;
   pendingAutoMarkReviewedOnSave = false;
+
+  // Ghi nhớ vị trí đang xem vào URL Hash & LocalStorage để khi F5 khôi phục chính xác
+  try {
+    safeSetLocal('viewer_last_state', JSON.stringify({ docId: item.id, targetPageNum, targetFileId }));
+    window.location.hash = `#doc=${item.id}&page=${targetPageNum || 1}&file=${targetFileId || ''}`;
+  } catch (e) {}
 
   const modal = document.getElementById('originalViewerModal');
   modal.classList.remove('hidden'); modal.classList.add('flex');
@@ -1226,6 +1263,22 @@ window.switchViewerAttachedFile = async (fileId) => {
   await loadAndDisplayViewerFile(fileObj, 1);
 };
 
+// ĐIỀU KHIỂN HỘP GHI CHÚ TRONG SUỐT Ở GÓC
+window.toggleFloatingNote = (show) => {
+  const noteBox = document.getElementById('floatingNoteBox');
+  const noteBtn = document.getElementById('floatingNoteBtn');
+  if (!noteBox || !noteBtn) return;
+  if (show) {
+    noteBox.classList.remove('hidden');
+    noteBtn.classList.add('hidden');
+    safeSetLocal('floating_note_minimized', 'false');
+  } else {
+    noteBox.classList.add('hidden');
+    noteBtn.classList.remove('hidden');
+    safeSetLocal('floating_note_minimized', 'true');
+  }
+};
+
 async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
   cleanupContinuousPdfObserver();
   revokeActiveViewerBlobUrls();
@@ -1251,6 +1304,28 @@ async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
 
   if (activeFileMetaBadge) {
     activeFileMetaBadge.textContent = fileObj ? `${fileObj.fileName} (${(fileObj.fileSize / 1024).toFixed(0)} KB)` : "Văn bản trực tiếp";
+  }
+
+  // TỰ ĐỘNG BẬT HỘP GHI CHÚ TRONG SUỐT Ở GÓC NẾU CÓ TEXT
+  const noteBox = document.getElementById('floatingNoteBox');
+  const noteBtn = document.getElementById('floatingNoteBtn');
+  const noteContent = document.getElementById('floatingNoteContent');
+  const directNotePage = (activeViewerDoc?.indexedPages || []).find(p => p.isNote);
+
+  if (directNotePage && directNotePage.rawText && directNotePage.rawText.trim()) {
+    const highlightedNote = highlightBothKeywordsInPlainText(directNotePage.rawText.trim(), pdfState.activeKw1, pdfState.activeKw2, true);
+    noteContent.innerHTML = highlightedNote;
+    const isMinimized = safeGetLocal('floating_note_minimized') === 'true';
+    if (isMinimized) {
+      noteBox.classList.add('hidden');
+      noteBtn.classList.remove('hidden');
+    } else {
+      noteBox.classList.remove('hidden');
+      noteBtn.classList.add('hidden');
+    }
+  } else {
+    noteBox.classList.add('hidden');
+    noteBtn.classList.add('hidden');
   }
 
   if (isAdmin()) {
@@ -1431,10 +1506,17 @@ window.goToPdfPage = async (val) => {
   const p = parseInt(val, 10); if (isNaN(p)) return;
   pdfState.activePdfPage = p;
 
-  // Đổi màu nút vàng trên thanh công cụ lập tức
   if (pdfState.onPageChangeCallback) {
     pdfState.onPageChangeCallback(p);
   }
+
+  // Cập nhật vị trí lưu để F5 luôn đúng trang
+  try {
+    if (activeViewerDoc) {
+      safeSetLocal('viewer_last_state', JSON.stringify({ docId: activeViewerDoc.id, targetPageNum: p, targetFileId: activeViewerFileItem?.fileId }));
+      window.location.hash = `#doc=${activeViewerDoc.id}&page=${p}&file=${activeViewerFileItem?.fileId || ''}`;
+    }
+  } catch (e) {}
 
   if (!isRawTextMode && pdfState.activePdfInstance) {
     const clamped = Math.max(1, Math.min(p, pdfState.activePdfInstance.numPages));
@@ -1456,6 +1538,18 @@ window.closeViewerModal = () => {
   revokeActiveViewerBlobUrls();
   const m = document.getElementById('originalViewerModal');
   m.classList.add('hidden'); m.classList.remove('flex');
+
+  // Đóng hộp ghi chú
+  const noteBox = document.getElementById('floatingNoteBox');
+  const noteBtn = document.getElementById('floatingNoteBtn');
+  if (noteBox) noteBox.classList.add('hidden');
+  if (noteBtn) noteBtn.classList.add('hidden');
+
+  // Xóa vị trí lưu trong URL khi đóng modal
+  try {
+    safeSetLocal('viewer_last_state', '');
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+  } catch (e) {}
 };
 
 function applyNonPdfZoomAndRotation() {
