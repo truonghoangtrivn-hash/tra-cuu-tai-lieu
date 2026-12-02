@@ -1,9 +1,9 @@
 // ========================================================
 // FILE: js/viewer.js
-// HOÀN THIỆN NHẢY TRANG TỨC THÌ 100% & RÚT GỌN NÚT CHỌN TRANG KHỚP
-// 1. Nhảy thẳng 0 giây đến đúng Trang đích (vd: Trang 82/626) và khóa vào ô Highlight
-// 2. Rút gọn nút chọn trang thành [★ Trang 82] [Trang 81] [Trang 80] khi bài có 1 tệp
-// 3. Tự động cập nhật số trang hiện tại khi người dùng lăn chuột cuộn đọc
+// BƯỚC 3: KẾT NỐI ĐỒNG BỘ THANH GHI CHÚ TRANG BÊN TRÁI THEO THỜI GIAN THỰC
+// 1. Khi mở tài liệu hoặc chuyển tệp: Tự động nạp danh sách ghi chú theo thứ tự trang
+// 2. Khi lăn chuột cuộn trang hoặc nhảy trang: Tự động cập nhật "Tự động gắn vào: Trang X"
+// 3. Làm sáng thẻ ghi chú ở thanh bên trái ngay khi cuộn đọc tới trang có ghi chú đó
 // ========================================================
 
 import { 
@@ -113,7 +113,7 @@ window.downloadOrOpenFile = async (docId, mode = 'download', specificFileId = nu
   }
 };
 
-// 3. Mở Trình đọc tài liệu (Viewer) tại vị trí trang chính xác
+// 3. Mở Trình đọc tài liệu (Viewer) tại vị trí trang chính xác & Hiển thị Thanh Ghi chú bên trái
 window.openOriginalAtPage = async (docId, targetPageNum = 1, targetFileId = null) => {
   const item = state.allDocuments.find(x => x.id === docId || x.docGroupId === docId); 
   if (!item) return;
@@ -138,6 +138,16 @@ window.openOriginalAtPage = async (docId, targetPageNum = 1, targetFileId = null
   if (modal) {
     modal.classList.remove('hidden'); 
     modal.classList.add('flex');
+  }
+
+  // Trên PC mở sẵn Thanh Ghi chú bên trái, trên Mobile thu gọn để trang PDF rộng 100%
+  if (window.toggleLeftPageNotesPanel) {
+    if (window.innerWidth < 768) {
+      window.toggleLeftPageNotesPanel(false);
+    } else {
+      const wasCollapsed = safeGetLocal('left_notes_panel_collapsed') === 'true';
+      window.toggleLeftPageNotesPanel(!wasCollapsed);
+    }
   }
 
   const vTitle = document.getElementById('viewerTitle');
@@ -218,6 +228,10 @@ export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
   pdfState.activeViewerRotation = 0;
   state.activeDocZoom = 1.0;
   state.isRawTextMode = false;
+
+  // Đồng bộ ngay Thanh Ghi chú theo trang bên trái
+  if (window.renderLeftPageNotesSidebar) window.renderLeftPageNotesSidebar();
+  if (window.updateLeftSidebarCurrentPageIndicator) window.updateLeftSidebarCurrentPageIndicator(targetPageNum || 1);
 
   const pdfControls = document.getElementById('pdfControls');
   const matchedPagesBar = document.getElementById('matchedPagesBar');
@@ -317,7 +331,6 @@ export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
         pdfCanvasWrapper.classList.add('flex');
       }
       await buildContinuousPdfPagesLayout(targetPageNum || 1, true);
-      // Gắn tương tác Bút vẽ & Khoanh hộp cho tất cả các trang
       pdfState.cachedPdfSlotElements.forEach((slotEl, idx) => {
         setupDrawingInteractionsForSlot(slotEl, idx + 1);
       });
@@ -367,7 +380,7 @@ export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
   }
 }
 
-// 7. Đồng bộ vị trí trang đang xem và các nút gợi ý khớp gọn gàng
+// 7. Đồng bộ vị trí trang đang xem lên cả Thanh trên cùng VÀ Thanh Ghi chú bên trái
 pdfState.onPageChangeCallback = (newPageNum) => {
   document.querySelectorAll('.page-chip-btn').forEach(btn => {
     const isCurrent = parseInt(btn.dataset.page, 10) === newPageNum && (!btn.dataset.filename || btn.dataset.filename === state.activeViewerFileItem?.fileName);
@@ -386,6 +399,11 @@ pdfState.onPageChangeCallback = (newPageNum) => {
     } else {
       countBadge.classList.add('hidden');
     }
+  }
+
+  // Tự động cập nhật số trang hiện tại cho Thanh Ghi chú bên trái
+  if (window.updateLeftSidebarCurrentPageIndicator) {
+    window.updateLeftSidebarCurrentPageIndicator(newPageNum);
   }
 };
 
@@ -437,7 +455,6 @@ export function renderViewerMatchedPageChips(item, activePage) {
       ? 'bg-amber-400 text-slate-950 font-extrabold shadow' 
       : (isDistant ? 'bg-slate-900 text-slate-400 border border-slate-800 hover:bg-slate-800' : 'bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700');
     
-    // Rút gọn nhãn thành "Trang 82" khi bài chỉ có 1 tệp
     let chipLabel = `Trang ${rp.pageNum}`;
     if (rp.pageObj?.sheetName) {
       chipLabel = `Sheet: ${rp.pageObj.sheetName}`;
