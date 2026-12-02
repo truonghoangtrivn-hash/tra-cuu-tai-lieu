@@ -42,6 +42,9 @@ let activeDocZoom = 1.0, isRawTextMode = false;
 let isSideBySideOpen = false, sideEditorMode = 'page', lastLoadedSidePageText = "", lastLoadedSidePageNum = 1, pendingAutoMarkReviewedOnSave = false;
 let activeRankedMatchedPages = [];
 
+// Trạng thái bôi đen văn bản để Highlight & Note
+let selectedAnnotationState = null;
+
 // 2. Tham chiếu các phần tử giao diện
 const fileInput = document.getElementById('fileInput'), docTitle = document.getElementById('docTitle'), docContent = document.getElementById('docContent');
 const charCount = document.getElementById('charCount'), saveBtn = document.getElementById('saveBtn');
@@ -146,7 +149,7 @@ window.handleLogout = async () => {
   try { await signOut(auth); } catch (err) {}
 };
 
-// 4. Quản lý lịch sử tìm kiếm & Gợi ý tự động (Autocomplete DataList)
+// 4. Lịch sử tìm kiếm & Gợi ý tự động (Autocomplete)
 function renderSearchHistoryDatalists() {
   try {
     const h1 = JSON.parse(safeGetLocal('search_history_kw1') || '[]');
@@ -182,7 +185,6 @@ function updatePendingOcrReviewBadge() {
   if (badge) badge.textContent = `${allDocuments.filter(d => isPdfOrImageDoc(d) && !d.textReviewed).length}`;
 }
 
-// Hàm nhận diện thẻ tệp: Cho phép tên tệp chứa thoải mái dấu gạch ngang "-"
 function parsePageOrFileHeader(headerLine) {
   const line = (headerLine || "").trim();
   if (/^\[Ghi chú văn bản\]/i.test(line)) {
@@ -298,7 +300,9 @@ async function loadDocuments() {
         groupedMap.set(groupKey, {
           ...item, title: cleanTitle, category: item.category || "Tài liệu chung",
           textReviewed: Boolean(item.textReviewed), textReviewedAt: item.textReviewedAt || null,
-          allDocIds: [item.id], parts: [{ index: inferredPartIdx, text: item.content || "" }], filesList
+          allDocIds: [item.id], parts: [{ index: inferredPartIdx, text: item.content || "" }], 
+          filesList,
+          annotations: Array.isArray(item.annotations) ? item.annotations : []
         });
       } else {
         const ex = groupedMap.get(groupKey);
@@ -310,6 +314,7 @@ async function loadDocuments() {
         if (item.textReviewed) ex.textReviewed = true;
         if (item.textReviewedAt) ex.textReviewedAt = item.textReviewedAt;
         if (Array.isArray(item.filesList) && item.filesList.length > 0) ex.filesList = item.filesList;
+        if (Array.isArray(item.annotations) && item.annotations.length > 0) ex.annotations = item.annotations;
       }
     });
 
@@ -353,7 +358,6 @@ async function loadDocuments() {
 
 reloadBtn.addEventListener('click', loadDocuments);
 
-// Phục hồi vị trí đang xem sau khi Refresh
 function restoreViewerPositionOnRefresh() {
   try {
     let targetDocId = null, targetPage = 1, targetFile = null;
@@ -775,8 +779,7 @@ window.openEditPostModal = async (docId) => {
 
   renderUploadQueueUI();
   const m = document.getElementById('uploadModal');
-  m.classList.remove('hidden');
-  m.classList.add('flex');
+  m.classList.remove('hidden'); m.classList.add('flex');
 };
 
 function resetUploadFormFields() {
@@ -905,7 +908,8 @@ saveBtn.addEventListener('click', async () => {
         filesList: savedFilesMetaList, indexVersion: 2, textReviewed: isReviewed,
         textReviewedAt: isReviewed ? nowStr : (existingDoc?.textReviewedAt || null),
         content: textChunks[tIdx], createdAt: existingDoc?.createdAt || nowStr,
-        createdAtMs: baseMs, timestamp: serverTimestamp()
+        createdAtMs: baseMs, timestamp: serverTimestamp(),
+        annotations: existingDoc?.annotations || []
       });
       createdMainDocIds.push(mainRef.id);
     }
@@ -1235,12 +1239,13 @@ window.openOriginalAtPage = async (docId, targetPageNum = 1, targetFileId = null
   selectedDocIdInTree = item.id;
   renderFolderTree();
   activeViewerDoc = item;
+  pdfState.activeViewerDoc = item;
   pdfState.activeKw1 = searchInput1.value.trim();
   pdfState.activeKw2 = searchInput2.value.trim();
   isRawTextMode = false;
   pendingAutoMarkReviewedOnSave = false;
 
-  // Ghi nhớ chính xác vị trí vào URL Hash & LocalStorage
+  // Ghi nhớ vị trí vào URL Hash & LocalStorage
   try {
     safeSetLocal('viewer_last_state', JSON.stringify({ docId: item.id, targetPageNum, targetFileId }));
     window.location.hash = `#doc=${item.id}&page=${targetPageNum || 1}&file=${targetFileId || ''}`;
@@ -1252,6 +1257,7 @@ window.openOriginalAtPage = async (docId, targetPageNum = 1, targetFileId = null
   document.getElementById('viewerTitle').textContent = item.title;
   document.getElementById('viewerTitle').title = item.title;
 
+  updateViewerNotesCountBadge();
   renderViewerAttachedFilesTabs(item, targetFileId);
 
   const files = item.filesList || [];
@@ -1259,6 +1265,7 @@ window.openOriginalAtPage = async (docId, targetPageNum = 1, targetFileId = null
   if (targetFileId) selectedFile = files.find(f => f.fileId === targetFileId);
   if (!selectedFile && files.length > 0) selectedFile = files[0];
 
+  pdfState.activeViewerFileItem = selectedFile;
   await loadAndDisplayViewerFile(selectedFile, targetPageNum);
 };
 
@@ -1288,11 +1295,244 @@ window.switchViewerAttachedFile = async (fileId) => {
   const files = activeViewerDoc.filesList || [];
   const fileObj = files.find(f => f.fileId === fileId);
   if (!fileObj) return;
+  pdfState.activeViewerFileItem = fileObj;
   renderViewerAttachedFilesTabs(activeViewerDoc, fileId);
   await loadAndDisplayViewerFile(fileObj, 1);
 };
 
-// Điều khiển Hộp Ghi chú nhỏ trong suốt ở góc
+// 10. Quản lý Highlight người đọc tự chọn & Sổ tay Note
+function updateViewerNotesCountBadge() {
+  const badge = document.getElementById('viewerNotesCountBadge');
+  if (!badge) return;
+  const count = (activeViewerDoc?.annotations || []).length;
+  badge.textContent = `${count}`;
+}
+
+async function saveDocAnnotationsToCloud(docItem) {
+  if (!docItem) return;
+  const annots = docItem.annotations || [];
+  for (const docId of (docItem.allDocIds || [docItem.id])) {
+    try {
+      await updateDoc(doc(db, "tai_lieu_trien_khai", docId), { annotations: annots });
+    } catch (e) {
+      console.error("Lỗi lưu ghi chú:", e);
+    }
+  }
+  updateViewerNotesCountBadge();
+}
+
+// Bắt sự kiện quét chọn chữ (bôi đen) trên tài liệu
+function setupTextSelectionListener() {
+  const container = document.getElementById('viewerScrollContainer');
+  if (!container) return;
+
+  const handleSelection = () => {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return;
+
+    const selectedText = sel.toString().trim();
+    if (!selectedText || selectedText.length < 2) return;
+
+    const range = sel.getRangeAt(0);
+    let pageNum = pdfState.activePdfPage || 1;
+    let node = range.commonAncestorContainer;
+    if (node.nodeType === Node.TEXT_NODE) node = node.parentElement;
+
+    // Tìm số trang từ vùng chọn
+    const slot = node.closest('.pdf-page-slot');
+    if (slot && slot.dataset.pageNum) {
+      pageNum = parseInt(slot.dataset.pageNum, 10);
+    } else {
+      const rawDiv = node.closest('[id^="raw-page-"]');
+      if (rawDiv) {
+        const m = rawDiv.id.match(/raw-page-(\d+)/);
+        if (m) pageNum = parseInt(m[1], 10);
+      }
+    }
+
+    const rect = range.getBoundingClientRect();
+    if (!rect || rect.width === 0) return;
+
+    selectedAnnotationState = {
+      text: selectedText,
+      pageNum,
+      fileId: activeViewerFileItem?.fileId || null,
+      fileName: activeViewerFileItem?.fileName || null
+    };
+
+    const tb = document.getElementById('selectionToolbar');
+    if (tb) {
+      tb.style.top = `${Math.max(12, rect.top - 46)}px`;
+      tb.style.left = `${Math.max(10, Math.min(window.innerWidth - 250, rect.left + rect.width / 2 - 120))}px`;
+      tb.classList.remove('hidden');
+    }
+  };
+
+  container.addEventListener('mouseup', handleSelection);
+  container.addEventListener('touchend', () => setTimeout(handleSelection, 200));
+
+  document.addEventListener('mousedown', (e) => {
+    const tb = document.getElementById('selectionToolbar');
+    if (tb && !tb.classList.contains('hidden') && !tb.contains(e.target)) {
+      const addModal = document.getElementById('addNoteQuickModal');
+      if (addModal && !addModal.classList.contains('hidden')) return;
+      window.closeSelectionToolbar();
+    }
+  });
+}
+
+window.closeSelectionToolbar = () => {
+  const tb = document.getElementById('selectionToolbar');
+  if (tb) tb.classList.add('hidden');
+};
+
+// Áp dụng tô màu highlight tự chọn (Vàng, Xanh, Tím)
+window.applySelectedHighlight = async (color = 'yellow') => {
+  if (!selectedAnnotationState || !activeViewerDoc) return;
+  const newAnnot = {
+    id: "ann_" + Date.now() + "_" + Math.random().toString(36).substring(2, 6),
+    text: selectedAnnotationState.text,
+    color,
+    note: "",
+    pageNum: selectedAnnotationState.pageNum,
+    fileId: selectedAnnotationState.fileId,
+    fileName: selectedAnnotationState.fileName,
+    createdAt: new Date().toLocaleString('vi-VN'),
+    createdBy: auth.currentUser?.email?.replace(/@tailieu\.local$/, '') || "User"
+  };
+
+  if (!Array.isArray(activeViewerDoc.annotations)) activeViewerDoc.annotations = [];
+  activeViewerDoc.annotations.push(newAnnot);
+
+  await saveDocAnnotationsToCloud(activeViewerDoc);
+
+  // Vẽ lại trang PDF ngay lập tức
+  if (pdfState.activePdfInstance && !isRawTextMode) {
+    const slot = document.getElementById(`pdf-page-slot-${selectedAnnotationState.pageNum}`);
+    if (slot) slot.dataset.rendered = "false";
+    await renderSinglePdfPageSlot(selectedAnnotationState.pageNum, false);
+  } else {
+    populateRawTextViewWithPageAnchors(activeViewerDoc, pdfState.activeKw1, pdfState.activeKw2);
+  }
+
+  window.closeSelectionToolbar();
+  window.getSelection()?.removeAllRanges();
+};
+
+// Mở hộp thoại nhập Note nhanh
+window.openAddNoteModalFromSelection = () => {
+  if (!selectedAnnotationState) return;
+  const modal = document.getElementById('addNoteQuickModal');
+  document.getElementById('addNoteSelectedTextPreview').textContent = selectedAnnotationState.text;
+  document.getElementById('addNoteInputContent').value = "";
+  modal.classList.remove('hidden'); modal.classList.add('flex');
+  window.closeSelectionToolbar();
+  setTimeout(() => document.getElementById('addNoteInputContent').focus(), 100);
+};
+
+window.closeAddNoteModal = () => {
+  const modal = document.getElementById('addNoteQuickModal');
+  modal.classList.add('hidden'); modal.classList.remove('flex');
+};
+
+window.saveAnnotationNoteSubmit = async () => {
+  if (!selectedAnnotationState || !activeViewerDoc) return;
+  const noteContent = cleanAndNormalizeVietnameseText(document.getElementById('addNoteInputContent').value.trim());
+  const checkedColor = document.querySelector('input[name="noteColorPick"]:checked')?.value || 'yellow';
+
+  const newAnnot = {
+    id: "ann_" + Date.now() + "_" + Math.random().toString(36).substring(2, 6),
+    text: selectedAnnotationState.text,
+    color: checkedColor,
+    note: noteContent,
+    pageNum: selectedAnnotationState.pageNum,
+    fileId: selectedAnnotationState.fileId,
+    fileName: selectedAnnotationState.fileName,
+    createdAt: new Date().toLocaleString('vi-VN'),
+    createdBy: auth.currentUser?.email?.replace(/@tailieu\.local$/, '') || "User"
+  };
+
+  if (!Array.isArray(activeViewerDoc.annotations)) activeViewerDoc.annotations = [];
+  activeViewerDoc.annotations.push(newAnnot);
+
+  await saveDocAnnotationsToCloud(activeViewerDoc);
+
+  // Vẽ lại trang PDF
+  if (pdfState.activePdfInstance && !isRawTextMode) {
+    const slot = document.getElementById(`pdf-page-slot-${selectedAnnotationState.pageNum}`);
+    if (slot) slot.dataset.rendered = "false";
+    await renderSinglePdfPageSlot(selectedAnnotationState.pageNum, false);
+  } else {
+    populateRawTextViewWithPageAnchors(activeViewerDoc, pdfState.activeKw1, pdfState.activeKw2);
+  }
+
+  window.closeAddNoteModal();
+  window.getSelection()?.removeAllRanges();
+};
+
+// Sổ tay ghi chú (Xem toàn bộ Note trong bài đăng)
+window.toggleNotesNotebookModal = (show = true) => {
+  const modal = document.getElementById('notesNotebookModal');
+  if (!modal) return;
+  if (!show) {
+    modal.classList.add('hidden'); modal.classList.remove('flex');
+    return;
+  }
+
+  const container = document.getElementById('notesNotebookListContainer');
+  const annots = activeViewerDoc?.annotations || [];
+
+  if (annots.length === 0) {
+    container.innerHTML = `<div class="text-xs text-slate-500 italic text-center py-10 bg-white rounded-xl border border-slate-200">Chưa có đoạn highlight hoặc ghi chú nào. Hãy quét chọn văn bản trên tài liệu để tạo ghi chú mới!</div>`;
+  } else {
+    container.innerHTML = annots.map((ann, idx) => {
+      const colorIcon = ann.color === 'green' ? '🟢' : (ann.color === 'purple' ? '🟣' : '🟡');
+      const pageLabel = ann.pageNum ? `Trang ${ann.pageNum}` : 'Văn bản';
+      const fileLabel = ann.fileName ? ` • ${escapeHtml(ann.fileName)}` : '';
+      return `
+        <div class="bg-white border border-slate-200 rounded-xl p-3 shadow-sm hover:border-sky-400 transition cursor-pointer space-y-1.5" onclick="window.jumpToAnnotationLocation(${ann.pageNum || 1}, '${ann.fileId || ''}')">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-bold text-slate-800 flex items-center gap-1">
+              <span>${colorIcon}</span> <span class="text-sky-700 bg-sky-50 px-2 py-0.5 rounded">${pageLabel}${fileLabel}</span>
+            </span>
+            <div class="flex items-center gap-2">
+              <span class="text-[10px] text-slate-400">${escapeHtml(ann.createdAt || '')}</span>
+              <button type="button" onclick="event.stopPropagation(); window.deleteUserAnnotation('${ann.id}')" class="text-slate-400 hover:text-red-600 px-1 font-bold text-xs" title="Xóa ghi chú này">✕</button>
+            </div>
+          </div>
+          <p class="text-xs text-slate-600 italic bg-slate-50 p-2 rounded-lg border border-slate-100 line-clamp-2">"${escapeHtml(ann.text)}"</p>
+          ${ann.note ? `<div class="text-xs text-slate-900 font-medium whitespace-pre-wrap pl-1 border-l-2 border-sky-500">📝 ${escapeHtml(ann.note)}</div>` : ''}
+        </div>`;
+    }).join('');
+  }
+
+  modal.classList.remove('hidden'); modal.classList.add('flex');
+};
+
+window.jumpToAnnotationLocation = async (pageNum, fileId) => {
+  window.toggleNotesNotebookModal(false);
+  if (fileId && activeViewerFileItem?.fileId !== fileId) {
+    await window.switchViewerAttachedFile(fileId);
+  }
+  await window.goToPdfPage(pageNum);
+};
+
+window.deleteUserAnnotation = async (annId) => {
+  if (!activeViewerDoc || !confirm("Bạn có chắc muốn xóa highlight/ghi chú này không?")) return;
+  activeViewerDoc.annotations = (activeViewerDoc.annotations || []).filter(a => a.id !== annId);
+  await saveDocAnnotationsToCloud(activeViewerDoc);
+
+  if (pdfState.activePdfInstance && !isRawTextMode) {
+    cleanupContinuousPdfObserver();
+    await buildContinuousPdfPagesLayout(pdfState.activePdfPage, false);
+  } else {
+    populateRawTextViewWithPageAnchors(activeViewerDoc, pdfState.activeKw1, pdfState.activeKw2);
+  }
+
+  window.toggleNotesNotebookModal(true);
+};
+
+// 11. Hộp Ghi chú nhỏ trong suốt ở góc
 window.toggleFloatingNote = (show) => {
   const noteBox = document.getElementById('floatingNoteBox');
   const noteBtn = document.getElementById('floatingNoteBtn');
@@ -1313,6 +1553,7 @@ async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
   revokeActiveViewerBlobUrls();
 
   activeViewerFileItem = fileObj;
+  pdfState.activeViewerFileItem = fileObj;
   pdfState.activePdfPage = targetPageNum || 1;
   pdfState.activeViewerRotation = 0;
   activeDocZoom = 1.0;
@@ -1335,7 +1576,7 @@ async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
     activeFileMetaBadge.textContent = fileObj ? `${fileObj.fileName} (${(fileObj.fileSize / 1024).toFixed(0)} KB)` : "Văn bản trực tiếp";
   }
 
-  // Tự động bật Hộp Ghi chú trong suốt ở góc nếu bài đăng có text
+  // Tự động bật Hộp Ghi chú trong suốt ở góc nếu có text
   const noteBox = document.getElementById('floatingNoteBox');
   const noteBtn = document.getElementById('floatingNoteBtn');
   const noteContent = document.getElementById('floatingNoteContent');
@@ -1437,7 +1678,7 @@ async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
   }
 }
 
-// 10. Cập nhật vị trí trang đang xem và đồng bộ nút bấm
+// 12. Cập nhật vị trí trang đang xem và đồng bộ nút bấm
 pdfState.onPageChangeCallback = (newPageNum) => {
   document.querySelectorAll('.page-chip-btn').forEach(btn => {
     const isCurrent = parseInt(btn.dataset.page, 10) === newPageNum && (!btn.dataset.filename || btn.dataset.filename === activeViewerFileItem?.fileName);
@@ -1572,6 +1813,8 @@ window.closeViewerModal = () => {
   if (noteBox) noteBox.classList.add('hidden');
   if (noteBtn) noteBtn.classList.add('hidden');
 
+  window.closeSelectionToolbar();
+
   try {
     safeSetLocal('viewer_last_state', '');
     history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -1647,5 +1890,7 @@ window.deleteDocument = async (id) => {
   } catch (err) { alert("Lỗi khi xóa: " + err.message); }
 };
 
-// Khởi chạy phân quyền ban đầu
+// Khởi chạy phân quyền ban đầu và trình quét chọn chữ
 applyRolePermissionsUI();
+setupTextSelectionListener();
+
