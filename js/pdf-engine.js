@@ -5,7 +5,7 @@ import {
   convertLegacyVietnameseEncoding, cleanAndNormalizeVietnameseText, 
   toVietnameseLowerNFC, removeAccents, escapeRegExp 
 } from "./config.js";
-import { parseSearchBoxQuery, findBestProximityCluster } from "./search-engine.js";
+import { parseSearchBoxQuery, findBestProximityCluster, buildPhraseMatcher } from "./search-engine.js";
 
 // 1. Quản lý trạng thái PDF tập trung
 export const pdfState = {
@@ -15,6 +15,8 @@ export const pdfState = {
   activeViewerRotation: 0,
   activeKw1: "",
   activeKw2: "",
+  activeViewerDoc: null,
+  activeViewerFileItem: null,
   pdfUnitWidth: 595,
   pdfUnitHeight: 842,
   isProgrammaticScrolling: false,
@@ -77,7 +79,7 @@ export function updateActivePageIndicators(newPageNum) {
   }
 }
 
-// 5. Khởi tạo khung hiển thị cuộn liên tục (Hỗ trợ mượt mà tài liệu lớn > 600 trang)
+// 5. Khởi tạo khung hiển thị cuộn liên tục cho các trang PDF
 export async function buildContinuousPdfPagesLayout(initialPageNum = 1, scrollToHighlight = true) {
   if (!pdfState.activePdfInstance) return;
   cleanupContinuousPdfObserver();
@@ -110,7 +112,6 @@ export async function buildContinuousPdfPagesLayout(initialPageNum = 1, scrollTo
   const slotList = [];
 
   for (let p = 1; p <= numPages; p++) {
-    // Sửa lỗi: Luôn dùng pdfState.pdfUnitWidth và pdfState.pdfUnitHeight chống ReferenceError
     const uSize = perPageUnitSizes[p] || { w: pdfState.pdfUnitWidth, h: pdfState.pdfUnitHeight };
     const slot = document.createElement('div');
     slot.id = `pdf-page-slot-${p}`;
@@ -119,13 +120,13 @@ export async function buildContinuousPdfPagesLayout(initialPageNum = 1, scrollTo
     slot.dataset.unitH = String(uSize.h);
     slot.dataset.rendered = "false";
     slot.dataset.renderedScale = String(pdfState.activePdfScale);
-    slot.className = "pdf-page-slot relative shadow-2xl bg-white border border-slate-300 mx-auto shrink-0";
+    slot.className = "pdf-page-slot relative shadow-2xl bg-white border border-slate-300 mx-auto shrink-0 select-text";
     slot.style.width = `${Math.round(uSize.w * pdfState.activePdfScale)}px`;
     slot.style.height = `${Math.round(uSize.h * pdfState.activePdfScale)}px`;
     slot.innerHTML = `
       <div class="pdf-page-placeholder absolute inset-0 flex items-center justify-center text-xs font-semibold text-slate-400 select-none">Trang ${p} / ${numPages}</div>
       <canvas class="pdf-page-canvas block relative z-[1]"></canvas>
-      <div class="pdf-page-overlay absolute inset-0 pointer-events-none overflow-hidden z-[10]"></div>
+      <div class="pdf-page-overlay absolute inset-0 overflow-hidden z-[10]"></div>
       <div class="bg-slate-900/75 text-amber-300 text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded shadow pointer-events-none absolute bottom-2 right-2 z-[15]">Trang ${p} / ${numPages}</div>`;
     frag.appendChild(slot);
     slotList.push(slot);
@@ -157,7 +158,7 @@ export async function buildContinuousPdfPagesLayout(initialPageNum = 1, scrollTo
   pdfState.cachedPdfSlotElements.forEach(slotEl => pdfState.pdfIntersectionObserver.observe(slotEl));
 }
 
-// 6. Vẽ một trang PDF và tính toán tọa độ khung highlight chuẩn xác
+// 6. Vẽ trang PDF, highlight tự động và kích hoạt lớp chọn chữ TextLayer
 export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster = false) {
   if (!pdfState.activePdfInstance) return;
   const slotEl = document.getElementById(`pdf-page-slot-${pageNum}`);
@@ -243,14 +244,20 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
     let fullPageNFC = "", fullPageASCII = "", lastXEnd = null, lastY = null;
     const nfcCharToItemMap = [], asciiCharToItemMap = [], decodedItemStrings = new Array(items.length).fill("");
 
+    // Tạo lớp TextLayer vô hình cho phép quét chọn chữ bằng chuột/ngón tay
+    const textLayerDiv = document.createElement('div');
+    textLayerDiv.className = 'pdf-text-layer';
+    textLayerDiv.dataset.page = String(pageNum);
+
     for (let i = 0; i < items.length; i++) {
-      const rawDecoded = convertLegacyVietnameseEncoding(items[i].str || "").normalize('NFC');
+      const it = items[i];
+      const rawDecoded = convertLegacyVietnameseEncoding(it.str || "").normalize('NFC');
       decodedItemStrings[i] = rawDecoded;
       if (!rawDecoded) continue;
 
-      const x = items[i].transform ? items[i].transform[4] : null;
-      const y = items[i].transform ? items[i].transform[5] : null;
-      const fontH = items[i].transform ? Math.max(6, Math.hypot(items[i].transform[2], items[i].transform[3])) : 10;
+      const x = it.transform ? it.transform[4] : null;
+      const y = it.transform ? it.transform[5] : null;
+      const fontH = it.transform ? Math.max(6, Math.hypot(it.transform[2], it.transform[3])) : 10;
 
       if ((lastY !== null && y !== null && Math.abs(y - lastY) > fontH * 0.65) || (lastXEnd !== null && x !== null && (x - lastXEnd) > fontH * 0.22)) {
         if (!fullPageNFC.endsWith(" ")) { fullPageNFC += " "; nfcCharToItemMap.push({ itemIdx: i, charIdx: 0, itemLen: 1, isVirtualSpace: true }); }
@@ -263,10 +270,24 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
         for (let k = 0; k < chNFC.length; k++) { fullPageNFC += chNFC[k]; nfcCharToItemMap.push({ itemIdx: i, charIdx: c, itemLen }); }
         for (let k = 0; k < chASCII.length; k++) { fullPageASCII += chASCII[k]; asciiCharToItemMap.push({ itemIdx: i, charIdx: c, itemLen }); }
       }
-      if (x !== null) lastXEnd = x + (items[i].width || (rawDecoded.length * fontH * 0.5));
+      if (x !== null) lastXEnd = x + (it.width || (rawDecoded.length * fontH * 0.5));
       if (y !== null) lastY = y;
+
+      // Đưa từng đoạn chữ vào lớp chọn chữ
+      const tx = pdfjsLib.Util.transform(cssViewport.transform, it.transform);
+      const span = document.createElement('span');
+      span.textContent = rawDecoded;
+      span.dataset.page = String(pageNum);
+      span.style.left = `${tx[4]}px`;
+      span.style.top = `${tx[5] - fontH * 0.86}px`;
+      span.style.fontSize = `${fontH}px`;
+      span.style.fontFamily = 'sans-serif';
+      textLayerDiv.appendChild(span);
     }
 
+    overlayDiv.appendChild(textLayerDiv);
+
+    // 6.1. Vẽ các khung Highlight tìm kiếm tự động
     const q1 = parseSearchBoxQuery(pdfState.activeKw1);
     const q2 = parseSearchBoxQuery(pdfState.activeKw2);
     const pdfKws = [], seenPdfTerm = new Set();
@@ -325,7 +346,7 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
           let startRatio = totalMeasured > 0 ? (startWidthMeasured / totalMeasured) : (seg.minChar / seg.itemLen);
           let subRatio = totalMeasured > 0 ? (subWidthMeasured / totalMeasured) : ((seg.maxChar - seg.minChar + 1) / seg.itemLen);
 
-          // KHÓA TRẦN ĐỘ RỘNG: Chống lỗi kéo dài do căn lề justified
+          // Khóa trần chiều rộng chống tràn lề
           const charCount = Math.max(1, seg.maxChar - seg.minChar + 1);
           const maxAllowedRatio = (charCount / Math.max(1, seg.itemLen)) * 1.15;
           subRatio = Math.min(subRatio, maxAllowedRatio);
@@ -341,16 +362,8 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
           }
 
           rawRects.push({
-            left: subX, 
-            right: subX + subWidth, 
-            top: tx[5] - fontHeight * 0.86, 
-            bottom: tx[5] + fontHeight * 0.24,
-            baselineY: tx[5], 
-            fontH: fontHeight, 
-            charStart: startIdx, 
-            charEnd: endIdx + 1, 
-            boxNum, 
-            boxClass
+            left: subX, right: subX + subWidth, top: tx[5] - fontHeight * 0.86, bottom: tx[5] + fontHeight * 0.24,
+            baselineY: tx[5], fontH: fontHeight, charStart: startIdx, charEnd: endIdx + 1, boxNum, boxClass
           });
         });
 
@@ -415,6 +428,73 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
         totalBoxesDrawn++;
       });
     });
+
+    // 6.2. Vẽ các đoạn Highlight & Note do NGƯỜI ĐỌC TỰ TẠO
+    if (pdfState.activeViewerDoc && Array.isArray(pdfState.activeViewerDoc.annotations)) {
+      const curFileId = pdfState.activeViewerFileItem?.fileId;
+      const userAnnots = pdfState.activeViewerDoc.annotations.filter(a => {
+        return (!a.pageNum || a.pageNum === pageNum) && (!a.fileId || !curFileId || a.fileId === curFileId);
+      });
+
+      userAnnots.forEach(ann => {
+        if (!ann.text) return;
+        const annMatcher = buildPhraseMatcher(ann.text);
+        if (!annMatcher) return;
+
+        const rxAnn = new RegExp(annMatcher.regex.source, 'giu');
+        let aMatch;
+        while ((aMatch = rxAnn.exec(targetPageStr)) !== null) {
+          const sIdx = aMatch.index, eIdx = aMatch.index + aMatch[0].length - 1;
+          const aSegments = new Map();
+          for (let pos = sIdx; pos <= eIdx; pos++) {
+            const mapInfo = nfcCharToItemMap[pos] || asciiCharToItemMap[pos];
+            if (!mapInfo || mapInfo.isVirtualSpace) continue;
+            if (!aSegments.has(mapInfo.itemIdx)) {
+              aSegments.set(mapInfo.itemIdx, { minChar: mapInfo.charIdx, maxChar: mapInfo.charIdx });
+            } else {
+              const seg = aSegments.get(mapInfo.itemIdx);
+              seg.minChar = Math.min(seg.minChar, mapInfo.charIdx);
+              seg.maxChar = Math.max(seg.maxChar, mapInfo.charIdx);
+            }
+          }
+
+          aSegments.forEach((seg, itemIdx) => {
+            const item = items[itemIdx], itemStr = decodedItemStrings[itemIdx] || "";
+            if (!item || !item.transform || !itemStr) return;
+            const tx = pdfjsLib.Util.transform(cssViewport.transform, item.transform);
+            const fontHeight = Math.max(6, Math.hypot(tx[2], tx[3]));
+            const fullItemWidth = (item.width ? item.width * renderScaleSnapshot : fontHeight * (itemStr.length * 0.52));
+            const subRatio = (seg.maxChar - seg.minChar + 1) / Math.max(1, itemStr.length);
+            const startRatio = seg.minChar / Math.max(1, itemStr.length);
+            const subX = tx[4] + fullItemWidth * startRatio;
+            const subWidth = Math.max(4, fullItemWidth * subRatio);
+
+            const userBox = document.createElement('div');
+            const colorClass = ann.color === 'green' ? 'pdf-user-box-green' : (ann.color === 'purple' ? 'pdf-user-box-purple' : 'pdf-user-box-yellow');
+            userBox.className = `${colorClass} shadow-sm`;
+            userBox.style.left = `${subX - 1}px`;
+            userBox.style.top = `${tx[5] - fontHeight * 0.86 - 1}px`;
+            userBox.style.width = `${subWidth + 2}px`;
+            userBox.style.height = `${fontHeight * 1.1 + 2}px`;
+            userBox.title = ann.note ? `📝 Ghi chú: ${ann.note}` : `Đoạn đã highlight`;
+            userBox.onclick = (e) => {
+              e.stopPropagation();
+              if (window.showUserAnnotationDetails) window.showUserAnnotationDetails(ann.id);
+            };
+
+            // Nếu có gắn note, hiển thị ghim icon
+            if (ann.note) {
+              const pin = document.createElement('span');
+              pin.className = "note-pin-badge -top-2.5 -right-2 absolute pointer-events-auto";
+              pin.textContent = "📝";
+              userBox.appendChild(pin);
+            }
+
+            overlayDiv.appendChild(userBox);
+          });
+        }
+      });
+    }
 
     let bestClusterBoxEl = firstHighlightBoxEl;
     if (termHitGroupsOnPage.length >= 2) {
