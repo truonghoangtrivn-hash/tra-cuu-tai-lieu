@@ -114,7 +114,7 @@ export async function buildContinuousPdfPagesLayout(initialPageNum = 1, scrollTo
   const slotList = [];
 
   for (let p = 1; p <= numPages; p++) {
-    const uSize = perPageUnitSizes[p] || { w: pdfState.pdfUnitWidth, h: pdfState.pdfUnitHeight };
+    const uSize = perPageUnitSizes[p] || { w: pdfUnitWidth, h: pdfUnitHeight };
     const slot = document.createElement('div');
     slot.id = `pdf-page-slot-${p}`;
     slot.dataset.pageNum = String(p);
@@ -142,10 +142,10 @@ export async function buildContinuousPdfPagesLayout(initialPageNum = 1, scrollTo
   updateActivePageIndicators(targetPage);
 
   const targetSlot = document.getElementById(`pdf-page-slot-${targetPage}`);
-  if (targetSlot) {
+  if (targetSlot && viewerScrollEl) {
     pdfState.isProgrammaticScrolling = true;
-    targetSlot.scrollIntoView({ behavior: 'auto', block: 'start' });
-    setTimeout(() => { pdfState.isProgrammaticScrolling = false; }, 120);
+    viewerScrollEl.scrollTop = Math.max(0, targetSlot.offsetTop - 15);
+    setTimeout(() => { pdfState.isProgrammaticScrolling = false; }, 800);
   }
 
   await renderSinglePdfPageSlot(targetPage, scrollToHighlight);
@@ -160,7 +160,7 @@ export async function buildContinuousPdfPagesLayout(initialPageNum = 1, scrollTo
   pdfState.cachedPdfSlotElements.forEach(slotEl => pdfState.pdfIntersectionObserver.observe(slotEl));
 }
 
-// 6. Vẽ một trang PDF và tính toán tọa độ khung highlight chuẩn xác
+// 6. Vẽ một trang PDF và tính toán tọa độ khung highlight (ĐÃ KHÓA TRẦN CHỐNG KÉO DÀI)
 export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster = false) {
   if (!pdfState.activePdfInstance) return;
   const slotEl = document.getElementById(`pdf-page-slot-${pageNum}`);
@@ -321,7 +321,6 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
           hlMeasureCtx.font = `100px ${(st && st.fontFamily) ? st.fontFamily : 'serif'}`;
           const totalMeasured = hlMeasureCtx.measureText(itemStr).width;
           
-          // Tính toán chính xác theo tỷ lệ ký tự để chống kéo dài khung
           const matchedSubStr = itemStr.slice(seg.minChar, seg.maxChar + 1);
           const subWidthMeasured = hlMeasureCtx.measureText(matchedSubStr).width;
           const startWidthMeasured = hlMeasureCtx.measureText(itemStr.slice(0, seg.minChar)).width;
@@ -329,12 +328,21 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
           let startRatio = totalMeasured > 0 ? (startWidthMeasured / totalMeasured) : (seg.minChar / seg.itemLen);
           let subRatio = totalMeasured > 0 ? (subWidthMeasured / totalMeasured) : ((seg.maxChar - seg.minChar + 1) / seg.itemLen);
 
-          // Khóa trần: Chiều rộng khung không được vượt quá tỷ lệ ký tự thực tế
-          const maxAllowedRatio = Math.max(0.08, ((seg.maxChar - seg.minChar + 1) / Math.max(1, seg.itemLen)) * 1.15);
+          // KHÓA TRẦN ĐỘ RỘNG: Chống lỗi căn lề dồn khoảng trắng
+          const charCount = Math.max(1, seg.maxChar - seg.minChar + 1);
+          const maxAllowedRatio = (charCount / Math.max(1, seg.itemLen)) * 1.15;
           subRatio = Math.min(subRatio, maxAllowedRatio);
 
-          const subX = tx[4] + fullItemWidth * startRatio;
-          const subWidth = Math.max(4, fullItemWidth * subRatio);
+          let subX = tx[4] + fullItemWidth * startRatio;
+          let subWidth = Math.max(4, fullItemWidth * subRatio);
+
+          // Khóa trần theo pixel đo được từ canvas thật
+          if (totalMeasured > 0 && fontHeight > 0) {
+            const realPixelEstimate = (subWidthMeasured / 100) * fontHeight * 1.15;
+            if (subWidth > realPixelEstimate * 1.35) {
+              subWidth = Math.max(realPixelEstimate, charCount * fontHeight * 0.55);
+            }
+          }
 
           rawRects.push({
             left: subX, 
@@ -350,11 +358,10 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
           });
         });
 
-        // Gộp các từ liền kề trong cùng cụm (ngưỡng khoảng cách hẹp chống hút từ thừa)
         const mergedWordRects = [];
         for (const r of rawRects) {
           const prev = mergedWordRects[mergedWordRects.length - 1];
-          if (prev && Math.abs(prev.baselineY - r.baselineY) <= Math.max(prev.fontH, r.fontH) * 0.45 && (r.left - prev.right) <= Math.max(prev.fontH, r.fontH) * 0.85) {
+          if (prev && Math.abs(prev.baselineY - r.baselineY) <= Math.max(prev.fontH, r.fontH) * 0.45 && (r.left - prev.right) <= Math.max(prev.fontH, r.fontH) * 0.75) {
             prev.left = Math.min(prev.left, r.left);
             prev.right = Math.max(prev.right, r.right);
             prev.top = Math.min(prev.top, r.top);
@@ -379,7 +386,7 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
       const mergedBoxRects = [];
       for (const r of list) {
         const prev = mergedBoxRects[mergedBoxRects.length - 1];
-        if (prev && Math.abs(prev.baselineY - r.baselineY) <= Math.max(prev.fontH, r.fontH) * 0.45 && (r.charStart - prev.charEnd <= 2) && (r.left - prev.right <= Math.max(prev.fontH, r.fontH) * 0.75)) {
+        if (prev && Math.abs(prev.baselineY - r.baselineY) <= Math.max(prev.fontH, r.fontH) * 0.45 && (r.charStart - prev.charEnd <= 2) && (r.left - prev.right <= Math.max(prev.fontH, r.fontH) * 0.65)) {
           prev.left = Math.min(prev.left, r.left);
           prev.right = Math.max(prev.right, r.right);
           prev.top = Math.min(prev.top, r.top);
