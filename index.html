@@ -332,6 +332,10 @@
             <button type="button" onclick="window.zoomPdf(0.15)" class="w-7 h-7 bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-slate-200 rounded font-bold flex items-center justify-center cursor-pointer select-none">+</button>
           </div>
           <div class="flex items-center justify-end gap-1 sm:gap-1.5 shrink-0 ml-auto lg:ml-0 flex-wrap">
+            <!-- NÚT BẬT CHẾ ĐỘ VẼ & ĐÁNH DẤU TRỰC TIẾP -->
+            <button type="button" id="viewerToggleDrawingBtn" onclick="window.toggleDrawingMode()" class="h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-emerald-600/30 hover:bg-emerald-600 text-emerald-200 hover:text-white border border-emerald-500/50 text-[11px] sm:text-xs font-bold transition whitespace-nowrap cursor-pointer">
+              <span>🎨 Vẽ & Đánh dấu</span>
+            </button>
             <button type="button" id="viewerNotesNotebookBtn" onclick="window.toggleNotesNotebookModal()" class="h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-sky-600/30 hover:bg-sky-600 text-sky-200 hover:text-white border border-sky-500/50 text-[11px] sm:text-xs font-bold transition whitespace-nowrap cursor-pointer">
               <span>📒 Sổ tay Note</span> <span id="viewerNotesCountBadge" class="bg-sky-500 text-white font-extrabold px-1 rounded-full text-[10px]">0</span>
             </button>
@@ -407,7 +411,7 @@
           </div>
         </aside>
 
-        <!-- HỘP GHI CHÚ TRONG SUỐT Ở GÓC (XUỐNG DÒNG WHITESPACE-PRE-WRAP) -->
+        <!-- HỘP GHI CHÚ TRONG SUỐT Ở GÓC -->
         <div id="floatingNoteBox" class="hidden absolute bottom-4 right-4 z-30 max-w-sm sm:max-w-md w-[88%] bg-slate-950/80 backdrop-blur-md text-slate-100 border border-slate-700/80 rounded-xl shadow-2xl p-3.5 transition-all duration-200">
           <div class="flex items-center justify-between gap-2 border-b border-slate-800 pb-2 mb-2">
             <span class="text-xs font-bold text-amber-300 flex items-center gap-1.5">
@@ -420,12 +424,11 @@
           <div id="floatingNoteContent" class="text-xs leading-relaxed max-h-48 overflow-y-auto pr-1 text-slate-200 space-y-1 whitespace-pre-wrap font-sans"></div>
         </div>
 
-        <!-- NÚT MỞ LẠI HỘP GHI CHÚ KHI ĐÃ THU GỌN -->
         <button type="button" id="floatingNoteBtn" onclick="window.toggleFloatingNote(true)" class="hidden absolute bottom-4 right-4 z-30 px-3 py-1.5 rounded-full bg-slate-900/90 hover:bg-slate-800 text-amber-300 border border-amber-500/50 shadow-2xl text-xs font-bold backdrop-blur-md flex items-center gap-1.5 cursor-pointer transition">
           <span>📝 Xem ghi chú văn bản</span>
         </button>
 
-        <!-- THANH CÔNG CỤ MINI KHI BÔI ĐEN VĂN BẢN (FLOATING HIGHLIGHT TOOLBAR) -->
+        <!-- THANH CÔNG CỤ MINI NỔI KHI BÔI ĐEN CHỮ -->
         <div id="selectionToolbar" class="hidden fixed z-50 bg-slate-950/95 backdrop-blur-md text-white border border-slate-700 px-2 py-1.5 rounded-xl shadow-2xl flex items-center gap-1.5 text-xs animate-in fade-in duration-150">
           <span class="text-[10px] text-slate-400 font-bold px-1 hidden sm:inline">Tô màu:</span>
           <button type="button" onclick="window.applySelectedHighlight('yellow')" class="w-6 h-6 rounded-full bg-amber-300 hover:scale-110 active:scale-95 transition shadow-sm border border-amber-400" title="Tô màu vàng"></button>
@@ -437,11 +440,43 @@
           </button>
           <button type="button" onclick="window.closeSelectionToolbar()" class="text-slate-400 hover:text-white px-1 text-sm font-bold leading-none cursor-pointer">&times;</button>
         </div>
+
+        <!-- THANH CÔNG CỤ VẼ TỰ DO & KHOANH HỘP TRỰC TIẾP (DRAWING TOOLBAR) -->
+        <div id="drawingToolbar" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-40 bg-slate-950/95 backdrop-blur-md text-white border border-slate-700/80 px-3 py-1.5 rounded-2xl shadow-2xl flex items-center gap-2 text-xs">
+          <div class="flex items-center gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-800">
+            <button type="button" id="btnDrawFreehand" onclick="window.setDrawTool('freehand')" class="draw-tool-btn active px-2.5 py-1 rounded-md text-[11px] font-bold transition flex items-center gap-1">
+              <span>🖌 Bút tự do</span>
+            </button>
+            <button type="button" id="btnDrawBox" onclick="window.setDrawTool('box')" class="draw-tool-btn px-2.5 py-1 rounded-md text-[11px] font-bold text-slate-300 hover:text-white transition flex items-center gap-1">
+              <span>▢ Khoanh hộp</span>
+            </button>
+            <button type="button" id="btnDrawEraser" onclick="window.setDrawTool('eraser')" class="draw-tool-btn px-2 py-1 rounded-md text-[11px] font-bold text-slate-300 hover:text-red-400 transition" title="Xóa nét vẽ hoặc hộp khoanh">
+              <span>🧹 Tẩy</span>
+            </button>
+          </div>
+
+          <div class="h-5 w-[1px] bg-slate-700 mx-0.5"></div>
+
+          <!-- Bảng 3 màu dạ quang vẽ -->
+          <div class="flex items-center gap-1.5">
+            <button type="button" id="drawColorYellow" onclick="window.setDrawColor('yellow')" class="draw-color-btn active w-5 h-5 rounded-full bg-amber-300 border border-amber-400 cursor-pointer shadow" title="Màu vàng dạ quang"></button>
+            <button type="button" id="drawColorGreen" onclick="window.setDrawColor('green')" class="draw-color-btn w-5 h-5 rounded-full bg-emerald-400 border border-emerald-500 cursor-pointer shadow" title="Màu xanh dạ quang"></button>
+            <button type="button" id="drawColorRed" onclick="window.setDrawColor('red')" class="draw-color-btn w-5 h-5 rounded-full bg-rose-400 border border-rose-500 cursor-pointer shadow" title="Màu đỏ dạ quang"></button>
+          </div>
+
+          <div class="h-5 w-[1px] bg-slate-700 mx-0.5"></div>
+
+          <button type="button" id="btnSaveDrawingsCloud" onclick="window.saveCurrentDrawingsToCloud()" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] shadow-sm flex items-center gap-1 transition cursor-pointer">
+            <span>💾 Lưu nét vẽ</span>
+          </button>
+          <button type="button" onclick="window.toggleDrawingMode(false)" class="text-slate-400 hover:text-white px-1 text-sm font-bold leading-none cursor-pointer" title="Đóng chế độ vẽ">&times;</button>
+        </div>
+
       </div>
     </div>
   </div>
 
-  <!-- MODAL: NHẬP NOTE NHANH GẮN LIỀN ĐOẠN CHỮ VỪA CHỌN -->
+  <!-- MODAL: NHẬP NOTE NHANH -->
   <div id="addNoteQuickModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px] hidden items-center justify-center p-3 sm:p-4 z-[70]">
     <div class="bg-white rounded-xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
       <div class="bg-slate-900 text-white px-4 py-3 flex justify-between items-center">
@@ -475,7 +510,7 @@
     </div>
   </div>
 
-  <!-- MODAL: SỔ TAY GHI CHÚ (XEM TOÀN BỘ NOTE ĐÃ LƯU TRONG BÀI ĐĂNG) -->
+  <!-- MODAL: SỔ TAY GHI CHÚ -->
   <div id="notesNotebookModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px] hidden items-center justify-center p-3 sm:p-4 z-[60]">
     <div class="bg-white rounded-xl max-w-xl w-full max-h-[85vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
       <div class="bg-slate-900 text-white px-4 sm:px-5 py-3.5 flex justify-between items-center shrink-0">
@@ -487,9 +522,7 @@
         </div>
         <button type="button" onclick="window.toggleNotesNotebookModal(false)" class="text-slate-400 hover:text-white text-2xl font-bold leading-none cursor-pointer">&times;</button>
       </div>
-      <div id="notesNotebookListContainer" class="flex-1 overflow-y-auto p-4 space-y-2.5 bg-slate-50/50">
-        <!-- Render danh sách Note -->
-      </div>
+      <div id="notesNotebookListContainer" class="flex-1 overflow-y-auto p-4 space-y-2.5 bg-slate-50/50"></div>
       <div class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center text-xs text-slate-500 italic shrink-0">
         <span>Bấm vào ghi chú để tự động nhảy đến đúng trang</span>
         <button type="button" onclick="window.toggleNotesNotebookModal(false)" class="h-8 px-4 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-semibold cursor-pointer">Đóng</button>
