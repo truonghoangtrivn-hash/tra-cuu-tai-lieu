@@ -1,22 +1,24 @@
 // ========================================================
 // FILE: js/search.js
-// BƯỚC B (HOÀN THIỆN): TRÍCH ĐOẠN TRỌN CÂU & CHỐNG ÉP CHỮ TIÊU ĐỀ
-// 1. Lấy trọn vẹn [Câu trước] + [Từ khóa tô màu] + [Câu sau] theo dấu chấm câu
-// 2. Rút gọn nhãn trang để Tiêu đề bài đăng luôn hiển thị to, rõ 100%
+// BƯỚC C2: HOÀN TẤT QUÉT 100% CÙNG TRANG & 2 TRANG LIỀN KỀ
+// 1. Hạng 1 (Ưu tiên đầu bảng): 2 từ khóa cách nhau <= 20 từ hoặc cùng câu (trên 1 trang hoặc nối 2 trang liền kề)
+// 2. Hạng 2 (Vẫn tính đầy đủ): 2 từ khóa nằm xa (> 20 từ) nhưng trong CÙNG 1 TRANG hoặc 2 TRANG LIỀN KỀ (Trang N & N+1)
+// 3. Hiển thị nhãn rõ ràng: "Cùng đoạn (X từ)", "Cùng trang (cách X từ)", "2 trang liền kề (Trang N-N+1)"
 // ========================================================
 
 import { 
   auth, db, tagConfigDocRef, setDoc, BM25_K1, BM25_B, 
-  PROXIMITY_CLOSE_WORDS, safeGetLocal, safeSetLocal, 
-  toVietnameseLowerNFC, removeAccents, escapeHtml 
+  safeGetLocal, safeSetLocal, toVietnameseLowerNFC, 
+  removeAccents, escapeHtml 
 } from "./firebase-config.js";
 
 import { state, isAdmin, setSelectedTag, updateCustomTags } from "./state.js";
 import { renderFolderTree, renderPostFilesBadgePills, getFileBadgeMini } from "./folder-tree.js";
 
 import { 
-  buildPhraseMatcher, parseSearchBoxQuery, findTermOccurrencesInPage, 
-  findPhraseOccurrencesInPage, findBestProximityCluster, computeProximityPageScore, 
+  STRICT_PROXIMITY_WORDS, buildPhraseMatcher, parseSearchBoxQuery, 
+  findTermOccurrencesInPage, findPhraseOccurrencesInPage, 
+  findBestProximityCluster, computeProximityPageScore, 
   highlightBothKeywordsInPlainText, debounce 
 } from "./search-engine.js";
 
@@ -163,7 +165,7 @@ window.clearSearchBox = (boxNum) => {
   performSearch(); 
 };
 
-// 6. Định dạng nhãn khoảng cách gọn gàng (Không lặp lại tên file dài gây ép chữ tiêu đề)
+// 6. Định dạng nhãn khoảng cách rõ ràng (Phân biệt: Cùng đoạn <= 20 từ, Cùng trang, và 2 trang liền kề)
 export function formatProximityBadgeLabel(bestMatch, totalTerms) {
   if (!bestMatch || !bestMatch.cluster) return `🎯 Trang 1`;
   const c = bestMatch.cluster;
@@ -174,14 +176,25 @@ export function formatProximityBadgeLabel(bestMatch, totalTerms) {
     : (pageObj?.isNote ? `Ghi chú` : `Trang ${bestMatch.pageNum || 1}`);
 
   if (totalTerms <= 1) return `${exactTag} • ${shortLoc}`;
-  if (bestMatch.isCrossPage) return `🎯 Nối đoạn (${c.gapWords} từ) • ${shortLoc}`;
+
+  // Trường hợp vắt qua 2 trang liền kề (Trang N và Trang N+1)
+  if (bestMatch.isCrossPage) {
+    const pairLabel = `Trang ${bestMatch.pageNum}-${bestMatch.crossNextPage || (bestMatch.pageNum + 1)}`;
+    return bestMatch.isCloseMatch 
+      ? `🎯 Nối 2 trang (${c.gapWords} từ) • ${pairLabel}` 
+      : `📍 2 trang liền kề (cách ${c.gapWords} từ) • ${pairLabel}`;
+  }
+
+  // Trường hợp nằm trong cùng 1 trang
   if (c.gapWords === 0 && c.lineBreaks === 0) return `${exactTag} • Liền câu • ${shortLoc}`;
-  if (c.lineBreaks === 0) return `${exactTag} • Cùng dòng (${c.gapWords} từ) • ${shortLoc}`;
-  if (c.sentenceBreaks === 0) return `🎯 Cùng đoạn (${c.gapWords} từ) • ${shortLoc}`;
-  return bestMatch.isCloseMatch ? `🎯 Cách ${c.gapWords} từ • ${shortLoc}` : `📍 Cách xa (${c.gapWords} từ) • ${shortLoc}`;
+  if (c.lineBreaks === 0 && c.gapWords <= STRICT_PROXIMITY_WORDS) return `${exactTag} • Cùng dòng (${c.gapWords} từ) • ${shortLoc}`;
+  if (c.sentenceBreaks === 0 && c.gapWords <= 28) return `🎯 Cùng câu (${c.gapWords} từ) • ${shortLoc}`;
+  return bestMatch.isCloseMatch 
+    ? `🎯 Cùng đoạn (${c.gapWords} từ) • ${shortLoc}` 
+    : `📍 Cùng trang (cách ${c.gapWords} từ) • ${shortLoc}`;
 }
 
-// 7. THUẬT TOÁN TÌM RANH GIỚI DẤU CHẤM CÂU ĐỂ LẤY TRỌN VẸN CÂU NGỮ CẢNH
+// 7. Tìm ranh giới dấu chấm câu để lấy trọn vẹn câu ngữ cảnh
 function findSentenceBoundaries(text, startChar, endChar, maxLookback = 180, maxLookahead = 220) {
   let s = Math.max(0, startChar - maxLookback);
   if (s > 0) {
@@ -211,7 +224,7 @@ function findSentenceBoundaries(text, startChar, endChar, maxLookback = 180, max
   return { s, e };
 }
 
-// 8. TRÍCH ĐOẠN NGỮ CẢNH TRỌN CÂU (SMART SNIPPET)
+// 8. Trích đoạn ngữ cảnh trọn câu (Smart Snippet)
 export function buildProximitySnippetHtml(bestMatch, kw1, kw2) {
   const text = bestMatch?.snippetSourceText || "", c = bestMatch?.cluster;
   if (!text || !c) return "";
@@ -232,7 +245,7 @@ export function buildProximitySnippetHtml(bestMatch, kw1, kw2) {
   return highlightBothKeywordsInPlainText(rawSnippet, kw1, kw2, true);
 }
 
-// 9. Thuật toán tra cứu 2 từ khóa kết hợp Khóa chặt theo Thẻ (Tags) & Thư mục
+// 9. Thuật toán tra cứu 2 từ khóa: Quét 100% Cùng 1 trang & 2 trang liền kề (kể cả gần <= 20 từ và xa > 20 từ)
 export function performSearch() {
   if (!auth.currentUser) return;
   const searchInput1 = document.getElementById('searchInput1');
@@ -291,6 +304,7 @@ export function performSearch() {
     filteredDocs.forEach(d => {
       const pages = d.indexedPages || [], pCache = docPageTermCache.get(d.id) || [], exactMatches = [], fuzzyMatches = [];
 
+      // 9.1. Quét trên CÙNG 1 TRANG (Tính cả gần <= 20 từ và xa > 20 từ trên trang đó)
       for (let i = 0; i < pages.length; i++) {
         const pObj = pages[i], perTerm = pCache[i];
         let allPresent = true, anyFuzzy = false, bm25Secondary = 0; 
@@ -317,35 +331,76 @@ export function performSearch() {
         }
       }
 
+      // 9.2. Quét trên 2 TRANG LIỀN KỀ NHAU (Trang N và Trang N+1: Tính cả nối đoạn gần <= 20 từ lẫn nằm xa nhau trên 2 trang liền kề)
       if (K >= 2) {
-        const exactPageSet = new Set(exactMatches.map(m => m.pageNum));
+        const singlePageMatchedNums = new Set(exactMatches.map(m => `${m.pageObj.fileName || ''}__${m.pageNum}`));
         for (let i = 0; i < pages.length - 1; i++) {
           const pA = pages[i], pB = pages[i + 1];
-          if (exactPageSet.has(pA.pageNum) || exactPageSet.has(pB.pageNum)) continue;
-          const perA = pCache[i], perB = pCache[i + 1]; 
-          let unionExactOk = true;
-          for (let t = 0; t < K; t++) {
-            if (!(perA[t].hits.length > 0 && !perA[t].isFuzzy) && !(perB[t].hits.length > 0 && !perB[t].isFuzzy)) { 
-              unionExactOk = false; break; 
-            }
-          }
-          if (!unionExactOk) continue;
+          // Chỉ ghép 2 trang liền kề của cùng một tệp tài liệu
+          if ((pA.fileName || "") !== (pB.fileName || "") || pA.isNote || pB.isNote) continue;
+          if (singlePageMatchedNums.has(`${pA.fileName || ''}__${pA.pageNum}`) && singlePageMatchedNums.has(`${pB.fileName || ''}__${pB.pageNum}`)) continue;
 
-          const tailA = pA.rawText.slice(-2200), headB = pB.rawText.slice(0, 2200), bridgeText = `${tailA}\n${headB}`;
-          const bridgeObj = { rawText: bridgeText, nfcLowerText: toVietnameseLowerNFC(bridgeText), asciiLowerText: removeAccents(bridgeText) };
+          const perA = pCache[i], perB = pCache[i + 1]; 
+          let unionPresent = true, unionAnyFuzzy = false;
+          for (let t = 0; t < K; t++) {
+            const hasInA = perA[t].hits.length > 0;
+            const hasInB = perB[t].hits.length > 0;
+            if (!hasInA && !hasInB) { 
+              unionPresent = false; break; 
+            }
+            const exactInA = hasInA && !perA[t].isFuzzy;
+            const exactInB = hasInB && !perB[t].isFuzzy;
+            if (!exactInA && !exactInB) unionAnyFuzzy = true;
+          }
+          if (!unionPresent) continue;
+
+          // Lấy TOÀN BỘ 100% nội dung của Trang N và Trang N+1 để dù 2 từ khóa nằm xa nhau trên 2 trang liền kề vẫn luôn được tính!
+          const fullA = pA.rawText || "";
+          const fullB = pB.rawText || "";
+          const bridgeText = `${fullA}\n${fullB}`;
+          const bridgeObj = { 
+            rawText: bridgeText, 
+            nfcLowerText: `${pA.nfcLowerText || toVietnameseLowerNFC(fullA)}\n${pB.nfcLowerText || toVietnameseLowerNFC(fullB)}`, 
+            asciiLowerText: `${pA.asciiLowerText || removeAccents(fullA)}\n${pB.asciiLowerText || removeAccents(fullB)}` 
+          };
+
           const bridgeGroups = []; 
           let bridgeOk = true;
           for (let t = 0; t < K; t++) { 
-            const bh = findPhraseOccurrencesInPage(bridgeObj, combinedTerms[t].matcher); 
-            if (bh.length === 0) { bridgeOk = false; break; } 
-            bridgeGroups.push(bh); 
+            const tr = findTermOccurrencesInPage(bridgeObj, combinedTerms[t]); 
+            if (tr.hits.length === 0) { bridgeOk = false; break; } 
+            bridgeGroups.push(tr.hits); 
           }
           if (!bridgeOk) continue;
 
           const bridgeCluster = findBestProximityCluster(bridgeText, bridgeGroups);
-          if (bridgeCluster && bridgeCluster.startChar < tailA.length && bridgeCluster.endChar > tailA.length) {
-            const scored = computeProximityPageScore({ cluster: bridgeCluster, totalTerms: K, box1Exact: false, box2Exact: false, bm25Secondary: 1.0, isCrossPage: true });
-            exactMatches.push({ pageObj: pA, pageNum: pA.pageNum, score: scored.score, isCloseMatch: scored.isCloseMatch, cluster: bridgeCluster, isCrossPage: true, crossNextPage: pB.pageNum, snippetSourceText: bridgeText });
+          // Đảm bảo cụm từ thực sự vắt qua Trang A và Trang B
+          if (bridgeCluster && bridgeCluster.startChar < fullA.length && bridgeCluster.endChar > fullA.length) {
+            const b1Exact = q1.terms.length > 0 ? (bridgeGroups[0] ? bridgeGroups[0].some(h => h.isExact) : false) : false;
+            const b2Exact = q2.terms.length > 0 ? (bridgeGroups[K - 1] ? bridgeGroups[K - 1].some(h => h.isExact) : false) : false;
+            const scored = computeProximityPageScore({ 
+              cluster: bridgeCluster, 
+              totalTerms: K, 
+              box1Exact: b1Exact, 
+              box2Exact: b2Exact, 
+              bm25Secondary: 1.2, 
+              isCrossPage: true 
+            });
+
+            const crossMatchObj = { 
+              pageObj: pA, 
+              pageNum: pA.pageNum, 
+              score: scored.score, 
+              isCloseMatch: scored.isCloseMatch, 
+              cluster: bridgeCluster, 
+              isCrossPage: true, 
+              crossNextPage: pB.pageNum, 
+              crossNextPageObj: pB,
+              snippetSourceText: bridgeText 
+            };
+
+            if (!unionAnyFuzzy) exactMatches.push(crossMatchObj);
+            else fuzzyMatches.push(crossMatchObj);
           }
         }
       }
@@ -357,6 +412,26 @@ export function performSearch() {
         }
       });
 
+      // Xây dựng danh sách trang khớp cho thanh điều hướng trong Viewer (bao gồm cả 2 trang liền kề)
+      const buildRankedPagesForViewer = (matchesList) => {
+        const res = [], seenP = new Set();
+        matchesList.forEach(m => {
+          const k1 = `${m.pageObj?.fileName || ''}__${m.pageNum}`;
+          if (!seenP.has(k1)) {
+            seenP.add(k1);
+            res.push({ pageNum: m.pageNum, pageObj: m.pageObj, isCloseMatch: m.isCloseMatch, gapWords: m.cluster.gapWords });
+          }
+          if (m.isCrossPage && m.crossNextPage) {
+            const k2 = `${m.pageObj?.fileName || ''}__${m.crossNextPage}`;
+            if (!seenP.has(k2)) {
+              seenP.add(k2);
+              res.push({ pageNum: m.crossNextPage, pageObj: m.crossNextPageObj || m.pageObj, isCloseMatch: m.isCloseMatch, gapWords: m.cluster.gapWords });
+            }
+          }
+        });
+        return res;
+      };
+
       if (exactMatches.length > 0) {
         exactMatches.sort((a, b) => b.score - a.score || a.pageNum - b.pageNum);
         const bestMatch = exactMatches[0];
@@ -366,7 +441,7 @@ export function performSearch() {
           firstFileId: matchingFile ? matchingFile.fileId : null,
           pageCount: exactMatches.length, 
           isFuzzy: false,
-          rankedPages: exactMatches.map(m => ({ pageNum: m.pageNum, pageObj: m.pageObj, isCloseMatch: m.isCloseMatch, gapWords: m.cluster.gapWords }))
+          rankedPages: buildRankedPagesForViewer(exactMatches)
         });
         const entry = { doc: d, docScore: bestMatch.score + titleMatchScore, isFuzzyCard: false, bestMatch, matchedPages: exactMatches, totalTerms: K };
         if (bestMatch.isCloseMatch) exactCloseItems.push(entry); else exactDistantItems.push(entry);
@@ -379,7 +454,7 @@ export function performSearch() {
           firstFileId: matchingFile ? matchingFile.fileId : null,
           pageCount: fuzzyMatches.length, 
           isFuzzy: true,
-          rankedPages: fuzzyMatches.map(m => ({ pageNum: m.pageNum, pageObj: m.pageObj, isCloseMatch: m.isCloseMatch, gapWords: m.cluster.gapWords }))
+          rankedPages: buildRankedPagesForViewer(fuzzyMatches)
         });
         fuzzyOcrMatchedItems.push({ doc: d, docScore: bestMatch.score + titleMatchScore, isFuzzyCard: true, bestMatch, matchedPages: fuzzyMatches, totalTerms: K });
       }
@@ -393,7 +468,7 @@ export function performSearch() {
     const tagNotice = state.currentSelectedTag !== "ALL" ? ` trong thẻ "<strong>${escapeHtml(state.currentSelectedTag)}</strong>"` : "";
     if (resultCount) {
       resultCount.innerHTML = `Tìm thấy <strong class="text-sky-800">${totalExact}</strong> bài đăng khớp${tagNotice}` +
-        (exactCloseItems.length > 0 && exactDistantItems.length > 0 ? ` (${exactCloseItems.length} kết hợp gần • ${exactDistantItems.length} nằm xa)` : ``) +
+        (exactCloseItems.length > 0 && exactDistantItems.length > 0 ? ` (${exactCloseItems.length} cùng đoạn ≤20 từ • ${exactDistantItems.length} cùng trang/2 trang liền kề)` : ``) +
         (fuzzyOcrMatchedItems.length > 0 ? ` • <strong class="text-purple-700">${fuzzyOcrMatchedItems.length}</strong> OCR mờ` : ``);
     }
 
@@ -427,7 +502,7 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
   
   const badgeStyle = isFuzzyCard 
     ? 'text-purple-800 bg-purple-100 border-purple-200' 
-    : (isClose ? 'text-amber-950 bg-amber-100 border-amber-300' : 'text-slate-600 bg-slate-100 border-slate-300');
+    : (isClose ? 'text-amber-950 bg-amber-100 border-amber-300' : 'text-slate-700 bg-slate-100 border-slate-300');
 
   const targetFileObj = (d.filesList || []).find(f => f.fileName === bestMatch?.pageObj?.fileName) || (d.filesList ? d.filesList[0] : null);
   const targetFileId = targetFileObj ? targetFileObj.fileId : '';
@@ -501,13 +576,13 @@ export function renderResults(closeItems, distantItems, fuzzyItems) {
 
   let html = "";
   if (closeItems.length > 0) {
-    html += `<div class="space-y-2.5"><div class="text-[11px] sm:text-xs font-bold text-slate-600 uppercase tracking-wider px-1">Kết quả ưu tiên theo độ kết hợp gần nhau:</div>${closeItems.map((it, i) => renderCompactDocRowHtml(it, i)).join('')}</div>`;
+    html += `<div class="space-y-2.5"><div class="text-[11px] sm:text-xs font-bold text-amber-900 uppercase tracking-wider px-1">🎯 Kết quả ưu tiên 1: Xuất hiện gần nhau trong cùng câu / cùng đoạn (≤ 20 từ):</div>${closeItems.map((it, i) => renderCompactDocRowHtml(it, i)).join('')}</div>`;
   }
   if (distantItems.length > 0) {
-    html += `<div class="pt-3 space-y-2.5"><div class="text-[11px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider px-1">Kết quả có đủ cụm từ khóa nhưng nằm xa nhau:</div>${distantItems.map((it, i) => renderCompactDocRowHtml(it, i)).join('')}</div>`;
+    html += `<div class="pt-3 space-y-2.5"><div class="text-[11px] sm:text-xs font-bold text-slate-600 uppercase tracking-wider px-1">📍 Kết quả ưu tiên 2: Xuất hiện cách xa (> 20 từ) nhưng trong Cùng 1 trang hoặc 2 trang liền kề:</div>${distantItems.map((it, i) => renderCompactDocRowHtml(it, i)).join('')}</div>`;
   }
   if (fuzzyItems.length > 0) {
-    html += `<div class="pt-3 space-y-2.5"><div class="text-[11px] sm:text-xs font-bold text-purple-800 uppercase tracking-wider px-1">Gợi ý khớp gần đúng trên bản Scan / OCR mờ:</div>${fuzzyItems.map((it, i) => renderCompactDocRowHtml(it, i)).join('')}</div>`;
+    html += `<div class="pt-3 space-y-2.5"><div class="text-[11px] sm:text-xs font-bold text-purple-800 uppercase tracking-wider px-1">✨ Gợi ý khớp gần đúng trên bản Scan / OCR mờ:</div>${fuzzyItems.map((it, i) => renderCompactDocRowHtml(it, i)).join('')}</div>`;
   }
   resultsList.innerHTML = html;
 }
