@@ -146,7 +146,31 @@ window.handleLogout = async () => {
   try { await signOut(auth); } catch (err) {}
 };
 
-// 4. Nhận diện và đồng bộ dữ liệu bài đăng
+// 4. Quản lý lịch sử tìm kiếm & Gợi ý tự động (Autocomplete DataList)
+function renderSearchHistoryDatalists() {
+  try {
+    const h1 = JSON.parse(safeGetLocal('search_history_kw1') || '[]');
+    const h2 = JSON.parse(safeGetLocal('search_history_kw2') || '[]');
+    const dl1 = document.getElementById('searchHistoryList1');
+    const dl2 = document.getElementById('searchHistoryList2');
+    if (dl1) dl1.innerHTML = h1.map(val => `<option value="${escapeHtml(val)}"></option>`).join('');
+    if (dl2) dl2.innerHTML = h2.map(val => `<option value="${escapeHtml(val)}"></option>`).join('');
+  } catch (e) {}
+}
+
+function saveSearchTermToHistory(boxNum, term) {
+  const clean = (term || "").trim();
+  if (!clean || clean.length < 2) return;
+  try {
+    const key = `search_history_kw${boxNum}`;
+    let list = JSON.parse(safeGetLocal(key) || '[]');
+    list = [clean, ...list.filter(x => x.toLowerCase() !== clean.toLowerCase())].slice(0, 20);
+    safeSetLocal(key, JSON.stringify(list));
+    renderSearchHistoryDatalists();
+  } catch (e) {}
+}
+
+// 5. Phân tích trang & Sửa triệt để lỗi tên tệp có dấu gạch ngang UUID
 function isPdfOrImageDoc(d) {
   const types = (d?.filesList || []).map(f => (f.fileType || "").toUpperCase());
   if (types.some(t => ['PDF', 'PNG', 'JPG', 'JPEG', 'WEBP'].includes(t))) return true;
@@ -158,12 +182,15 @@ function updatePendingOcrReviewBadge() {
   if (badge) badge.textContent = `${allDocuments.filter(d => isPdfOrImageDoc(d) && !d.textReviewed).length}`;
 }
 
+// Hàm nhận diện thẻ tệp: Cho phép tên tệp chứa thoải mái dấu gạch ngang "-"
 function parsePageOrFileHeader(headerLine) {
   const line = (headerLine || "").trim();
   if (/^\[Ghi chú văn bản\]/i.test(line)) {
     return { isNote: true, fileName: "Ghi chú văn bản", fileType: "TXT", pageNum: 1, sheetName: "", label: "Ghi chú văn bản", displayLabel: "Ghi chú văn bản" };
   }
-  const fileMatch = line.match(/^\[Tệp:\s*([^\]\-]+?)(?:\s*-\s*(Trang\s*(\d+)|Sheet:\s*([^\]]+)))?\]/i);
+  
+  // Tách chuẩn xác giữa tên tệp và số trang: [Tệp: Ten-File-UUID.pdf - Trang 4]
+  const fileMatch = line.match(/^\[Tệp:\s*(.+?)(?:\s+-\s+(Trang\s*(\d+)|Sheet:\s*([^\]]+)))?\s*\]/i);
   if (fileMatch) {
     const fileName = (fileMatch[1] || "").trim();
     const ext = fileName.split('.').pop().toUpperCase();
@@ -173,6 +200,7 @@ function parsePageOrFileHeader(headerLine) {
     const label = sheetName ? `Sheet: ${sheetName}` : (fileMatch[3] ? `Trang ${pageNum}` : fileName);
     return { isNote: false, fileName, fileType: ext, pageNum, sheetName, label, displayLabel: `${fileName} • ${label}` };
   }
+
   const legMatch = line.match(/^\[(Trang (\d+)|Sheet: ([^\]]+))\]/i);
   if (legMatch) {
     const pageNum = legMatch[2] ? parseInt(legMatch[2], 10) : 1;
@@ -313,8 +341,7 @@ async function loadDocuments() {
       if (!document.getElementById('ocrReviewModal').classList.contains('hidden')) window.renderOcrReviewList();
     }
     renderFolderTree(); performSearch();
-
-    // TỰ ĐỘNG PHỤC HỒI VỊ TRÍ KHI NHẤN REFRESH (F5)
+    renderSearchHistoryDatalists();
     restoreViewerPositionOnRefresh();
 
   } catch (err) {
@@ -326,7 +353,7 @@ async function loadDocuments() {
 
 reloadBtn.addEventListener('click', loadDocuments);
 
-// Hàm phục hồi vị trí đang xem sau khi Refresh
+// Phục hồi vị trí đang xem sau khi Refresh
 function restoreViewerPositionOnRefresh() {
   try {
     let targetDocId = null, targetPage = 1, targetFile = null;
@@ -355,7 +382,7 @@ function restoreViewerPositionOnRefresh() {
   } catch (e) {}
 }
 
-// 5. Cây thư mục và danh mục
+// 6. Cây thư mục và danh mục
 function getFileBadgeMini(fileType) {
   const t = (fileType || "TXT").toUpperCase();
   if (t === 'PDF') return `<span class="text-[10px] font-bold text-red-700 bg-red-50 border border-red-200 px-1.5 py-0.2 rounded shrink-0">PDF</span>`;
@@ -439,7 +466,7 @@ window.selectFolder = (folderName) => {
   currentSelectedFolder = folderName;
   const btnAll = document.getElementById('btnFolderAll');
   if (btnAll) btnAll.className = folderName === 'ALL' ? 'font-extrabold text-sky-700 underline cursor-pointer py-0.5' : 'font-semibold text-slate-600 hover:text-sky-700 hover:underline cursor-pointer py-0.5';
-  activeFolderHeading.textContent = folderName === 'ALL' ? 'Phạm vi tra cứu: Tất cả thư mục • Ưu tiên cụm từ chính xác & linh động đảo từ, từ đệm' : `Phạm vi tra cứu: Thư mục "${folderName}" • Ưu tiên cụm từ chính xác & linh động đảo từ, từ đệm`;
+  activeFolderHeading.textContent = folderName === 'ALL' ? 'Phạm vi tra cứu: Tất cả thư mục • Tự động gợi ý từ khóa & ưu tiên vị trí kết hợp gần nhau' : `Phạm vi tra cứu: Thư mục "${folderName}" • Tự động gợi ý từ khóa & ưu tiên vị trí kết hợp gần nhau`;
   performSearch();
 };
 window.expandAllFolders = (expand) => { if (expand) customFolders.forEach(f => openFoldersState.add(f)); else openFoldersState.clear(); renderFolderTree(); };
@@ -514,7 +541,7 @@ async function executeMoveDocument(docId, targetFolder) {
 }
 document.getElementById('confirmMoveBtn').addEventListener('click', () => { if (isAdmin() && docIdPendingMove) executeMoveDocument(docIdPendingMove, document.getElementById('moveTargetSelect').value); });
 
-// 6. Đăng bài đa tệp, dán text trực tiếp & sửa cho tất cả
+// 7. Đăng bài đa tệp, dán text trực tiếp & sửa cho tất cả
 function renderUploadQueueUI() {
   const sec = document.getElementById('selectedFilesSection');
   const listEl = document.getElementById('selectedFilesList');
@@ -700,10 +727,10 @@ window.saveEditAllTextModal = () => {
   }
 
   uploadFilesQueue.forEach(f => {
-    const fileRegex = new RegExp(`\\[Tệp:\\s*${escapeRegExp(f.name)}(?:\\s*-\\s*(?:Trang \\d+|Sheet:[^\\]]+))?\\]([\\s\\S]*?)(?=\\[Tệp:|\\[Ghi chú văn bản\\]|$)`, 'gi');
+    const fileRegex = new RegExp(`\\[Tệp:\\s*${escapeRegExp(f.name)}(?:\\s+-\\s+(?:Trang \\d+|Sheet:[^\\]]+))?\\]([\\s\\S]*?)(?=\\[Tệp:|\\[Ghi chú văn bản\\]|$)`, 'gi');
     const matches = [...fullEdited.matchAll(fileRegex)];
     if (matches.length > 0) {
-      f.extractedText = matches.map(m => m[0].replace(new RegExp(`^\\[Tệp:\\s*${escapeRegExp(f.name)}\\s*-\\s*`, 'i'), '[').trim()).join("\n\n");
+      f.extractedText = matches.map(m => m[0].replace(new RegExp(`^\\[Tệp:\\s*${escapeRegExp(f.name)}\\s+-\\s+`, 'i'), '[').trim()).join("\n\n");
     }
   });
 
@@ -748,7 +775,8 @@ window.openEditPostModal = async (docId) => {
 
   renderUploadQueueUI();
   const m = document.getElementById('uploadModal');
-  m.classList.remove('hidden'); m.classList.add('flex');
+  m.classList.remove('hidden');
+  m.classList.add('flex');
 };
 
 function resetUploadFormFields() {
@@ -893,7 +921,7 @@ saveBtn.addEventListener('click', async () => {
   }
 });
 
-// 7. Tra cứu và hiển thị thẻ kết quả có hộp text song song
+// 8. Tra cứu và hiển thị thẻ kết quả có hộp text song song
 window.clearSearchBox = (boxNum) => { if (boxNum === 1 || boxNum === 0) searchInput1.value = ""; if (boxNum === 2 || boxNum === 0) searchInput2.value = ""; performSearch(); };
 
 function formatProximityBadgeLabel(bestMatch, totalTerms) {
@@ -935,6 +963,11 @@ function performSearch() {
   try {
     const kw1 = searchInput1.value.trim(), kw2 = searchInput2.value.trim();
     clearBtn1.classList.toggle('hidden', !kw1); clearBtn2.classList.toggle('hidden', !kw2); clearAllSearchBtn.classList.toggle('hidden', !kw1 && !kw2);
+    
+    // Lưu lịch sử tìm kiếm tự động
+    if (kw1) saveSearchTermToHistory(1, kw1);
+    if (kw2) saveSearchTermToHistory(2, kw2);
+
     const q1 = parseSearchBoxQuery(kw1), q2 = parseSearchBoxQuery(kw2);
     currentSearchMatchedDocsMap.clear();
 
@@ -1052,7 +1085,7 @@ function renderCompactDocRowHtml(itemObj, rankIdx) {
   const targetFileObj = (d.filesList || []).find(f => f.fileName === bestMatch?.pageObj?.fileName) || (d.filesList ? d.filesList[0] : null);
   const targetFileId = targetFileObj ? targetFileObj.fileId : '';
 
-  // Hộp text trực tiếp song song
+  // Hộp text trực tiếp song song (giữ nguyên từng dòng xuống hàng)
   const directNotePage = (d.indexedPages || []).find(p => p.isNote);
   let noteBoxHtml = "";
   if (directNotePage && directNotePage.rawText.trim()) {
@@ -1062,7 +1095,7 @@ function renderCompactDocRowHtml(itemObj, rankIdx) {
         <div class="flex items-center gap-1.5 font-bold text-[11px] text-sky-900">
           <span>📝 Ghi chú / Văn bản trực tiếp:</span>
         </div>
-        <div class="leading-relaxed line-clamp-3">${highlightedNote}</div>
+        <div class="leading-relaxed line-clamp-4 whitespace-pre-wrap font-sans">${highlightedNote}</div>
       </div>`;
   }
 
@@ -1124,30 +1157,26 @@ function renderResults(closeItems, distantItems, fuzzyItems) {
   resultsList.innerHTML = html;
 }
 
-// 8. Trình xem tài liệu gốc & Tải file an toàn
+// 9. Trình xem tài liệu gốc & Tải file an toàn
 function revokeActiveViewerBlobUrls() { while (activeViewerBlobUrls.length > 0) { try { URL.revokeObjectURL(activeViewerBlobUrls.pop()); } catch (e) {} } }
 
-// HÀM TẢI NHỊ PHÂN AN TOÀN (Tương thích 100% tài liệu cũ và mới)
 async function fetchAttachedFileBinary(docItem, fileId, onProgress) {
   const gId = docItem.docGroupId || docItem.id;
   const cacheKey = `${gId}_${fileId || 'main'}`;
   if (binaryCache.has(cacheKey)) return binaryCache.get(cacheKey);
   if (binaryCache.has(gId)) return binaryCache.get(gId);
 
-  // 1. Kiểm tra targetFile trong filesList
   const targetFile = (docItem.filesList || []).find(f => f.fileId === fileId);
   if (targetFile && targetFile.fileData) {
     const decoded = base64DataUrlToUint8Array(targetFile.fileData);
     binaryCache.set(cacheKey, decoded); return decoded;
   }
 
-  // 2. Kiểm tra fileData trực tiếp trên docItem
   if (docItem.fileData) {
     const decoded = base64DataUrlToUint8Array(docItem.fileData);
     binaryCache.set(cacheKey, decoded); return decoded;
   }
 
-  // 3. Tải từ chunks an toàn chống lỗi undefined
   if (onProgress) onProgress(`Đang tải tệp "${targetFile ? targetFile.fileName : 'đính kèm'}"...`);
 
   let snap = null;
@@ -1211,7 +1240,7 @@ window.openOriginalAtPage = async (docId, targetPageNum = 1, targetFileId = null
   isRawTextMode = false;
   pendingAutoMarkReviewedOnSave = false;
 
-  // Ghi nhớ vị trí đang xem vào URL Hash & LocalStorage để khi F5 khôi phục chính xác
+  // Ghi nhớ chính xác vị trí vào URL Hash & LocalStorage
   try {
     safeSetLocal('viewer_last_state', JSON.stringify({ docId: item.id, targetPageNum, targetFileId }));
     window.location.hash = `#doc=${item.id}&page=${targetPageNum || 1}&file=${targetFileId || ''}`;
@@ -1263,7 +1292,7 @@ window.switchViewerAttachedFile = async (fileId) => {
   await loadAndDisplayViewerFile(fileObj, 1);
 };
 
-// ĐIỀU KHIỂN HỘP GHI CHÚ TRONG SUỐT Ở GÓC
+// Điều khiển Hộp Ghi chú nhỏ trong suốt ở góc
 window.toggleFloatingNote = (show) => {
   const noteBox = document.getElementById('floatingNoteBox');
   const noteBtn = document.getElementById('floatingNoteBtn');
@@ -1306,7 +1335,7 @@ async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
     activeFileMetaBadge.textContent = fileObj ? `${fileObj.fileName} (${(fileObj.fileSize / 1024).toFixed(0)} KB)` : "Văn bản trực tiếp";
   }
 
-  // TỰ ĐỘNG BẬT HỘP GHI CHÚ TRONG SUỐT Ở GÓC NẾU CÓ TEXT
+  // Tự động bật Hộp Ghi chú trong suốt ở góc nếu bài đăng có text
   const noteBox = document.getElementById('floatingNoteBox');
   const noteBtn = document.getElementById('floatingNoteBtn');
   const noteContent = document.getElementById('floatingNoteContent');
@@ -1408,7 +1437,7 @@ async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
   }
 }
 
-// 9. Cập nhật vị trí trang đang xem và đồng bộ nút bấm
+// 10. Cập nhật vị trí trang đang xem và đồng bộ nút bấm
 pdfState.onPageChangeCallback = (newPageNum) => {
   document.querySelectorAll('.page-chip-btn').forEach(btn => {
     const isCurrent = parseInt(btn.dataset.page, 10) === newPageNum && (!btn.dataset.filename || btn.dataset.filename === activeViewerFileItem?.fileName);
@@ -1510,7 +1539,6 @@ window.goToPdfPage = async (val) => {
     pdfState.onPageChangeCallback(p);
   }
 
-  // Cập nhật vị trí lưu để F5 luôn đúng trang
   try {
     if (activeViewerDoc) {
       safeSetLocal('viewer_last_state', JSON.stringify({ docId: activeViewerDoc.id, targetPageNum: p, targetFileId: activeViewerFileItem?.fileId }));
@@ -1539,13 +1567,11 @@ window.closeViewerModal = () => {
   const m = document.getElementById('originalViewerModal');
   m.classList.add('hidden'); m.classList.remove('flex');
 
-  // Đóng hộp ghi chú
   const noteBox = document.getElementById('floatingNoteBox');
   const noteBtn = document.getElementById('floatingNoteBtn');
   if (noteBox) noteBox.classList.add('hidden');
   if (noteBtn) noteBtn.classList.add('hidden');
 
-  // Xóa vị trí lưu trong URL khi đóng modal
   try {
     safeSetLocal('viewer_last_state', '');
     history.replaceState(null, '', window.location.pathname + window.location.search);
