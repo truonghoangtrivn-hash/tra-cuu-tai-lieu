@@ -147,7 +147,7 @@
     </section>
   </main>
 
-  <!-- MODAL 1: ĐĂNG TẢI & CHỈNH SỬA BÀI ĐĂNG (ĐA TỆP + PASTE TEXT + SỬA CHO TẤT CẢ) -->
+  <!-- MODAL 1: ĐĂNG TẢI & CHỈNH SỬA BÀI ĐĂNG -->
   <div id="uploadModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px] hidden items-center justify-center p-3 sm:p-4 z-40">
     <div class="bg-white rounded-xl max-w-2xl w-full max-h-[94vh] flex flex-col shadow-2xl overflow-hidden border border-slate-200">
       <div class="bg-slate-900 text-white px-4 sm:px-5 py-3.5 flex justify-between items-center shrink-0">
@@ -240,7 +240,7 @@
     </div>
   </div>
 
-  <!-- MODAL 5: SỬA TOÀN BỘ TEXT TỔNG HỢP (TRƯỜNG HỢP A - KHI ĐANG ĐĂNG BÀI) -->
+  <!-- MODAL 5: SỬA TOÀN BỘ TEXT TỔNG HỢP -->
   <div id="editAllTextModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px] hidden items-center justify-center p-3 sm:p-4 z-50">
     <div class="bg-white rounded-xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden border border-slate-200">
       <div class="bg-slate-900 text-white px-4 sm:px-5 py-3 flex justify-between items-center shrink-0">
@@ -315,7 +315,7 @@
 
   <!-- MODAL 3: TRÌNH XEM TÀI LIỆU GỐC & ĐA TỆP -->
   <div id="originalViewerModal" class="fixed inset-0 bg-slate-950/90 backdrop-blur-[2px] hidden items-center justify-center p-0 sm:p-3 z-50">
-    <div class="bg-slate-900 sm:rounded-xl max-w-[1440px] w-full h-full sm:h-[96vh] flex flex-col shadow-2xl overflow-hidden border-0 sm:border sm:border-slate-700">
+    <div class="bg-slate-900 sm:rounded-xl max-w-[1440px] w-full h-full sm:h-[96vh] flex flex-col shadow-2xl overflow-hidden border-0 sm:border sm:border-slate-700 relative">
       
       <!-- HEADER VIEWER -->
       <div class="viewer-fixed-bar bg-slate-950 text-white px-2.5 sm:px-4 py-2 lg:py-0 lg:h-14 flex flex-col sm:flex-row lg:grid lg:grid-cols-12 sm:items-center justify-between gap-2 border-b border-slate-800 shrink-0 z-20">
@@ -339,7 +339,7 @@
         </div>
       </div>
 
-      <!-- THANH CHỌN TỆP ĐÍNH KÈM (FILE SWITCHER TABS) -->
+      <!-- THANH CHỌN TỆP ĐÍNH KÈM -->
       <div id="attachedFilesBar" class="viewer-fixed-bar hidden bg-slate-900 border-b border-slate-800 px-2.5 sm:px-4 py-1.5 flex items-center justify-between gap-2 shrink-0 z-20">
         <div class="flex items-center gap-1.5 sm:gap-2 overflow-x-auto py-0.5 min-w-0 flex-1">
           <span class="font-bold shrink-0 text-sky-400 text-[11px] sm:text-xs">Tệp bài đăng:</span>
@@ -401,6 +401,24 @@
             <textarea id="sideBySideTextarea" class="w-full flex-1 bg-white text-slate-900 rounded-lg p-3 sm:p-4 text-base sm:text-sm leading-relaxed border border-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-400 font-sans resize-none" placeholder="Nội dung văn bản..."></textarea>
           </div>
         </aside>
+
+        <!-- HỘP GHI CHÚ NHỎ TRONG SUỐT Ở GÓC (CÓ THỂ ẨN / HIỆN LẠI) -->
+        <div id="floatingNoteBox" class="hidden absolute bottom-4 right-4 z-30 max-w-sm sm:max-w-md w-[88%] bg-slate-950/80 backdrop-blur-md text-slate-100 border border-slate-700/80 rounded-xl shadow-2xl p-3.5 transition-all duration-200">
+          <div class="flex items-center justify-between gap-2 border-b border-slate-800 pb-2 mb-2">
+            <span class="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+              <span>📝 Ghi chú văn bản / Chỉ đạo</span>
+            </span>
+            <div class="flex items-center gap-1">
+              <button type="button" onclick="window.toggleFloatingNote(false)" class="text-slate-400 hover:text-white text-xs font-bold px-1.5 py-0.5 rounded hover:bg-slate-800 cursor-pointer" title="Thu nhỏ">_</button>
+            </div>
+          </div>
+          <div id="floatingNoteContent" class="text-xs leading-relaxed max-h-48 overflow-y-auto pr-1 text-slate-200 space-y-1"></div>
+        </div>
+
+        <!-- NÚT MỞ LẠI HỘP GHI CHÚ KHI ĐÃ THU GỌN -->
+        <button type="button" id="floatingNoteBtn" onclick="window.toggleFloatingNote(true)" class="hidden absolute bottom-4 right-4 z-30 px-3 py-1.5 rounded-full bg-slate-900/90 hover:bg-slate-800 text-amber-300 border border-amber-500/50 shadow-2xl text-xs font-bold backdrop-blur-md flex items-center gap-1.5 cursor-pointer transition">
+          <span>📝 Xem ghi chú văn bản</span>
+        </button>
       </div>
     </div>
   </div>
