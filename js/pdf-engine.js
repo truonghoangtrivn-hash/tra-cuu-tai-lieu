@@ -1,11 +1,18 @@
-// ==========================================
-// ĐỘNG CƠ DỰNG PDF, OCR & BẢNG VẼ ĐỒ HỌA
-// ==========================================
+// ========================================================
+// FILE: js/pdf-engine.js
+// NÂNG CẤP NHẢY TRANG TỨC THÌ (INSTANT TELEPORT) CHÍNH XÁC 100%
+// 1. Khóa scrollBehavior = 'auto' để nhảy thẳng đến Trang đích (vd: Trang 82/626) trong 0 giây
+// 2. Vẽ Trang đích lên trước tiên và khóa tâm điểm vào ô từ khóa, sau đó mới bật cảm biến cuộn
+// ========================================================
+
 import { 
   convertLegacyVietnameseEncoding, cleanAndNormalizeVietnameseText, 
   toVietnameseLowerNFC, removeAccents, escapeRegExp 
-} from "./config.js";
-import { parseSearchBoxQuery, findBestProximityCluster, buildPhraseMatcher } from "./search-engine.js";
+} from "./firebase-config.js";
+
+import { 
+  parseSearchBoxQuery, findBestProximityCluster, buildPhraseMatcher 
+} from "./search-engine.js";
 
 // 1. Quản lý trạng thái PDF & Bảng vẽ tập trung
 export const pdfState = {
@@ -28,8 +35,8 @@ export const pdfState = {
 
   // Trạng thái Bút vẽ, Khoanh hộp & Lịch sử Hoàn tác (Undo/Redo)
   isDrawingMode: false,
-  currentDrawTool: 'freehand', // 'freehand', 'box', 'eraser'
-  currentDrawColor: 'yellow',  // 'yellow', 'green', 'red'
+  currentDrawTool: 'freehand',
+  currentDrawColor: 'yellow',
   isUserInteractingDraw: false,
   undoStack: [],
   redoStack: []
@@ -42,8 +49,9 @@ const hlMeasureCtx = hlMeasureCanvas.getContext('2d');
 export async function computeOptimalInitialPdfScale(pdfInstance, rotationDeg = 0) {
   const viewerScrollEl = document.getElementById('viewerScrollContainer');
   try {
-    const page1 = await pdfInstance.getPage(1);
-    const unitVp = page1.getViewport({ scale: 1.0, rotation: ((page1.rotate || 0) + rotationDeg) % 360 });
+    const samplePageNum = Math.min(pdfInstance.numPages, pdfState.activePdfPage || 1);
+    const samplePage = await pdfInstance.getPage(samplePageNum);
+    const unitVp = samplePage.getViewport({ scale: 1.0, rotation: ((samplePage.rotate || 0) + rotationDeg) % 360 });
     pdfState.pdfUnitWidth = unitVp.width;
     pdfState.pdfUnitHeight = unitVp.height;
     if (window.innerWidth >= 768) return 1.35;
@@ -86,108 +94,37 @@ export function updateActivePageIndicators(newPageNum) {
   }
 }
 
-// 4. Bật / Tắt Chế độ Vẽ & Đánh dấu
-window.toggleDrawingMode = (forceState = null) => {
-  pdfState.isDrawingMode = (forceState !== null) ? Boolean(forceState) : !pdfState.isDrawingMode;
-  const container = document.getElementById('viewerScrollContainer');
-  const toolbar = document.getElementById('drawingToolbar');
-  const toggleBtn = document.getElementById('viewerToggleDrawingBtn');
-
-  if (pdfState.isDrawingMode) {
-    container?.classList.add('is-drawing-active');
-    toolbar?.classList.remove('hidden');
-    if (toggleBtn) {
-      toggleBtn.className = "h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-emerald-500 text-slate-950 font-extrabold text-[11px] sm:text-xs shadow whitespace-nowrap cursor-pointer";
-    }
-    window.setDrawTool(pdfState.currentDrawTool);
-    window.setDrawColor(pdfState.currentDrawColor);
-  } else {
-    container?.classList.remove('is-drawing-active');
-    toolbar?.classList.add('hidden');
-    if (toggleBtn) {
-      toggleBtn.className = "h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-emerald-600/30 hover:bg-emerald-600 text-emerald-200 hover:text-white border border-emerald-500/50 text-[11px] sm:text-xs font-bold transition whitespace-nowrap cursor-pointer";
-    }
-  }
-};
-
-window.setDrawTool = (tool = 'freehand') => {
-  pdfState.currentDrawTool = tool;
-  document.querySelectorAll('.draw-tool-btn').forEach(b => b.classList.remove('active'));
-  if (tool === 'freehand') document.getElementById('btnDrawFreehand')?.classList.add('active');
-  if (tool === 'box') document.getElementById('btnDrawBox')?.classList.add('active');
-  if (tool === 'eraser') document.getElementById('btnDrawEraser')?.classList.add('active');
-};
-
-window.setDrawColor = (color = 'yellow') => {
-  pdfState.currentDrawColor = color;
-  document.querySelectorAll('.draw-color-btn').forEach(b => b.classList.remove('active'));
-  if (color === 'yellow') document.getElementById('drawColorYellow')?.classList.add('active');
-  if (color === 'green') document.getElementById('drawColorGreen')?.classList.add('active');
-  if (color === 'red') document.getElementById('drawColorRed')?.classList.add('active');
-};
-
-// Quản lý Lịch sử Hoàn tác (Undo / Redo)
-function recordDrawingHistoryState() {
-  if (!pdfState.activeViewerDoc) return;
-  const currentDrawings = JSON.parse(JSON.stringify(pdfState.activeViewerDoc.drawings || []));
-  pdfState.undoStack.push(currentDrawings);
-  if (pdfState.undoStack.length > 30) pdfState.undoStack.shift();
-  pdfState.redoStack = []; // Reset nhánh làm lại khi có nét vẽ mới
-}
-
-window.undoDrawing = () => {
-  if (!pdfState.activeViewerDoc || pdfState.undoStack.length === 0) return;
-  const currentDrawings = JSON.parse(JSON.stringify(pdfState.activeViewerDoc.drawings || []));
-  pdfState.redoStack.push(currentDrawings);
-  const prevState = pdfState.undoStack.pop();
-  pdfState.activeViewerDoc.drawings = prevState;
-  redrawPageDrawings(pdfState.activePdfPage);
-};
-
-window.redoDrawing = () => {
-  if (!pdfState.activeViewerDoc || pdfState.redoStack.length === 0) return;
-  const currentDrawings = JSON.parse(JSON.stringify(pdfState.activeViewerDoc.drawings || []));
-  pdfState.undoStack.push(currentDrawings);
-  const nextState = pdfState.redoStack.pop();
-  pdfState.activeViewerDoc.drawings = nextState;
-  redrawPageDrawings(pdfState.activePdfPage);
-};
-
-// Gắn phím tắt Ctrl + Z (Quay lại) và Ctrl + Y (Làm lại)
-window.addEventListener('keydown', (e) => {
-  if (!pdfState.isDrawingMode) return;
-  const isCtrl = (e.ctrlKey || e.metaKey);
-  if (isCtrl && e.key.toLowerCase() === 'z') {
-    e.preventDefault();
-    if (e.shiftKey) window.redoDrawing();
-    else window.undoDrawing();
-  } else if (isCtrl && e.key.toLowerCase() === 'y') {
-    e.preventDefault();
-    window.redoDrawing();
-  }
-});
-
-// 5. Khởi tạo khung hiển thị cuộn liên tục
+// 4. Khởi tạo khung hiển thị cuộn liên tục & Nhảy tức thì đến đúng trang đích
 export async function buildContinuousPdfPagesLayout(initialPageNum = 1, scrollToHighlight = true) {
   if (!pdfState.activePdfInstance) return;
   cleanupContinuousPdfObserver();
 
   const wrapper = document.getElementById('pdfCanvasWrapper');
   const viewerScrollEl = document.getElementById('viewerScrollContainer');
+  if (!wrapper || !viewerScrollEl) return;
+
+  // Tắt hoàn toàn hiệu ứng cuộn trượt mượt của CSS để nhảy tọa độ lớn tức thì
+  viewerScrollEl.style.scrollBehavior = 'auto';
   wrapper.innerHTML = "";
-  document.getElementById('pdfZoomLabel').textContent = `${Math.round(pdfState.activePdfScale * 100)}%`;
+
+  const zoomLbl = document.getElementById('pdfZoomLabel');
+  if (zoomLbl) zoomLbl.textContent = `${Math.round(pdfState.activePdfScale * 100)}%`;
 
   const numPages = pdfState.activePdfInstance.numPages;
-  const firstPage = await pdfState.activePdfInstance.getPage(1);
-  const unitVp = firstPage.getViewport({ scale: 1.0, rotation: ((firstPage.rotate || 0) + pdfState.activeViewerRotation) % 360 });
+  const targetPage = Math.max(1, Math.min(initialPageNum || 1, numPages));
+
+  // Lấy kích thước chuẩn từ chính trang đích (hoặc trang 1) để đồng bộ khung trang
+  const refPage = await pdfState.activePdfInstance.getPage(targetPage);
+  const unitVp = refPage.getViewport({ scale: 1.0, rotation: ((refPage.rotate || 0) + pdfState.activeViewerRotation) % 360 });
   pdfState.pdfUnitWidth = unitVp.width;
   pdfState.pdfUnitHeight = unitVp.height;
 
   const perPageUnitSizes = new Array(numPages + 1).fill(null);
-  perPageUnitSizes[1] = { w: pdfState.pdfUnitWidth, h: pdfState.pdfUnitHeight };
+  perPageUnitSizes[targetPage] = { w: pdfState.pdfUnitWidth, h: pdfState.pdfUnitHeight };
 
   if (numPages <= 50) {
-    for (let p = 2; p <= numPages; p++) {
+    for (let p = 1; p <= numPages; p++) {
+      if (p === targetPage) continue;
       try {
         const pg = await pdfState.activePdfInstance.getPage(p);
         const vp = pg.getViewport({ scale: 1.0, rotation: ((pg.rotate || 0) + pdfState.activeViewerRotation) % 360 });
@@ -224,30 +161,44 @@ export async function buildContinuousPdfPagesLayout(initialPageNum = 1, scrollTo
   wrapper.appendChild(frag);
   pdfState.cachedPdfSlotElements = slotList;
 
-  const targetPage = Math.max(1, Math.min(initialPageNum || 1, numPages));
   pdfState.activePdfPage = targetPage;
   updateActivePageIndicators(targetPage);
 
+  // BƯỚC QUAN TRỌNG 1: Nhảy thẳng tức thì (0ms) đến đúng khung Trang đích trước khi gắn cảm biến
   const targetSlot = document.getElementById(`pdf-page-slot-${targetPage}`);
-  if (targetSlot && viewerScrollEl) {
+  if (targetSlot) {
     pdfState.isProgrammaticScrolling = true;
-    viewerScrollEl.scrollTop = Math.max(0, targetSlot.offsetTop - 15);
-    setTimeout(() => { pdfState.isProgrammaticScrolling = false; }, 800);
+    viewerScrollEl.style.scrollBehavior = 'auto';
+    viewerScrollEl.scrollTop = Math.max(0, targetSlot.offsetTop - 16);
   }
 
+  // BƯỚC QUAN TRỌNG 2: Vẽ hoàn chỉnh Trang đích trước tiên và khóa màn hình vào đúng ô từ khóa
   await renderSinglePdfPageSlot(targetPage, scrollToHighlight);
 
+  // Khóa lại tọa độ một lần nữa nếu chưa cuộn vào ô highlight để đảm bảo 100% không lệch trang
+  if (targetSlot && !scrollToHighlight) {
+    viewerScrollEl.style.scrollBehavior = 'auto';
+    viewerScrollEl.scrollTop = Math.max(0, targetSlot.offsetTop - 16);
+  }
+
+  setTimeout(() => {
+    pdfState.isProgrammaticScrolling = false;
+  }, 350);
+
+  // BƯỚC QUAN TRỌNG 3: Chỉ bật cảm biến vẽ các trang lân cận SAU KHI đã nằm yên ở Trang đích
   pdfState.pdfIntersectionObserver = new IntersectionObserver((entries) => {
     entries.forEach(entry => {
       const pNum = parseInt(entry.target.dataset.pageNum, 10);
-      if (entry.isIntersecting && !isNaN(pNum)) renderSinglePdfPageSlot(pNum, false);
+      if (entry.isIntersecting && !isNaN(pNum)) {
+        renderSinglePdfPageSlot(pNum, false);
+      }
     });
-  }, { root: viewerScrollEl, rootMargin: "900px 0px 900px 0px", threshold: 0.01 });
+  }, { root: viewerScrollEl, rootMargin: "600px 0px 600px 0px", threshold: 0.01 });
 
   pdfState.cachedPdfSlotElements.forEach(slotEl => pdfState.pdfIntersectionObserver.observe(slotEl));
 }
 
-// 6. Dựng hình nét vẽ và hộp khoanh lên Canvas (NÉT LIỀN SOLID)
+// 5. Dựng hình nét vẽ và hộp khoanh lên Canvas (Nét liền Solid)
 export function redrawPageDrawings(pageNum) {
   const slotEl = document.getElementById(`pdf-page-slot-${pageNum}`);
   if (!slotEl) return;
@@ -281,8 +232,6 @@ export function redrawPageDrawings(pageNum) {
       ctx.save();
       const bx = item.x * w, by = item.y * h, bw = item.w * w, bh = item.h * h;
       ctx.lineWidth = Math.max(2.5, w * 0.0035);
-      
-      // BỎ NÉT ĐỨT: Sử dụng nét liền (Solid Line) dứt khoát
       ctx.setLineDash([]); 
       ctx.strokeStyle = item.color === 'green' ? '#16a34a' : (item.color === 'red' ? '#dc2626' : '#ca8a04');
       ctx.strokeRect(bx, by, bw, bh);
@@ -295,169 +244,23 @@ export function redrawPageDrawings(pageNum) {
   });
 }
 
-// 7. Gắn tương tác chuột & cảm ứng (Có lưu lịch sử để Undo/Redo)
-function setupDrawingInteractionsForSlot(slotEl, pageNum) {
-  const drawCanvas = slotEl.querySelector('.pdf-drawing-canvas');
-  if (!drawCanvas || drawCanvas.dataset.bound === 'true') return;
-  drawCanvas.dataset.bound = 'true';
+// 6. Căn giữa màn hình chính xác vào ô từ khóa hoặc đầu trang đích (Không dùng smooth scroll dễ bị ngắt)
+function lockScrollToSlotOrHighlight(slotEl, bestClusterBoxEl, renderScaleSnapshot) {
+  const viewerScrollEl = document.getElementById('viewerScrollContainer');
+  if (!viewerScrollEl || !slotEl) return;
 
-  let isDown = false;
-  let currentStrokePoints = [];
-  let boxStartX = 0, boxStartY = 0;
-
-  const getCanvasPos = (e) => {
-    const rect = drawCanvas.getBoundingClientRect();
-    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-    return {
-      x: Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)),
-      y: Math.max(0, Math.min(1, (clientY - rect.top) / rect.height))
-    };
-  };
-
-  const startInteraction = (e) => {
-    if (!pdfState.isDrawingMode || !pdfState.activeViewerDoc) return;
-    isDown = true;
-    pdfState.isUserInteractingDraw = true;
-    const pos = getCanvasPos(e);
-
-    if (pdfState.currentDrawTool === 'eraser') {
-      recordDrawingHistoryState();
-      eraseDrawingAtPos(pageNum, pos);
-      return;
-    }
-
-    if (pdfState.currentDrawTool === 'freehand') {
-      currentStrokePoints = [pos];
-    } else if (pdfState.currentDrawTool === 'box') {
-      boxStartX = pos.x;
-      boxStartY = pos.y;
-    }
-  };
-
-  const moveInteraction = (e) => {
-    if (!isDown || !pdfState.isDrawingMode || !pdfState.activeViewerDoc) return;
-    if (e.cancelable) e.preventDefault();
-    const pos = getCanvasPos(e);
-    const ctx = drawCanvas.getContext('2d');
-    const w = drawCanvas.width, h = drawCanvas.height;
-
-    if (pdfState.currentDrawTool === 'eraser') {
-      eraseDrawingAtPos(pageNum, pos);
-      return;
-    }
-
-    if (pdfState.currentDrawTool === 'freehand') {
-      currentStrokePoints.push(pos);
-      ctx.save();
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.lineWidth = Math.max(12, w * 0.022);
-      ctx.globalAlpha = 0.42;
-      ctx.strokeStyle = pdfState.currentDrawColor === 'green' ? '#22c55e' : (pdfState.currentDrawColor === 'red' ? '#ef4444' : '#facc15');
-
-      const pLen = currentStrokePoints.length;
-      if (pLen >= 2) {
-        ctx.beginPath();
-        ctx.moveTo(currentStrokePoints[pLen - 2].x * w, currentStrokePoints[pLen - 2].y * h);
-        ctx.lineTo(currentStrokePoints[pLen - 1].x * w, currentStrokePoints[pLen - 1].y * h);
-        ctx.stroke();
-      }
-      ctx.restore();
-    } else if (pdfState.currentDrawTool === 'box') {
-      redrawPageDrawings(pageNum);
-      // Nét liền khi đang kéo chuột tạo hộp
-      ctx.save();
-      const curX = Math.min(boxStartX, pos.x) * w;
-      const curY = Math.min(boxStartY, pos.y) * h;
-      const curW = Math.abs(pos.x - boxStartX) * w;
-      const curH = Math.abs(pos.y - boxStartY) * h;
-      ctx.lineWidth = Math.max(2.5, w * 0.0035);
-      ctx.setLineDash([]); 
-      ctx.strokeStyle = pdfState.currentDrawColor === 'green' ? '#16a34a' : (pdfState.currentDrawColor === 'red' ? '#dc2626' : '#ca8a04');
-      ctx.strokeRect(curX, curY, curW, curH);
-      ctx.restore();
-    }
-  };
-
-  const endInteraction = (e) => {
-    if (!isDown) return;
-    isDown = false;
-    pdfState.isUserInteractingDraw = false;
-    if (!pdfState.isDrawingMode || !pdfState.activeViewerDoc) return;
-
-    if (pdfState.currentDrawTool === 'freehand' && currentStrokePoints.length > 1) {
-      recordDrawingHistoryState();
-      if (!Array.isArray(pdfState.activeViewerDoc.drawings)) pdfState.activeViewerDoc.drawings = [];
-      pdfState.activeViewerDoc.drawings.push({
-        id: "drw_" + Date.now() + "_" + Math.random().toString(36).substring(2, 6),
-        type: 'freehand',
-        color: pdfState.currentDrawColor,
-        points: currentStrokePoints,
-        pageNum,
-        fileId: pdfState.activeViewerFileItem?.fileId || null
-      });
-      redrawPageDrawings(pageNum);
-    } else if (pdfState.currentDrawTool === 'box') {
-      const pos = getCanvasPos(e.changedTouches ? e.changedTouches[0] : e);
-      const minX = Math.min(boxStartX, pos.x);
-      const minY = Math.min(boxStartY, pos.y);
-      const bw = Math.abs(pos.x - boxStartX);
-      const bh = Math.abs(pos.y - boxStartY);
-
-      if (bw > 0.015 && bh > 0.01) {
-        recordDrawingHistoryState();
-        if (!Array.isArray(pdfState.activeViewerDoc.drawings)) pdfState.activeViewerDoc.drawings = [];
-        pdfState.activeViewerDoc.drawings.push({
-          id: "drw_" + Date.now() + "_" + Math.random().toString(36).substring(2, 6),
-          type: 'box',
-          color: pdfState.currentDrawColor,
-          x: minX, y: minY, w: bw, h: bh,
-          pageNum,
-          fileId: pdfState.activeViewerFileItem?.fileId || null
-        });
-      }
-      redrawPageDrawings(pageNum);
-    }
-  };
-
-  drawCanvas.addEventListener('mousedown', startInteraction);
-  window.addEventListener('mousemove', moveInteraction);
-  window.addEventListener('mouseup', endInteraction);
-
-  drawCanvas.addEventListener('touchstart', startInteraction, { passive: false });
-  drawCanvas.addEventListener('touchmove', moveInteraction, { passive: false });
-  drawCanvas.addEventListener('touchend', endInteraction);
-}
-
-function eraseDrawingAtPos(pageNum, pos) {
-  if (!pdfState.activeViewerDoc || !Array.isArray(pdfState.activeViewerDoc.drawings)) return;
-  const curFileId = pdfState.activeViewerFileItem?.fileId;
-  const drawings = pdfState.activeViewerDoc.drawings;
-
-  for (let i = drawings.length - 1; i >= 0; i--) {
-    const d = drawings[i];
-    if (d.pageNum !== pageNum) continue;
-    if (d.fileId && curFileId && d.fileId !== curFileId) continue;
-
-    if (d.type === 'box') {
-      if (pos.x >= d.x && pos.x <= (d.x + d.w) && pos.y >= d.y && pos.y <= (d.y + d.h)) {
-        drawings.splice(i, 1);
-        redrawPageDrawings(pageNum);
-        break;
-      }
-    } else if (d.type === 'freehand' && Array.isArray(d.points)) {
-      const touched = d.points.some(pt => Math.hypot(pt.x - pos.x, pt.y - pos.y) < 0.035);
-      if (touched) {
-        drawings.splice(i, 1);
-        redrawPageDrawings(pageNum);
-        break;
-      }
-    }
+  viewerScrollEl.style.scrollBehavior = 'auto';
+  if (bestClusterBoxEl) {
+    const scaleRatio = pdfState.activePdfScale / (renderScaleSnapshot || pdfState.activePdfScale);
+    const boxTopInSlot = parseFloat(bestClusterBoxEl.style.top || "0") * scaleRatio;
+    const targetTop = slotEl.offsetTop + boxTopInSlot - Math.round(viewerScrollEl.clientHeight * 0.35);
+    viewerScrollEl.scrollTop = Math.max(0, targetTop);
+  } else {
+    viewerScrollEl.scrollTop = Math.max(0, slotEl.offsetTop - 16);
   }
 }
 
-// 8. Vẽ một trang PDF, tính toán khung highlight và kích hoạt Bảng vẽ
+// 7. Vẽ một trang PDF, tính toán khung highlight và khóa vị trí chuẩn xác
 export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster = false) {
   if (!pdfState.activePdfInstance) return;
   const slotEl = document.getElementById(`pdf-page-slot-${pageNum}`);
@@ -467,7 +270,8 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
     redrawPageDrawings(pageNum);
     if (autoScrollToBestCluster) {
       const bestEl = slotEl.querySelector('[data-best-cluster="1"]') || slotEl.querySelector('.pdf-hl-box-kw1, .pdf-hl-box-kw2');
-      if (bestEl) setTimeout(() => bestEl.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' }), 60);
+      const rScale = parseFloat(slotEl.dataset.renderedScale || String(pdfState.activePdfScale));
+      lockScrollToSlotOrHighlight(slotEl, bestEl, rScale);
     }
     return;
   }
@@ -511,10 +315,13 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
     const displayH = Math.round(unitVp.height * pdfState.activePdfScale);
 
     const oldSlotHeight = slotEl.offsetHeight;
-    const cRectBefore = viewerScrollEl.getBoundingClientRect();
-    const slotRectBefore = slotEl.getBoundingClientRect();
-    if (slotRectBefore.bottom <= cRectBefore.top + 2 && Math.abs(displayH - oldSlotHeight) > 1) {
-      viewerScrollEl.scrollTop += (displayH - oldSlotHeight);
+    if (!pdfState.isProgrammaticScrolling && viewerScrollEl) {
+      const cRectBefore = viewerScrollEl.getBoundingClientRect();
+      const slotRectBefore = slotEl.getBoundingClientRect();
+      if (slotRectBefore.bottom <= cRectBefore.top + 2 && Math.abs(displayH - oldSlotHeight) > 1) {
+        viewerScrollEl.style.scrollBehavior = 'auto';
+        viewerScrollEl.scrollTop += (displayH - oldSlotHeight);
+      }
     }
 
     slotEl.style.width = `${displayW}px`;
@@ -536,7 +343,6 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
     if (drawCanvas) {
       drawCanvas.width = displayW;
       drawCanvas.height = displayH;
-      setupDrawingInteractionsForSlot(slotEl, pageNum);
     }
 
     if (placeholder) placeholder.classList.add('hidden');
@@ -579,7 +385,7 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
       if (x !== null) lastXEnd = x + (it.width || (rawDecoded.length * fontH * 0.5));
       if (y !== null) lastY = y;
 
-      const tx = pdfjsLib.Util.transform(cssViewport.transform, it.transform);
+      const tx = window.pdfjsLib.Util.transform(cssViewport.transform, it.transform);
       const span = document.createElement('span');
       span.textContent = rawDecoded;
       span.dataset.page = String(pageNum);
@@ -592,7 +398,7 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
 
     overlayDiv.appendChild(textLayerDiv);
 
-    // 8.1. Vẽ Highlight Tìm kiếm tự động
+    // 7.1. Vẽ Highlight Tìm kiếm tự động
     const q1 = parseSearchBoxQuery(pdfState.activeKw1);
     const q2 = parseSearchBoxQuery(pdfState.activeKw2);
     const pdfKws = [], seenPdfTerm = new Set();
@@ -606,16 +412,25 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
       let targetPageStr = matcher.isAccented ? fullPageNFC : fullPageASCII;
       let activeCharMap = matcher.isAccented ? nfcCharToItemMap : asciiCharToItemMap;
       let rx = new RegExp(matcher.regex.source, 'giu'), hitsForTerm = [];
+      const maxAllowedWords = matcher.isStrictExact ? matcher.tokenCount : (matcher.tokenCount + 2);
       let match, safetyCount = 0;
 
       while ((match = rx.exec(targetPageStr)) !== null) {
         if (++safetyCount > 250) break;
         const matchStr = match[0], wordLen = matchStr.trim().split(/\s+/).length;
-        if (wordLen > matcher.tokenCount + 2) {
+        if (wordLen > maxAllowedWords) {
           if (rx.lastIndex === match.index) rx.lastIndex++;
           continue;
         }
-        const isExact = toVietnameseLowerNFC(matchStr.replace(/\s+/g, ' ')) === matcher.targetPhrase;
+        const normalizedMatch = matcher.isAccented 
+          ? toVietnameseLowerNFC(matchStr.replace(/\s+/g, ' '))
+          : removeAccents(matchStr.replace(/\s+/g, ' '));
+        const isExact = normalizedMatch === matcher.targetPhrase;
+        if (matcher.isStrictExact && !isExact) {
+          if (rx.lastIndex === match.index) rx.lastIndex++;
+          continue;
+        }
+
         const startIdx = match.index, endIdx = match.index + matchStr.length - 1;
         if (endIdx < startIdx) break;
 
@@ -636,7 +451,7 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
         itemSegments.forEach((seg, itemIdx) => {
           const item = items[itemIdx], itemStr = decodedItemStrings[itemIdx] || "";
           if (!item || !item.transform || !itemStr) return;
-          const tx = pdfjsLib.Util.transform(cssViewport.transform, item.transform);
+          const tx = window.pdfjsLib.Util.transform(cssViewport.transform, item.transform);
           const fontHeight = Math.max(6, Math.hypot(tx[2], tx[3]));
           const fullItemWidth = (item.width ? item.width * renderScaleSnapshot : fontHeight * (itemStr.length * 0.52));
           const st = item.fontName ? textStyles[item.fontName] : null;
@@ -733,7 +548,7 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
       });
     });
 
-    // 8.2. Vẽ Highlight người đọc tự chọn
+    // 7.2. Vẽ Highlight người đọc tự chọn
     if (pdfState.activeViewerDoc && Array.isArray(pdfState.activeViewerDoc.annotations)) {
       const curFileId = pdfState.activeViewerFileItem?.fileId;
       const userAnnots = pdfState.activeViewerDoc.annotations.filter(a => {
@@ -745,6 +560,7 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
         const annMatcher = buildPhraseMatcher(ann.text);
         if (!annMatcher) return;
 
+        const targetPageStr = annMatcher.isAccented ? fullPageNFC : fullPageASCII;
         const rxAnn = new RegExp(annMatcher.regex.source, 'giu');
         let aMatch;
         while ((aMatch = rxAnn.exec(targetPageStr)) !== null) {
@@ -765,7 +581,7 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
           aSegments.forEach((seg, itemIdx) => {
             const item = items[itemIdx], itemStr = decodedItemStrings[itemIdx] || "";
             if (!item || !item.transform || !itemStr) return;
-            const tx = pdfjsLib.Util.transform(cssViewport.transform, item.transform);
+            const tx = window.pdfjsLib.Util.transform(cssViewport.transform, item.transform);
             const fontHeight = Math.max(6, Math.hypot(tx[2], tx[3]));
             const fullItemWidth = (item.width ? item.width * renderScaleSnapshot : fontHeight * (itemStr.length * 0.52));
             const subRatio = (seg.maxChar - seg.minChar + 1) / Math.max(1, itemStr.length);
@@ -795,7 +611,7 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
       });
     }
 
-    // 8.3. Dựng hình nét vẽ và hộp khoanh của trang
+    // 7.3. Dựng hình nét vẽ và hộp khoanh của trang
     redrawPageDrawings(pageNum);
 
     let bestClusterBoxEl = firstHighlightBoxEl;
@@ -815,17 +631,19 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
 
     const shouldScrollHl = autoScrollToBestCluster || slotEl.dataset.pendingScrollHl === "true";
     slotEl.dataset.pendingScrollHl = "false";
-    if (shouldScrollHl && bestClusterBoxEl) {
-      setTimeout(() => bestClusterBoxEl.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' }), 80);
+    if (shouldScrollHl) {
+      lockScrollToSlotOrHighlight(slotEl, bestClusterBoxEl, renderScaleSnapshot);
     }
   } catch (err) {
     slotEl.dataset.rendering = "false";
   }
 }
 
-// 9. Cập nhật tỷ lệ hiển thị tức thì
+// 8. Cập nhật tỷ lệ hiển thị tức thì khi Phóng to / Thu nhỏ
 export function applyLivePdfSlotsScale(newScale) {
-  document.getElementById('pdfZoomLabel').textContent = `${Math.round(newScale * 100)}%`;
+  const zoomLbl = document.getElementById('pdfZoomLabel');
+  if (zoomLbl) zoomLbl.textContent = `${Math.round(newScale * 100)}%`;
+
   for (let i = 0; i < pdfState.cachedPdfSlotElements.length; i++) {
     const slot = pdfState.cachedPdfSlotElements[i];
     const w = Math.round(parseFloat(slot.dataset.unitW || String(pdfState.pdfUnitWidth)) * newScale);
@@ -864,6 +682,7 @@ export function scheduleSharpPdfReRenderAtCurrentScale() {
       }
     }
     const viewerScrollEl = document.getElementById('viewerScrollContainer');
+    if (!viewerScrollEl) return;
     const cRect = viewerScrollEl.getBoundingClientRect(), visiblePages = [];
     for (let i = 0; i < pdfState.cachedPdfSlotElements.length; i++) {
       const r = pdfState.cachedPdfSlotElements[i].getBoundingClientRect();
@@ -876,7 +695,7 @@ export function scheduleSharpPdfReRenderAtCurrentScale() {
   }, 140);
 }
 
-// 10. Trích xuất tệp & OCR
+// 9. Trích xuất tệp & OCR
 export function applyAutomaticOptimalFilterToCanvas(canvas) {
   const w = canvas.width, h = canvas.height;
   if (!w || !h) return;
@@ -904,8 +723,8 @@ export function applyAutomaticOptimalFilterToCanvas(canvas) {
 
 export async function createBestVietnameseOcrWorker(onLogger) {
   let worker;
-  try { worker = await Tesseract.createWorker('vie', 1, { langPath: 'https://tessdata.projectnaptha.com/4.0.0_best', logger: onLogger }); }
-  catch (err) { worker = await Tesseract.createWorker('vie', 1, { logger: onLogger }); }
+  try { worker = await window.Tesseract.createWorker('vie', 1, { langPath: 'https://tessdata.projectnaptha.com/4.0.0_best', logger: onLogger }); }
+  catch (err) { worker = await window.Tesseract.createWorker('vie', 1, { logger: onLogger }); }
   try { await worker.setParameters({ preserve_interword_spaces: '1' }); } catch (e) {}
   return worker;
 }
@@ -929,7 +748,7 @@ export function reconstructTextFromPdfItems(items) {
 }
 
 export async function extractPDFBufferWithSmartOCR(arrayBuffer, onProgressMsg, cancelChecker) {
-  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+  const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
   let fullText = "", ocrWorker = null;
   try {
     for (let i = 1; i <= pdf.numPages; i++) {
