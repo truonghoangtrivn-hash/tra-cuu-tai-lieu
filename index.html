@@ -48,7 +48,7 @@
     </div>
   </div>
 
-  <!-- HEADER -->
+  <!-- HEADER CHÍNH -->
   <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30 shadow-sm viewer-fixed-bar">
     <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 sm:py-0 sm:h-16 flex flex-wrap justify-between items-center gap-2">
       <div class="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -64,10 +64,6 @@
         <span id="statusBadge" class="hidden md:inline-flex items-center text-xs bg-slate-800 text-slate-300 px-3 py-1.5 rounded-full font-medium border border-slate-700">Chưa đăng nhập</span>
         <span id="userRoleBadge" class="inline-flex items-center text-[11px] sm:text-xs bg-slate-800 text-amber-300 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full font-bold border border-slate-700">👤 User</span>
         <button type="button" id="reloadBtn" class="h-8 sm:h-9 px-2.5 sm:px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] sm:text-xs font-semibold transition flex items-center gap-1 cursor-pointer">Làm mới</button>
-        <button type="button" id="headerOcrReviewBtn" onclick="window.openOcrReviewModal()" class="hidden h-8 sm:h-9 px-2.5 sm:px-3 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 font-bold text-[11px] sm:text-xs transition items-center gap-1.5 cursor-pointer" title="Danh sách file PDF & Ảnh tải lên gần đây để rà soát và cập nhật text">
-          <span>📝 <span class="hidden sm:inline">Rà soát</span> text</span>
-          <span id="pendingOcrReviewBadge" class="bg-amber-400 text-slate-950 font-extrabold px-1.5 py-0.2 rounded-full text-[10px]">0</span>
-        </button>
         <button type="button" id="headerUploadBtn" onclick="window.openUploadModal()" class="h-8 sm:h-9 px-2.5 sm:px-4 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-[11px] sm:text-sm shadow-sm transition flex items-center gap-1 cursor-pointer">
           <span>+ Đăng bài</span><span class="hidden sm:inline">& nhiều tài liệu</span>
         </button>
@@ -287,39 +283,11 @@
     </div>
   </div>
 
-  <!-- MODAL 4: RÀ SOÁT & ĐÁNH DẤU CẬP NHẬT TEXT -->
-  <div id="ocrReviewModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px] hidden items-center justify-center p-3 sm:p-4 z-50">
-    <div class="bg-white rounded-xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden border border-slate-200">
-      <div class="bg-slate-900 text-white px-4 sm:px-5 py-3.5 flex justify-between items-center shrink-0">
-        <div>
-          <h3 class="font-bold text-sm sm:text-base tracking-tight">Danh sách PDF & Hình ảnh tải lên gần đây</h3>
-          <p class="text-[11px] text-slate-400">Xem xét chất lượng OCR, mở sửa/nạp file .txt và đánh dấu đã cập nhật text</p>
-        </div>
-        <button type="button" onclick="window.closeOcrReviewModal()" class="text-slate-400 hover:text-white text-2xl font-bold leading-none cursor-pointer">&times;</button>
-      </div>
-      <div class="p-3.5 sm:p-4 border-b border-slate-200 bg-slate-50 space-y-2.5 shrink-0">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <button type="button" id="ocrTabPending" onclick="window.setOcrReviewFilter('pending')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500 text-white shadow-sm cursor-pointer transition">Chưa cập nhật (0)</button>
-            <button type="button" id="ocrTabDone" onclick="window.setOcrReviewFilter('done')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-600 border border-slate-300 hover:bg-slate-100 cursor-pointer transition">Đã cập nhật (0)</button>
-            <button type="button" id="ocrTabAll" onclick="window.setOcrReviewFilter('all')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-600 border border-slate-300 hover:bg-slate-100 cursor-pointer transition">Tất cả (0)</button>
-          </div>
-          <input type="text" id="ocrReviewSearchInput" oninput="window.renderOcrReviewList()" placeholder="Lọc nhanh tên bài đăng / tệp / thư mục..." class="w-full sm:w-64 border border-slate-300 rounded-lg px-3 py-1.5 text-sm sm:text-xs bg-white focus:outline-none focus:border-sky-600">
-        </div>
-      </div>
-      <div id="ocrReviewListContainer" class="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-2.5 bg-slate-50/40"></div>
-      <div class="px-4 sm:px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center shrink-0">
-        <span class="text-[11px] text-slate-500 italic">Mẹo: Bấm "Mở & Sửa text" để xem bản gốc song song và nạp file .txt</span>
-        <button type="button" onclick="window.closeOcrReviewModal()" class="h-9 px-4 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-semibold text-xs cursor-pointer">Đóng</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL 3: TRÌNH XEM TÀI LIỆU GỐC & ĐA TỆP -->
+  <!-- MODAL 3: TRÌNH XEM TÀI LIỆU GỐC & ĐA TỆP (TOÀN MÀN HÌNH RỘNG RÃI) -->
   <div id="originalViewerModal" class="fixed inset-0 bg-slate-950/90 backdrop-blur-[2px] hidden items-center justify-center p-0 sm:p-3 z-50">
     <div class="bg-slate-900 sm:rounded-xl max-w-[1440px] w-full h-full sm:h-[96vh] flex flex-col shadow-2xl overflow-hidden border-0 sm:border sm:border-slate-700 relative">
       
-      <!-- HEADER VIEWER -->
+      <!-- HEADER VIEWER (ĐÃ LƯỢC BỎ CÁC NÚT THỪA) -->
       <div class="viewer-fixed-bar bg-slate-950 text-white px-2.5 sm:px-4 py-2 lg:py-0 lg:h-14 flex flex-col sm:flex-row lg:grid lg:grid-cols-12 sm:items-center justify-between gap-2 border-b border-slate-800 shrink-0 z-20">
         <div class="lg:col-span-4 flex items-center gap-2 min-w-0 w-full sm:w-auto sm:flex-1 pr-1 overflow-hidden">
           <span id="viewerBadge" class="text-[10px] font-extrabold bg-amber-400 text-slate-950 px-1.5 py-0.5 rounded shrink-0">BÀI ĐĂNG</span>
@@ -336,11 +304,6 @@
             <button type="button" id="viewerToggleDrawingBtn" onclick="window.toggleDrawingMode()" class="h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-emerald-600/30 hover:bg-emerald-600 text-emerald-200 hover:text-white border border-emerald-500/50 text-[11px] sm:text-xs font-bold transition whitespace-nowrap cursor-pointer">
               <span>🎨 Vẽ & Đánh dấu</span>
             </button>
-            <button type="button" id="viewerNotesNotebookBtn" onclick="window.toggleNotesNotebookModal()" class="h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-sky-600/30 hover:bg-sky-600 text-sky-200 hover:text-white border border-sky-500/50 text-[11px] sm:text-xs font-bold transition whitespace-nowrap cursor-pointer">
-              <span>📒 Sổ tay Note</span> <span id="viewerNotesCountBadge" class="bg-sky-500 text-white font-extrabold px-1 rounded-full text-[10px]">0</span>
-            </button>
-            <button type="button" id="viewerEditPostBtn" onclick="window.openEditPostModal(activeViewerDoc?.id)" class="hidden h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-sky-600/30 hover:bg-sky-600 text-sky-200 hover:text-white border border-sky-500/50 text-[11px] sm:text-xs font-bold transition whitespace-nowrap cursor-pointer">✏️ Sửa bài</button>
-            <button type="button" id="sideBySideBtn" onclick="window.toggleSideBySideEditor()" class="h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/50 text-[11px] sm:text-xs font-bold transition whitespace-nowrap cursor-pointer">📖 <span class="hidden sm:inline">Song song &</span> Sửa OCR</button>
             <button type="button" id="switchModeBtn" onclick="window.toggleViewerMode()" class="h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] sm:text-xs font-semibold transition whitespace-nowrap cursor-pointer">Văn bản</button>
             <button type="button" id="viewerDownloadBtn" class="h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] sm:text-xs font-bold shadow-sm transition whitespace-nowrap cursor-pointer">Tải tệp</button>
             <button type="button" onclick="window.closeViewerModal()" class="h-7 w-7 sm:h-8 sm:w-8 rounded-lg bg-slate-800 hover:bg-red-600 text-slate-300 hover:text-white text-base sm:text-lg font-bold flex items-center justify-center transition shrink-0 cursor-pointer">&times;</button>
@@ -366,8 +329,8 @@
         <span id="pageHighlightCountBadge" class="bg-amber-400 text-slate-950 font-bold px-2 py-0.5 rounded text-[10px] sm:text-[11px] shrink-0 whitespace-nowrap hidden">0 vị trí</span>
       </div>
 
-      <!-- NỘI DUNG XEM CHÍNH -->
-      <div class="flex-1 flex flex-col md:flex-row overflow-hidden relative">
+      <!-- NỘI DUNG XEM CHÍNH (CHIẾM TRỌN 100% KHÔNG GIAN) -->
+      <div class="flex-1 flex overflow-hidden relative">
         <div class="flex-1 overflow-auto bg-slate-800/90 p-1.5 sm:p-5 relative" id="viewerScrollContainer">
           <div id="viewerLoading" class="hidden my-20 mx-auto text-center text-white space-y-3 max-w-md bg-slate-900 p-6 rounded-xl border border-slate-700 shadow-lg">
             <div class="inline-block w-9 h-9 border-4 border-sky-400 border-t-transparent rounded-full animate-spin"></div>
@@ -377,39 +340,6 @@
           <div id="otherOriginalWrapper" class="hidden bg-white text-slate-800 rounded-lg sm:rounded-xl shadow-2xl w-fit min-w-full p-3 sm:p-6 h-fit mx-auto orig-doc-view transition-transform duration-150"></div>
           <div id="rawTextWrapper" class="hidden bg-white text-slate-800 rounded-lg sm:rounded-xl shadow-2xl max-w-5xl w-full p-4 sm:p-8 h-fit mx-auto text-xs sm:text-sm whitespace-pre-wrap leading-relaxed"></div>
         </div>
-
-        <aside id="sideBySideEditorPane" class="hidden w-full h-1/2 md:h-auto md:w-1/2 max-w-2xl bg-slate-900 border-t md:border-t-0 md:border-l border-slate-700 flex-col shrink-0 z-20">
-          <div class="px-3 sm:px-4 py-2 bg-slate-950 border-b border-slate-800 space-y-2 viewer-fixed-bar">
-            <div class="flex justify-between items-center gap-2">
-              <div class="min-w-0">
-                <span id="sideEditorPageLabel" class="text-xs font-extrabold text-amber-400 uppercase tracking-wider">Văn bản OCR — Trang 1</span>
-                <p id="sideEditorHint" class="text-[10px] sm:text-[11px] text-slate-400 italic truncate">Tự động nhảy theo trang đang cuộn, sửa chữ và bấm Lưu</p>
-              </div>
-              <div class="flex items-center gap-1.5 shrink-0">
-                <button type="button" id="savePageOcrEditBtn" onclick="window.saveCurrentPageOcrTextEdit()" class="h-7 sm:h-8 px-2.5 sm:px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow cursor-pointer transition">💾 Lưu sửa</button>
-                <button type="button" onclick="window.toggleSideBySideEditor()" class="text-slate-400 hover:text-white text-lg font-bold px-1.5 cursor-pointer">&times;</button>
-              </div>
-            </div>
-            <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-slate-800/80">
-              <div class="flex items-center gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-700">
-                <button type="button" id="btnEditModePage" onclick="window.setSideEditorMode('page')" class="px-2.5 py-1 rounded-md text-[11px] font-extrabold bg-amber-400 text-slate-950 transition cursor-pointer">Phần này</button>
-                <button type="button" id="btnEditModeFull" onclick="window.setSideEditorMode('full')" class="px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-300 hover:text-white transition cursor-pointer">Toàn bộ bài đăng</button>
-              </div>
-              <div class="flex items-center gap-1.5 flex-wrap">
-                <label class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-800 border border-slate-700 text-[11px] font-semibold text-emerald-300 cursor-pointer select-none">
-                  <input type="checkbox" id="sideEditorReviewedCheckbox" onchange="window.toggleDocTextReviewed(activeViewerDoc?.id, this.checked)" class="rounded accent-emerald-500 cursor-pointer">
-                  <span>Đã cập nhật</span>
-                </label>
-                <button type="button" onclick="window.exportActiveDocTextFile()" class="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 text-[11px] font-semibold transition cursor-pointer">📥 Xuất .txt</button>
-                <button type="button" onclick="window.triggerSideEditorTxtImport()" class="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 text-[11px] font-semibold transition cursor-pointer">📤 Nạp .txt</button>
-                <input type="file" id="sideEditorTxtInput" accept=".txt" class="hidden">
-              </div>
-            </div>
-          </div>
-          <div class="flex-1 p-2.5 sm:p-4 flex flex-col bg-slate-900 overflow-hidden">
-            <textarea id="sideBySideTextarea" class="w-full flex-1 bg-white text-slate-900 rounded-lg p-3 sm:p-4 text-base sm:text-sm leading-relaxed border border-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-400 font-sans resize-none" placeholder="Nội dung văn bản..."></textarea>
-          </div>
-        </aside>
 
         <!-- HỘP GHI CHÚ TRONG SUỐT Ở GÓC -->
         <div id="floatingNoteBox" class="hidden absolute bottom-4 right-4 z-30 max-w-sm sm:max-w-md w-[88%] bg-slate-950/80 backdrop-blur-md text-slate-100 border border-slate-700/80 rounded-xl shadow-2xl p-3.5 transition-all duration-200">
@@ -436,14 +366,13 @@
           <button type="button" onclick="window.applySelectedHighlight('purple')" class="w-6 h-6 rounded-full bg-purple-400 hover:scale-110 active:scale-95 transition shadow-sm border border-purple-500" title="Tô màu tím"></button>
           <div class="h-4 w-[1px] bg-slate-700 mx-0.5"></div>
           <button type="button" onclick="window.openAddNoteModalFromSelection()" class="px-2 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-[11px] flex items-center gap-1 shadow-sm transition">
-            <span>📝 Thêm Note</span>
+            <span>📝 Ghim Note</span>
           </button>
           <button type="button" onclick="window.closeSelectionToolbar()" class="text-slate-400 hover:text-white px-1 text-sm font-bold leading-none cursor-pointer">&times;</button>
         </div>
 
-        <!-- THANH CÔNG CỤ VẼ TỰ DO & KHOANH HỘP (CÓ NÚT LÙI ↩ VÀ TIẾN ↪) -->
+        <!-- THANH CÔNG CỤ VẼ TỰ DO & KHOANH HỘP -->
         <div id="drawingToolbar" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-40 bg-slate-950/95 backdrop-blur-md text-white border border-slate-700/80 px-3 py-1.5 rounded-2xl shadow-2xl flex items-center gap-2 text-xs flex-wrap justify-center">
-          <!-- Công cụ Bút, Hộp, Tẩy -->
           <div class="flex items-center gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-800">
             <button type="button" id="btnDrawFreehand" onclick="window.setDrawTool('freehand')" class="draw-tool-btn active px-2.5 py-1 rounded-md text-[11px] font-bold transition flex items-center gap-1">
               <span>🖌 Bút tự do</span>
@@ -456,7 +385,7 @@
             </button>
           </div>
 
-          <!-- NÚT HOÀN TÁC (BACK) VÀ LÀM LẠI (FORWARD) -->
+          <!-- NÚT HOÀN TÁC (LÙI ↩ VÀ TIẾN ↪) -->
           <div class="flex items-center gap-0.5 bg-slate-900 p-0.5 rounded-lg border border-slate-800">
             <button type="button" id="btnDrawUndo" onclick="window.undoDrawing()" class="px-2 py-1 rounded-md text-[11px] font-bold text-slate-300 hover:text-white hover:bg-slate-800 transition flex items-center gap-1 cursor-pointer" title="Quay lại (Ctrl + Z)">
               <span>↩</span><span class="hidden sm:inline">Lùi</span>
@@ -517,26 +446,6 @@
             <button type="button" onclick="window.saveAnnotationNoteSubmit()" class="h-8 px-4 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-sm cursor-pointer">Lưu Note</button>
           </div>
         </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL: SỔ TAY GHI CHÚ -->
-  <div id="notesNotebookModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px] hidden items-center justify-center p-3 sm:p-4 z-[60]">
-    <div class="bg-white rounded-xl max-w-xl w-full max-h-[85vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
-      <div class="bg-slate-900 text-white px-4 sm:px-5 py-3.5 flex justify-between items-center shrink-0">
-        <div>
-          <h3 class="font-bold text-sm sm:text-base flex items-center gap-2">
-            <span>📒 Sổ tay Ghi chú & Highlight đã lưu</span>
-          </h3>
-          <p class="text-[11px] text-slate-400">Danh sách các đoạn văn bản đã highlight và ghim ghi chú trong bài đăng này</p>
-        </div>
-        <button type="button" onclick="window.toggleNotesNotebookModal(false)" class="text-slate-400 hover:text-white text-2xl font-bold leading-none cursor-pointer">&times;</button>
-      </div>
-      <div id="notesNotebookListContainer" class="flex-1 overflow-y-auto p-4 space-y-2.5 bg-slate-50/50"></div>
-      <div class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center text-xs text-slate-500 italic shrink-0">
-        <span>Bấm vào ghi chú để tự động nhảy đến đúng trang</span>
-        <button type="button" onclick="window.toggleNotesNotebookModal(false)" class="h-8 px-4 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-semibold cursor-pointer">Đóng</button>
       </div>
     </div>
   </div>
