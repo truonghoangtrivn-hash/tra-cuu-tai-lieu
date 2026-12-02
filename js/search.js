@@ -1,7 +1,8 @@
 // ========================================================
 // FILE: js/search.js
-// BƯỚC A3.1: BỔ SUNG BỘ LỌC THẺ NGHIỆP VỤ (TAGS) 1 CHẠM & TẠO/XÓA THẺ
-// Tự động phân tích 2 từ khóa, khóa chặt theo Thẻ & Thư mục đã chọn
+// BƯỚC B: NÂNG CẤP "TRÍCH ĐOẠN NGỮ CẢNH TRỌN CÂU" (SMART SNIPPET)
+// Tự động tìm dấu chấm câu [. ! ? \n] để lấy trọn vẹn [Câu trước] + [Từ khóa] + [Câu sau]
+// Không bao giờ bị cắt cụt chữ giữa chừng, liếc mắt 2 giây hiểu ngay mệnh lệnh
 // ========================================================
 
 import { 
@@ -162,7 +163,7 @@ window.clearSearchBox = (boxNum) => {
   performSearch(); 
 };
 
-// 6. Trích đoạn thông minh (Smart Snippet)
+// 6. Định dạng nhãn khoảng cách từ khóa
 export function formatProximityBadgeLabel(bestMatch, totalTerms) {
   if (!bestMatch || !bestMatch.cluster) return `🎯 Vị trí 1`;
   const c = bestMatch.cluster;
@@ -176,29 +177,64 @@ export function formatProximityBadgeLabel(bestMatch, totalTerms) {
   return bestMatch.isCloseMatch ? `🎯 Cách ${c.gapWords} từ • ${srcName}` : `📍 Cách xa (${c.gapWords} từ) • ${srcName}`;
 }
 
+// 7. THUẬT TOÁN MỚI: TÌM RANH GIỚI DẤU CHẤM CÂU ĐỂ LẤY TRỌN VẸN CÂU
+function findSentenceBoundaries(text, startChar, endChar, maxLookback = 180, maxLookahead = 220) {
+  // Tìm đầu câu trước (Dựa trên dấu chấm, chấm than, hỏi chấm hoặc xuống dòng)
+  let s = Math.max(0, startChar - maxLookback);
+  if (s > 0) {
+    const subBefore = text.slice(s, startChar);
+    const matchBefore = [...subBefore.matchAll(/([.!?\n]+|\r\n)\s+/g)];
+    if (matchBefore.length > 0) {
+      const lastDelim = matchBefore[matchBefore.length - 1];
+      s = s + lastDelim.index + lastDelim[0].length;
+    } else {
+      // Nếu không có dấu chấm câu thì ngắt đúng từ (không cắt cụt giữa chữ)
+      const sp = text.indexOf(' ', s);
+      if (sp !== -1 && sp < startChar) s = sp + 1;
+    }
+  }
+
+  // Tìm cuối câu sau (Dựa trên dấu chấm câu kết thúc)
+  let e = Math.min(text.length, endChar + maxLookahead);
+  if (e < text.length) {
+    const subAfter = text.slice(endChar, e);
+    const matchAfter = subAfter.match(/([.!?\n]|\r\n)(\s+|$)/);
+    if (matchAfter) {
+      e = endChar + matchAfter.index + 1;
+    } else {
+      // Nếu không có dấu chấm thì ngắt đúng từ
+      const sp = text.lastIndexOf(' ', e);
+      if (sp > endChar) e = sp;
+    }
+  }
+
+  return { s, e };
+}
+
+// 8. TRÍCH ĐOẠN NGỮ CẢNH TRỌN CÂU (SMART SNIPPET)
 export function buildProximitySnippetHtml(bestMatch, kw1, kw2) {
   const text = bestMatch?.snippetSourceText || "", c = bestMatch?.cluster;
   if (!text || !c) return "";
   let rawSnippet = "";
-  if (c.endChar - c.startChar <= 220) {
-    let s = Math.max(0, c.startChar - 70), e = Math.min(text.length, c.endChar + 75);
-    if (s > 0) { const sp = text.indexOf(' ', s); if (sp !== -1 && sp < c.startChar) s = sp + 1; }
-    if (e < text.length) { const sp = text.lastIndexOf(' ', e); if (sp > c.endChar) e = sp; }
+
+  if (c.endChar - c.startChar <= 320) {
+    // 2 từ khóa nằm gần nhau: Lấy trọn vẹn [Câu trước] + [Cụm chứa từ khóa] + [Câu sau]
+    const { s, e } = findSentenceBoundaries(text, c.startChar, c.endChar, 180, 240);
     rawSnippet = (s > 0 ? "... " : "") + text.slice(s, e).replace(/\s+/g, ' ').trim() + (e < text.length ? " ..." : "");
   } else {
+    // 2 từ khóa nằm xa nhau: Lấy trọn vẹn câu quanh từ khóa 1 và câu quanh từ khóa 2
     const fh = c.repHits[0], lh = c.repHits[c.repHits.length - 1];
-    let s1 = Math.max(0, fh.pos - 45), e1 = Math.min(text.length, fh.end + 55);
-    let s2 = Math.max(0, lh.pos - 55), e2 = Math.min(text.length, lh.end + 45);
-    if (s1 > 0) { const sp = text.indexOf(' ', s1); if (sp !== -1 && sp < fh.pos) s1 = sp + 1; }
-    if (e1 < text.length) { const sp = text.lastIndexOf(' ', e1); if (sp > fh.end) e1 = sp; }
-    if (s2 > 0) { const sp = text.indexOf(' ', s2); if (sp !== -1 && sp < lh.pos) s2 = sp + 1; }
-    if (e2 < text.length) { const sp = text.lastIndexOf(' ', e2); if (sp > lh.end) e2 = sp; }
-    rawSnippet = `${(s1 > 0 ? "... " : "") + text.slice(s1, e1).replace(/\s+/g, ' ').trim()} ... ${text.slice(s2, e2).replace(/\s+/g, ' ').trim() + (e2 < text.length ? " ..." : "")}`;
+    const b1 = findSentenceBoundaries(text, fh.pos, fh.end, 120, 150);
+    const b2 = findSentenceBoundaries(text, lh.pos, lh.end, 120, 150);
+    const seg1 = (b1.s > 0 ? "... " : "") + text.slice(b1.s, b1.e).replace(/\s+/g, ' ').trim();
+    const seg2 = text.slice(b2.s, b2.e).replace(/\s+/g, ' ').trim() + (b2.e < text.length ? " ..." : "");
+    rawSnippet = `${seg1} ... ${seg2}`;
   }
+
   return highlightBothKeywordsInPlainText(rawSnippet, kw1, kw2, true);
 }
 
-// 7. Thuật toán tra cứu 2 từ khóa kết hợp Khóa chặt theo Thẻ (Tags) & Thư mục
+// 9. Thuật toán tra cứu 2 từ khóa kết hợp Khóa chặt theo Thẻ (Tags) & Thư mục
 export function performSearch() {
   if (!auth.currentUser) return;
   const searchInput1 = document.getElementById('searchInput1');
@@ -373,7 +409,7 @@ export function performSearch() {
 
 window.performSearch = performSearch;
 
-// 8. Hiển thị thẻ kết quả kèm Huy hiệu Thẻ nghiệp vụ
+// 10. Hiển thị thẻ kết quả kèm Trích đoạn Smart Snippet mở rộng 3-4 dòng
 export function renderCompactDocRowHtml(itemObj, rankIdx) {
   const { doc: d, isFuzzyCard, bestMatch, matchedPages, totalTerms } = itemObj;
   const bestPageNum = bestMatch ? bestMatch.pageNum : 1;
@@ -456,7 +492,7 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
       </div>
       ${attachedFilesListHtml}
       ${noteBoxHtml}
-      ${snippetHtml ? `<div class="text-xs text-slate-700 bg-white/85 border border-slate-200/80 rounded-lg px-3 py-2 leading-relaxed line-clamp-2">${snippetHtml}</div>` : ''}
+      ${snippetHtml ? `<div class="text-xs text-slate-700 bg-white/90 border border-slate-200/90 rounded-lg px-3 py-2.5 leading-relaxed line-clamp-3 sm:line-clamp-4 font-normal shadow-xs">${snippetHtml}</div>` : ''}
     </div>`;
 }
 
@@ -482,12 +518,11 @@ export function renderResults(closeItems, distantItems, fuzzyItems) {
   resultsList.innerHTML = html;
 }
 
-// 9. Gắn bộ lắng nghe sự kiện gõ từ khóa & Dựng giao diện Thẻ ban đầu
+// 11. Gắn bộ lắng nghe sự kiện gõ từ khóa & Dựng giao diện Thẻ ban đầu
 const debouncedSearch = debounce(performSearch, 140);
 const sInp1 = document.getElementById('searchInput1');
 const sInp2 = document.getElementById('searchInput2');
 if (sInp1) sInp1.addEventListener('input', debouncedSearch);
 if (sInp2) sInp2.addEventListener('input', debouncedSearch);
 
-// Dựng các nút bấm Thẻ ngay khi trang tải xong
 renderTagFilterPills();
