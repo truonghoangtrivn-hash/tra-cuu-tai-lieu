@@ -349,8 +349,46 @@
         <span id="pageHighlightCountBadge" class="bg-amber-400 text-slate-950 font-bold px-2 py-0.5 rounded text-[10px] sm:text-[11px] shrink-0 whitespace-nowrap hidden">0 vị trí</span>
       </div>
 
-      <!-- NỘI DUNG XEM CHÍNH -->
+      <!-- NỘI DUNG XEM CHÍNH (CÓ THANH GHI CHÚ TRANG BÊN TRÁI NHƯ KHUNG ĐỎ) -->
       <div class="flex-1 flex overflow-hidden relative">
+
+        <!-- THANH GHI CHÚ THEO TRANG BÊN TRÁI (LEFT PAGE NOTES SIDEBAR) -->
+        <aside id="leftPageNotesPanel" class="w-64 sm:w-72 bg-slate-900/95 border-r border-slate-700/80 flex flex-col shrink-0 z-30 select-none">
+          <!-- Tiêu đề thanh ghi chú -->
+          <div class="px-3 py-2.5 bg-slate-950/90 border-b border-slate-800 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="text-xs font-extrabold text-amber-400 tracking-tight truncate">📌 GHI CHÚ THEO TRANG</span>
+              <span id="leftNotesCountBadge" class="bg-amber-400 text-slate-950 font-extrabold px-1.5 py-0.2 rounded-full text-[10px] shrink-0">0</span>
+            </div>
+            <button type="button" onclick="window.toggleLeftPageNotesPanel(false)" class="text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 px-2 py-0.5 rounded text-xs font-bold cursor-pointer transition" title="Thu gọn thanh ghi chú">◀</button>
+          </div>
+
+          <!-- Khung tạo nhanh ghi chú cho trang đang mở -->
+          <div class="p-2.5 bg-slate-900 border-b border-slate-800 space-y-2">
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="text-slate-400 font-medium">Tự động gắn vào:</span>
+              <span id="leftNoteTargetPageBadge" class="bg-sky-500/20 text-sky-300 border border-sky-500/40 font-extrabold px-2 py-0.5 rounded-md">Trang 1</span>
+            </div>
+            <textarea id="leftPageNoteInput" rows="2" placeholder="Nhập ghi chú cho trang đang xem..." class="w-full bg-slate-950 text-slate-100 border border-slate-700 rounded-lg p-2 text-xs leading-relaxed placeholder:text-slate-500 focus:outline-none focus:border-amber-400 resize-none"></textarea>
+            <button type="button" onclick="window.addQuickPageNoteFromSidebar()" class="w-full h-8 rounded-lg bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-slate-950 font-extrabold text-xs shadow-sm transition cursor-pointer flex items-center justify-center gap-1">
+              <span>+ Lưu ghi chú trang này</span>
+            </button>
+          </div>
+
+          <!-- Danh sách ghi chú tự động sắp xếp theo thứ tự trang tăng dần -->
+          <div id="leftPageNotesList" class="flex-1 overflow-y-auto p-2.5 space-y-2">
+            <div class="text-[11px] text-slate-500 italic text-center py-8 px-2">Chưa có ghi chú nào. Khi bạn tạo ghi chú ở trang đang xem, danh sách sẽ tự động xếp theo thứ tự trang tại đây.</div>
+          </div>
+        </aside>
+
+        <!-- Nút mở lại Thanh Ghi chú bên trái khi đang thu gọn -->
+        <button type="button" id="leftPageNotesExpandBtn" onclick="window.toggleLeftPageNotesPanel(true)" class="hidden absolute top-3 left-3 z-30 px-2.5 py-1.5 rounded-xl bg-slate-950/90 hover:bg-slate-800 text-amber-300 border border-amber-500/50 shadow-2xl text-xs font-extrabold backdrop-blur-md items-center gap-1.5 cursor-pointer transition">
+          <span>📌 Ghi chú</span>
+          <span id="leftNotesCollapsedCount" class="bg-amber-400 text-slate-950 font-extrabold px-1.5 py-0.2 rounded-full text-[10px]">0</span>
+          <span>▶</span>
+        </button>
+
+        <!-- KHUNG CUỘN TÀI LIỆU CHÍNH -->
         <div class="flex-1 overflow-auto bg-slate-800/90 p-1.5 sm:p-5 relative" id="viewerScrollContainer">
           <div id="viewerLoading" class="hidden my-20 mx-auto text-center text-white space-y-3 max-w-md bg-slate-900 p-6 rounded-xl border border-slate-700 shadow-lg">
             <div class="inline-block w-9 h-9 border-4 border-sky-400 border-t-transparent rounded-full animate-spin"></div>
@@ -436,7 +474,7 @@
     </div>
   </div>
 
-  <!-- MODAL: NHẬP NOTE NHANH -->
+  <!-- MODAL: NHẬP NOTE NHANH KHI BÔI ĐEN -->
   <div id="addNoteQuickModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px] hidden items-center justify-center p-3 sm:p-4 z-[70]">
     <div class="bg-white rounded-xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
       <div class="bg-slate-900 text-white px-4 py-3 flex justify-between items-center">
