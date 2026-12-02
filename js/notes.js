@@ -1,33 +1,22 @@
 // ========================================================
 // FILE: js/notes.js
-// BƯỚC 8: BỘ CÔNG CỤ BÔI ĐEN VĂN BẢN, TÔ MÀU & SỔ TAY GHI CHÚ
-// Tự động nhận diện đoạn chọn trên cả bản PDF, Word, Excel và Text thuần
+// BƯỚC TIẾP THEO: TINH GỌN BỘ CÔNG CỤ HIGHLIGHT & GHIM GHI CHÚ
+// Đã lược bỏ hoàn toàn cửa sổ Sổ tay Note
+// Giữ nguyên tính năng bôi đen tô màu 3 màu & ghim ghi chú trực tiếp
 // ========================================================
 
 import { 
-  auth, db, updateDoc, doc, escapeHtml, 
-  cleanAndNormalizeVietnameseText 
+  auth, db, updateDoc, doc, cleanAndNormalizeVietnameseText 
 } from "./firebase-config.js";
 
 import { state } from "./state.js";
 import { 
-  pdfState, renderSinglePdfPageSlot, cleanupContinuousPdfObserver, 
-  buildContinuousPdfPagesLayout 
+  pdfState, renderSinglePdfPageSlot 
 } from "./pdf-engine.js";
 
 import { populateRawTextViewWithPageAnchors } from "./viewer.js";
 
-// 1. Cập nhật số lượng ghi chú trên nút Sổ tay Note
-export function updateViewerNotesCountBadge() {
-  const badge = document.getElementById('viewerNotesCountBadge');
-  if (!badge) return;
-  const count = (state.activeViewerDoc?.annotations || []).length;
-  badge.textContent = `${count}`;
-}
-
-window.updateViewerNotesCountBadge = updateViewerNotesCountBadge;
-
-// 2. Lưu danh sách Highlight & Ghi chú lên Firebase đám mây
+// 1. Lưu danh sách Highlight & Ghi chú lên Firebase đám mây
 export async function saveDocAnnotationsToCloud(docItem) {
   if (!docItem) return;
   const annots = docItem.annotations || [];
@@ -38,10 +27,9 @@ export async function saveDocAnnotationsToCloud(docItem) {
       console.error("Lỗi khi lưu ghi chú lên đám mây:", e);
     }
   }
-  updateViewerNotesCountBadge();
 }
 
-// 3. Lắng nghe hành vi bôi đen (quét chọn chữ) của người đọc
+// 2. Lắng nghe hành vi bôi đen (quét chọn chữ) của người đọc
 export function setupTextSelectionListener() {
   const container = document.getElementById('viewerScrollContainer');
   if (!container) return;
@@ -109,7 +97,7 @@ window.closeSelectionToolbar = () => {
   if (tb) tb.classList.add('hidden');
 };
 
-// 4. Áp dụng tô màu Highlight tự chọn (Vàng, Xanh, Tím)
+// 3. Áp dụng tô màu Highlight tự chọn (Vàng, Xanh, Tím)
 window.applySelectedHighlight = async (color = 'yellow') => {
   if (!state.selectedAnnotationState || !state.activeViewerDoc) return;
   const newAnnot = {
@@ -141,7 +129,7 @@ window.applySelectedHighlight = async (color = 'yellow') => {
   window.getSelection()?.removeAllRanges();
 };
 
-// 5. Cửa sổ ghim ghi chú nghiệp vụ vào đoạn văn bản đã chọn
+// 4. Cửa sổ ghim ghi chú nghiệp vụ vào đoạn văn bản đã chọn
 window.openAddNoteModalFromSelection = () => {
   if (!state.selectedAnnotationState) return;
   const modal = document.getElementById('addNoteQuickModal');
@@ -198,70 +186,4 @@ window.saveAnnotationNoteSubmit = async () => {
 
   window.closeAddNoteModal();
   window.getSelection()?.removeAllRanges();
-};
-
-// 6. Sổ tay tổng hợp Highlight & Ghi chú (Notebook Modal)
-window.toggleNotesNotebookModal = (show = true) => {
-  const modal = document.getElementById('notesNotebookModal');
-  if (!modal) return;
-  if (!show) {
-    modal.classList.add('hidden'); 
-    modal.classList.remove('flex');
-    return;
-  }
-
-  const container = document.getElementById('notesNotebookListContainer');
-  const annots = state.activeViewerDoc?.annotations || [];
-
-  if (container) {
-    if (annots.length === 0) {
-      container.innerHTML = `<div class="text-xs text-slate-500 italic text-center py-10 bg-white rounded-xl border border-slate-200">Chưa có đoạn highlight hoặc ghi chú nào. Hãy quét chọn văn bản trên tài liệu để tạo ghi chú mới!</div>`;
-    } else {
-      container.innerHTML = annots.map((ann) => {
-        const colorIcon = ann.color === 'green' ? '🟢' : (ann.color === 'purple' ? '🟣' : '🟡');
-        const pageLabel = ann.pageNum ? `Trang ${ann.pageNum}` : 'Văn bản';
-        const fileLabel = ann.fileName ? ` • ${escapeHtml(ann.fileName)}` : '';
-        return `
-          <div class="bg-white border border-slate-200 rounded-xl p-3 shadow-sm hover:border-sky-400 transition cursor-pointer space-y-1.5" onclick="window.jumpToAnnotationLocation(${ann.pageNum || 1}, '${ann.fileId || ''}')">
-            <div class="flex items-center justify-between text-xs">
-              <span class="font-bold text-slate-800 flex items-center gap-1">
-                <span>${colorIcon}</span> <span class="text-sky-700 bg-sky-50 px-2 py-0.5 rounded">${pageLabel}${fileLabel}</span>
-              </span>
-              <div class="flex items-center gap-2">
-                <span class="text-[10px] text-slate-400">${escapeHtml(ann.createdAt || '')}</span>
-                <button type="button" onclick="event.stopPropagation(); window.deleteUserAnnotation('${ann.id}')" class="text-slate-400 hover:text-red-600 px-1 font-bold text-xs cursor-pointer" title="Xóa ghi chú này">✕</button>
-              </div>
-            </div>
-            <p class="text-xs text-slate-600 italic bg-slate-50 p-2 rounded-lg border border-slate-100 line-clamp-2">"${escapeHtml(ann.text)}"</p>
-            ${ann.note ? `<div class="text-xs text-slate-900 font-medium whitespace-pre-wrap pl-1 border-l-2 border-sky-500">📝 ${escapeHtml(ann.note)}</div>` : ''}
-          </div>`;
-      }).join('');
-    }
-  }
-
-  modal.classList.remove('hidden'); 
-  modal.classList.add('flex');
-};
-
-window.jumpToAnnotationLocation = async (pageNum, fileId) => {
-  window.toggleNotesNotebookModal(false);
-  if (fileId && state.activeViewerFileItem?.fileId !== fileId) {
-    if (window.switchViewerAttachedFile) await window.switchViewerAttachedFile(fileId);
-  }
-  if (window.goToPdfPage) await window.goToPdfPage(pageNum);
-};
-
-window.deleteUserAnnotation = async (annId) => {
-  if (!state.activeViewerDoc || !confirm("Bạn có chắc muốn xóa highlight/ghi chú này không?")) return;
-  state.activeViewerDoc.annotations = (state.activeViewerDoc.annotations || []).filter(a => a.id !== annId);
-  await saveDocAnnotationsToCloud(state.activeViewerDoc);
-
-  if (pdfState.activePdfInstance && !state.isRawTextMode) {
-    cleanupContinuousPdfObserver();
-    await buildContinuousPdfPagesLayout(pdfState.activePdfPage, false);
-  } else {
-    populateRawTextViewWithPageAnchors(state.activeViewerDoc, pdfState.activeKw1, pdfState.activeKw2);
-  }
-
-  window.toggleNotesNotebookModal(true);
 };
