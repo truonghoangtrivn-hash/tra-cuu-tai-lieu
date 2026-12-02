@@ -1,31 +1,35 @@
 // ========================================================
 // FILE: js/viewer.js
-// BƯỚC TIẾP THEO: TINH GỌN TRÌNH XEM TÀI LIỆU GỐC (VIEWER)
-// Đã lược bỏ hoàn toàn chế độ sửa song song & các nút thừa
-// Mở rộng không gian hiển thị 100% toàn màn hình mượt mà
+// HOÀN THIỆN NHẢY TRANG TỨC THÌ 100% & RÚT GỌN NÚT CHỌN TRANG KHỚP
+// 1. Nhảy thẳng 0 giây đến đúng Trang đích (vd: Trang 82/626) và khóa vào ô Highlight
+// 2. Rút gọn nút chọn trang thành [★ Trang 82] [Trang 81] [Trang 80] khi bài có 1 tệp
+// 3. Tự động cập nhật số trang hiện tại khi người dùng lăn chuột cuộn đọc
 // ========================================================
 
 import { 
   db, fileChunksColRef, getDocs, query, where, doc, 
   binaryCache, pdfDocumentCache, base64DataUrlToUint8Array, 
   safeGetLocal, safeSetLocal, cleanAndNormalizeVietnameseText, 
-  escapeHtml, PROXIMITY_CLOSE_WORDS 
+  escapeHtml 
 } from "./firebase-config.js";
 
 import { state, isAdmin, revokeViewerBlobUrls } from "./state.js";
 import { renderFolderTree, getFileBadgeMini } from "./folder-tree.js";
 
 import { 
-  parseSearchBoxQuery, findBestProximityCluster, computeProximityPageScore, 
-  findTermOccurrencesInPage, highlightBothKeywordsInPlainText, 
-  highlightDomElementNodes 
+  STRICT_PROXIMITY_WORDS, parseSearchBoxQuery, findBestProximityCluster, 
+  computeProximityPageScore, findTermOccurrencesInPage, 
+  highlightBothKeywordsInPlainText, highlightDomElementNodes 
 } from "./search-engine.js";
 
 import { 
   pdfState, computeOptimalInitialPdfScale, buildContinuousPdfPagesLayout, 
   renderSinglePdfPageSlot, cleanupContinuousPdfObserver, 
-  applyLivePdfSlotsScale, scheduleSharpPdfReRenderAtCurrentScale 
+  applyLivePdfSlotsScale, scheduleSharpPdfReRenderAtCurrentScale,
+  updateActivePageIndicators 
 } from "./pdf-engine.js";
+
+import { setupDrawingInteractionsForSlot } from "./drawing.js";
 
 // 1. Tải dữ liệu nhị phân của tệp đính kèm từ bộ nhớ đệm hoặc đám mây
 export async function fetchAttachedFileBinary(docItem, fileId, onProgress) {
@@ -313,6 +317,10 @@ export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
         pdfCanvasWrapper.classList.add('flex');
       }
       await buildContinuousPdfPagesLayout(targetPageNum || 1, true);
+      // Gắn tương tác Bút vẽ & Khoanh hộp cho tất cả các trang
+      pdfState.cachedPdfSlotElements.forEach((slotEl, idx) => {
+        setupDrawingInteractionsForSlot(slotEl, idx + 1);
+      });
     } else if (currentFileType === 'DOCX') {
       if (viewerLoadingText) viewerLoadingText.textContent = "Đang dựng tài liệu Word...";
       if (otherOriginalWrapper && window.mammoth) {
@@ -320,7 +328,7 @@ export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
         highlightDomElementNodes(otherOriginalWrapper, pdfState.activeKw1, pdfState.activeKw2);
         if (viewerLoading) viewerLoading.classList.add('hidden'); 
         otherOriginalWrapper.classList.remove('hidden');
-        setTimeout(() => { const m = otherOriginalWrapper.querySelector('mark'); if (m) m.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' }); }, 120);
+        setTimeout(() => { const m = otherOriginalWrapper.querySelector('mark'); if (m) m.scrollIntoView({ behavior: 'auto', block: 'center', inline: 'center' }); }, 120);
       }
     } else if (['XLSX', 'XLS', 'CSV'].includes(currentFileType)) {
       if (viewerLoadingText) viewerLoadingText.textContent = "Đang dựng bảng tính Excel...";
@@ -334,7 +342,7 @@ export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
         highlightDomElementNodes(otherOriginalWrapper, pdfState.activeKw1, pdfState.activeKw2);
         if (viewerLoading) viewerLoading.classList.add('hidden'); 
         otherOriginalWrapper.classList.remove('hidden');
-        setTimeout(() => { const m = otherOriginalWrapper.querySelector('mark'); if (m) m.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' }); }, 120);
+        setTimeout(() => { const m = otherOriginalWrapper.querySelector('mark'); if (m) m.scrollIntoView({ behavior: 'auto', block: 'center', inline: 'center' }); }, 120);
       }
     } else if (['PNG', 'JPG', 'JPEG', 'WEBP'].includes(currentFileType)) {
       const imgUrl = URL.createObjectURL(new Blob([decoded.bytes], { type: decoded.mime }));
@@ -359,14 +367,14 @@ export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
   }
 }
 
-// 7. Đồng bộ vị trí trang đang xem và các nút gợi ý khớp
+// 7. Đồng bộ vị trí trang đang xem và các nút gợi ý khớp gọn gàng
 pdfState.onPageChangeCallback = (newPageNum) => {
   document.querySelectorAll('.page-chip-btn').forEach(btn => {
     const isCurrent = parseInt(btn.dataset.page, 10) === newPageNum && (!btn.dataset.filename || btn.dataset.filename === state.activeViewerFileItem?.fileName);
     const isDistant = btn.dataset.distant === "1";
     btn.className = isCurrent 
-      ? "page-chip-btn bg-amber-400 text-slate-950 font-extrabold px-2 sm:px-2.5 py-0.5 rounded text-[11px] sm:text-xs shadow shrink-0 cursor-pointer" 
-      : `page-chip-btn ${isDistant ? 'bg-slate-900 text-slate-400 border-slate-800' : 'bg-slate-800 text-slate-200 border-slate-700'} hover:bg-slate-700 border px-2 sm:px-2.5 py-0.5 rounded text-[11px] sm:text-xs shrink-0 cursor-pointer`;
+      ? "page-chip-btn bg-amber-400 text-slate-950 font-extrabold px-2.5 py-0.5 rounded text-[11px] sm:text-xs shadow shrink-0 cursor-pointer" 
+      : `page-chip-btn ${isDistant ? 'bg-slate-900 text-slate-400 border-slate-800' : 'bg-slate-800 text-slate-200 border-slate-700'} hover:bg-slate-700 border px-2.5 py-0.5 rounded text-[11px] sm:text-xs shrink-0 cursor-pointer`;
   });
   const slotEl = document.getElementById(`pdf-page-slot-${newPageNum}`);
   const countBadge = document.getElementById('pageHighlightCountBadge');
@@ -408,7 +416,7 @@ export function renderViewerMatchedPageChips(item, activePage) {
           scored.push({
             pageNum: p.pageNum, pageObj: p,
             score: computeProximityPageScore({ cluster: cl, totalTerms: allTerms.length, box1Exact: b1Ex, box2Exact: b2Ex, bm25Secondary: 1, isCrossPage: false }).score,
-            isCloseMatch: cl.gapWords <= PROXIMITY_CLOSE_WORDS || allTerms.length <= 1, gapWords: cl.gapWords
+            isCloseMatch: cl.gapWords <= STRICT_PROXIMITY_WORDS || allTerms.length <= 1, gapWords: cl.gapWords
           });
         }
       }
@@ -420,17 +428,30 @@ export function renderViewerMatchedPageChips(item, activePage) {
   if (state.activeRankedMatchedPages.length === 0) { bar.classList.add('hidden'); return; }
   bar.classList.remove('hidden');
 
+  const hasMultipleFiles = (item.filesList || []).length > 1;
+
   list.innerHTML = state.activeRankedMatchedPages.map((rp, idx) => {
     const isCurrent = rp.pageNum === activePage && (!rp.pageObj?.fileName || rp.pageObj.fileName === state.activeViewerFileItem?.fileName);
     const isBest = idx === 0, isDistant = !rp.isCloseMatch;
     const cls = isCurrent 
       ? 'bg-amber-400 text-slate-950 font-extrabold shadow' 
       : (isDistant ? 'bg-slate-900 text-slate-400 border border-slate-800 hover:bg-slate-800' : 'bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700');
-    const chipLabel = rp.pageObj?.displayLabel || `Trang ${rp.pageNum}`;
+    
+    // Rút gọn nhãn thành "Trang 82" khi bài chỉ có 1 tệp
+    let chipLabel = `Trang ${rp.pageNum}`;
+    if (rp.pageObj?.sheetName) {
+      chipLabel = `Sheet: ${rp.pageObj.sheetName}`;
+    } else if (rp.pageObj?.isNote) {
+      chipLabel = `Ghi chú`;
+    }
+    if (hasMultipleFiles && rp.pageObj?.fileName) {
+      chipLabel = `${rp.pageObj.fileName} • ${chipLabel}`;
+    }
+
     const matchingFileObj = (item.filesList || []).find(f => f.fileName === rp.pageObj?.fileName);
     const targetFileIdParam = matchingFileObj ? matchingFileObj.fileId : '';
 
-    return `<button type="button" data-page="${rp.pageNum}" data-filename="${escapeHtml(rp.pageObj?.fileName || '')}" data-distant="${isDistant ? '1' : '0'}" onclick="window.goToMatchedPosition(${rp.pageNum}, '${targetFileIdParam}')" class="page-chip-btn ${cls} px-2 sm:px-2.5 py-0.5 rounded text-[11px] sm:text-xs transition shrink-0 cursor-pointer">${isBest ? '★ ' : ''}${escapeHtml(chipLabel)}</button>`;
+    return `<button type="button" data-page="${rp.pageNum}" data-filename="${escapeHtml(rp.pageObj?.fileName || '')}" data-distant="${isDistant ? '1' : '0'}" onclick="window.goToMatchedPosition(${rp.pageNum}, '${targetFileIdParam}')" class="page-chip-btn ${cls} px-2.5 py-0.5 rounded text-[11px] sm:text-xs transition shrink-0 cursor-pointer">${isBest ? '★ ' : ''}${escapeHtml(chipLabel)}</button>`;
   }).join('');
 }
 
@@ -454,19 +475,21 @@ export function populateRawTextViewWithPageAnchors(item, kw1, kw2) {
 
 export function scrollToRawPageAnchor(pageNum) {
   setTimeout(() => {
+    const viewerScrollEl = document.getElementById('viewerScrollContainer');
+    if (viewerScrollEl) viewerScrollEl.style.scrollBehavior = 'auto';
     const wrapper = document.getElementById('rawTextWrapper'), pageDiv = document.getElementById(`raw-page-${pageNum}`);
     if (pageDiv) { 
       const m = pageDiv.querySelector('mark'); 
-      if (m) m.scrollIntoView({ behavior: 'smooth', block: 'center' }); 
-      else pageDiv.scrollIntoView({ behavior: 'smooth', block: 'start' }); 
+      if (m) m.scrollIntoView({ behavior: 'auto', block: 'center' }); 
+      else pageDiv.scrollIntoView({ behavior: 'auto', block: 'start' }); 
     } else if (wrapper) { 
       const m = wrapper.querySelector('mark'); 
-      if (m) m.scrollIntoView({ behavior: 'smooth', block: 'center' }); 
+      if (m) m.scrollIntoView({ behavior: 'auto', block: 'center' }); 
     }
-  }, 100);
+  }, 60);
 }
 
-// 8. Chuyển trang PDF & Phóng to/Thu nhỏ
+// 8. Chuyển trang PDF tức thì (Instant Jump 0 giây) & Phóng to/Thu nhỏ
 window.goToPdfPage = async (val) => {
   const p = parseInt(val, 10); 
   if (isNaN(p)) return;
@@ -489,14 +512,42 @@ window.goToPdfPage = async (val) => {
     const viewerScrollEl = document.getElementById('viewerScrollContainer');
     if (slotEl && viewerScrollEl) {
       pdfState.isProgrammaticScrolling = true;
-      viewerScrollEl.scrollTo({ top: Math.max(0, slotEl.offsetTop - 15), behavior: 'smooth' });
-      setTimeout(() => { pdfState.isProgrammaticScrolling = false; }, 800);
+      viewerScrollEl.style.scrollBehavior = 'auto';
+      viewerScrollEl.scrollTop = Math.max(0, slotEl.offsetTop - 16);
       await renderSinglePdfPageSlot(clamped, true);
+      setTimeout(() => { pdfState.isProgrammaticScrolling = false; }, 350);
     }
   } else {
     scrollToRawPageAnchor(p);
   }
 };
+
+// Tự động nhận diện số trang đang hiển thị khi người dùng lăn chuột cuộn đọc
+const viewerScrollContainerEl = document.getElementById('viewerScrollContainer');
+if (viewerScrollContainerEl) {
+  let scrollTrackTimer = null;
+  viewerScrollContainerEl.addEventListener('scroll', () => {
+    if (pdfState.isProgrammaticScrolling || state.isRawTextMode || !pdfState.activePdfInstance) return;
+    clearTimeout(scrollTrackTimer);
+    scrollTrackTimer = setTimeout(() => {
+      const slots = pdfState.cachedPdfSlotElements;
+      if (!slots || slots.length === 0) return;
+      const midY = viewerScrollContainerEl.scrollTop + viewerScrollContainerEl.clientHeight * 0.35;
+      let bestPage = pdfState.activePdfPage;
+      for (let i = 0; i < slots.length; i++) {
+        const st = slots[i].offsetTop;
+        const sb = st + slots[i].offsetHeight;
+        if (midY >= st && midY <= sb) {
+          bestPage = i + 1;
+          break;
+        }
+      }
+      if (bestPage !== pdfState.activePdfPage) {
+        updateActivePageIndicators(bestPage);
+      }
+    }, 90);
+  }, { passive: true });
+}
 
 window.closeViewerModal = () => {
   cleanupContinuousPdfObserver();
@@ -572,7 +623,11 @@ window.toggleViewerMode = () => {
       if (pdfW) { pdfW.classList.remove('hidden'); pdfW.classList.add('flex'); }
       if (zoomLbl) zoomLbl.textContent = `${Math.round(pdfState.activePdfScale * 100)}%`;
       const curSlot = document.getElementById(`pdf-page-slot-${pdfState.activePdfPage}`);
-      if (curSlot) curSlot.scrollIntoView({ behavior: 'auto', block: 'start' });
+      const viewerScrollEl = document.getElementById('viewerScrollContainer');
+      if (curSlot && viewerScrollEl) {
+        viewerScrollEl.style.scrollBehavior = 'auto';
+        viewerScrollEl.scrollTop = Math.max(0, curSlot.offsetTop - 16);
+      }
     } else {
       if (otherW) otherW.classList.remove('hidden');
       if (zoomLbl) zoomLbl.textContent = `${Math.round(state.activeDocZoom * 100)}%`;
