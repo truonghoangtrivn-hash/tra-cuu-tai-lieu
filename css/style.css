@@ -105,7 +105,7 @@ mark.user-hl-purple {
   background-color: #0369a1;
 }
 
-/* --- KHUNG HIGHLIGHT TRÊN BẢN GỐC PDF --- */
+/* --- KHUNG HIGHLIGHT TÌM KIẾM TRÊN BẢN GỐC PDF --- */
 .pdf-hl-box-kw1 {
   position: absolute;
   box-sizing: border-box;
@@ -128,7 +128,7 @@ mark.user-hl-purple {
   z-index: 10;
 }
 
-/* Khung highlight người dùng tự tạo trên PDF */
+/* Khung highlight người dùng tự tạo */
 .pdf-user-box-yellow {
   position: absolute;
   box-sizing: border-box;
@@ -162,7 +162,7 @@ mark.user-hl-purple {
   position: absolute;
   left: 0; top: 0; right: 0; bottom: 0;
   overflow: hidden;
-  opacity: 0.001; /* Vô hình để nhìn rõ bản PDF nét bên dưới nhưng vẫn cho phép chuột quét chọn chữ */
+  opacity: 0.001;
   line-height: 1.0;
   user-select: text;
   -webkit-user-select: text;
@@ -177,6 +177,71 @@ mark.user-hl-purple {
 }
 .pdf-text-layer ::selection {
   background: rgba(14, 165, 233, 0.45);
+}
+
+/* ========================================================
+   CÁC LỚP MỚI: BÚT VẼ TỰ DO & KHOANH HỘP CHỮ NHẬT
+   ======================================================== */
+
+/* Lớp Canvas phủ để vẽ tự do và kéo hộp */
+.pdf-drawing-canvas {
+  position: absolute;
+  left: 0; top: 0;
+  width: 100%; height: 100%;
+  pointer-events: none;
+  z-index: 16;
+}
+
+/* Kích hoạt tương tác vẽ khi bật Chế độ Vẽ */
+.is-drawing-active .pdf-drawing-canvas {
+  pointer-events: auto !important;
+  cursor: crosshair !important;
+  touch-action: none !important;
+}
+
+.is-drawing-active .pdf-text-layer {
+  pointer-events: none !important;
+  user-select: none !important;
+}
+
+/* Hộp khoanh chữ nhật do người dùng vẽ */
+.user-drawn-box {
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: 4px;
+  cursor: pointer;
+  z-index: 15;
+  transition: box-shadow 0.15s ease;
+}
+.user-drawn-box:hover {
+  box-shadow: 0 0 10px rgba(2, 132, 199, 0.6);
+}
+
+.user-drawn-box-yellow {
+  background-color: rgba(254, 240, 138, 0.35);
+  border: 2px dashed #eab308;
+}
+.user-drawn-box-green {
+  background-color: rgba(187, 247, 208, 0.35);
+  border: 2px dashed #22c55e;
+}
+.user-drawn-box-red {
+  background-color: rgba(254, 202, 202, 0.4);
+  border: 2px dashed #ef4444;
+}
+
+/* Nút công cụ vẽ đang được chọn */
+.draw-tool-btn.active {
+  background-color: #0284c7 !important;
+  color: #ffffff !important;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+
+/* Màu vẽ đang được chọn */
+.draw-color-btn.active {
+  transform: scale(1.2);
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
 }
 
 /* --- XEM BẢNG TÍNH EXCEL & WORD --- */
