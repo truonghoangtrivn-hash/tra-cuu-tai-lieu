@@ -1,9 +1,10 @@
 // ========================================================
 // FILE: js/search-engine.js
-// BƯỚC C1: THUẬT TOÁN KHOẢNG CÁCH TỪ KHÓA (≤ 20 TỪ / CÙNG ĐOẠN) & NGOẶC KÉP ""
-// 1. Khi đặt từ khóa trong ngoặc kép "..." -> Khóa cứng 100% nguyên văn, không đảo từ
-// 2. Khi không có ngoặc kép -> Tìm linh hoạt nhưng ưu tiên điểm cao nhất cho cụm nguyên văn
-// 3. Siết khoảng cách kết hợp 2 từ khóa trong cùng câu / cùng đoạn (≤ 20 từ) và nối 2 trang liền kề
+// BƯỚC C1: THUẬT TOÁN KHOẢNG CÁCH TỪ KHÓA & NGOẶC KÉP ""
+// 1. Ưu tiên tuyệt đối (+12000 điểm): 2 từ khóa trong cùng câu hoặc cách nhau <= 20 từ (kể cả nối 2 trang liền kề)
+// 2. Vẫn tính và xếp hạng tiếp theo (+4000 / +3500 điểm): 2 từ khóa nằm xa nhau nhưng trong CÙNG 1 TRANG hoặc 2 TRANG LIỀN KỀ
+// 3. Loại bỏ hoàn toàn: 2 từ khóa nằm rời rạc cách xa nhau từ 3 trang trở lên
+// 4. Đặt trong ngoặc kép "..." -> Khóa cứng 100% nguyên văn cụm từ
 // ========================================================
 
 import { 
@@ -145,9 +146,8 @@ export function parseSearchBoxQuery(rawQuery) {
 
   // Bắt tất cả các cụm được đặt trong dấu ngoặc kép "..." hoặc “...”
   const quotedRegex = /["“]([^"”]+)["”]/g;
-  let m, hasQuoted = false;
+  let m;
   while ((m = quotedRegex.exec(clean)) !== null) {
-    hasQuoted = true;
     const piece = m[1].trim().replace(/\s+/g, ' ');
     if (!piece) continue;
     const key = `EXACT:${toVietnameseLowerNFC(piece)}`;
@@ -248,7 +248,7 @@ export function countWordsAndBreaksBetween(rawText, endA, startB) {
   };
 }
 
-// 9. Thuật toán tìm cửa sổ kết hợp gần nhau nhất (Proximity Window ≤ 20 từ hoặc Cùng câu)
+// 9. Thuật toán tìm cặp từ khóa gần nhau nhất trong Cùng 1 Trang hoặc 2 Trang Liền Kề
 export function findBestProximityCluster(rawText, termHitGroups) {
   const K = termHitGroups.length;
   if (K === 0) return null;
@@ -303,7 +303,7 @@ export function findBestProximityCluster(rawText, termHitGroups) {
         }
       }
 
-      // Tính là kết hợp gần nếu cách nhau ≤ 20 từ HOẶC nằm trong cùng một câu (sentenceBreaks === 0 && gapWords <= 28)
+      // Tính là kết hợp gần nếu cách nhau <= 20 từ HOẶC nằm trong cùng một câu (sentenceBreaks === 0 && gapWords <= 28)
       const isClusterClose = (gapWords <= STRICT_PROXIMITY_WORDS) || (sentenceBreaks === 0 && gapWords <= 28);
       if (isClusterClose && winStart >= lastCloseWinEnd) { 
         closeCount++; 
@@ -330,25 +330,30 @@ export function findBestProximityCluster(rawText, termHitGroups) {
   return best ? { ...best, closeCount: Math.max(1, closeCount) } : null;
 }
 
-// 10. Tính điểm ưu tiên tuyệt đối cho kết quả "Cùng câu / Cùng đoạn (≤ 20 từ)"
+// 10. Tính điểm phân tầng:
+// - Tầng 1 (+12000 điểm): Cách nhau <= 20 từ hoặc cùng một câu (trên cùng 1 trang hoặc nối 2 trang liền kề)
+// - Tầng 2 (+4000 / +3500 điểm): Cách xa (> 20 từ) nhưng vẫn nằm trong CÙNG 1 TRANG hoặc 2 TRANG LIỀN KỀ -> Vẫn tính!
 export function computeProximityPageScore({ cluster, totalTerms, box1Exact, box2Exact, bm25Secondary, isCrossPage }) {
   const gap = cluster ? cluster.gapWords : 999;
   const sBreaks = cluster ? cluster.sentenceBreaks : 99;
   const lBreaks = cluster ? cluster.lineBreaks : 99;
 
-  // Khóa chuẩn "Gần nhau": ≤ 20 từ hoặc nằm trong cùng 1 câu văn không bị ngắt bởi dấu chấm
+  // Khóa chuẩn "Gần nhau": <= 20 từ hoặc nằm trong cùng 1 câu văn
   const isCloseMatch = (totalTerms <= 1) || (gap <= STRICT_PROXIMITY_WORDS) || (sBreaks === 0 && gap <= 28);
+
+  // Điểm nền: Ưu tiên tuyệt đối kết quả gần (+12000), nhưng vẫn giữ lại kết quả xa cùng trang (+4000) và 2 trang liền kề (+3500)
+  const baseTierScore = isCloseMatch ? 12000 : (isCrossPage ? 3500 : 4000);
 
   let exactBonus = (box1Exact ? 420 : 0) + (box2Exact ? 420 : 0);
   let contextBonus = 0;
   if (totalTerms >= 2 && cluster) {
     if (lBreaks === 0 && gap <= 12) contextBonus = 450; // Cùng dòng sát nhau
     else if (sBreaks === 0) contextBonus = 320;         // Cùng một câu văn
-    else if (gap <= 15) contextBonus = 180;             // Cùng đoạn văn ngắn
+    else if (gap <= 20) contextBonus = 180;             // Cùng đoạn văn ngắn (<= 20 từ)
   }
 
   return {
-    score: (isCloseMatch ? 12000 : 0) + (1200 / (1 + gap * 0.5)) + exactBonus + contextBonus + Math.min(200, (cluster ? (cluster.closeCount || 1) : 1) * 40) + (bm25Secondary * 2.0) - (isCrossPage ? 25 : 0),
+    score: baseTierScore + (1200 / (1 + gap * 0.35)) + exactBonus + contextBonus + Math.min(200, (cluster ? (cluster.closeCount || 1) : 1) * 40) + (bm25Secondary * 2.0) - (isCrossPage ? 25 : 0),
     isCloseMatch
   };
 }
