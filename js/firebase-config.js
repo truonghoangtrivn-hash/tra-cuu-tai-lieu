@@ -1,7 +1,7 @@
 // ========================================================
 // FILE: js/firebase-config.js
-// BƯỚC 2: KHỞI TẠO DỊCH VỤ ĐÁM MÂY FIREBASE & CÁC CÔNG CỤ DÙNG CHUNG
-// Hoàn toàn miễn phí, độc lập, không xung đột
+// BƯỚC A2.1: KHỞI TẠO BẢNG ĐỒNG BỘ THẺ NGHIỆP VỤ (TAGS) TRÊN FIREBASE
+// Thêm tham chiếu lưu trữ tags_list đồng bộ tự động đám mây
 // ========================================================
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -46,6 +46,8 @@ export const db = initializeFirestore(app, { experimentalForceLongPolling: true 
 export const colRef = collection(db, "tai_lieu_trien_khai");
 export const fileChunksColRef = collection(db, "tai_lieu_file_chunks");
 export const folderConfigDocRef = doc(db, "tai_lieu_settings", "folders_list");
+// ĐỒNG BỘ THẺ NGHIỆP VỤ (TAGS) TẬP TRUNG TRÊN ĐÁM MÂY
+export const tagConfigDocRef = doc(db, "tai_lieu_settings", "tags_list");
 
 // 3. Cài đặt thư viện PDF.js Worker (cho phép đọc tài liệu nền)
 if (window.pdfjsLib) {
