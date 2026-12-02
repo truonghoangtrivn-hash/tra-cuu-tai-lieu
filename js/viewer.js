@@ -1,11 +1,12 @@
 // ========================================================
 // FILE: js/viewer.js
-// BƯỚC 6: TRÌNH XEM TÀI LIỆU GỐC ĐA NĂNG & SỬA TEXT SONG SONG
-// Hỗ trợ xem PDF, Word, Excel, Ảnh; chế độ OCR song song và xuất/nạp .txt
+// BƯỚC TIẾP THEO: TINH GỌN TRÌNH XEM TÀI LIỆU GỐC (VIEWER)
+// Đã lược bỏ hoàn toàn chế độ sửa song song & các nút thừa
+// Mở rộng không gian hiển thị 100% toàn màn hình mượt mà
 // ========================================================
 
 import { 
-  db, fileChunksColRef, getDocs, query, where, updateDoc, doc, 
+  db, fileChunksColRef, getDocs, query, where, doc, 
   binaryCache, pdfDocumentCache, base64DataUrlToUint8Array, 
   safeGetLocal, safeSetLocal, cleanAndNormalizeVietnameseText, 
   escapeHtml, PROXIMITY_CLOSE_WORDS 
@@ -123,7 +124,6 @@ window.openOriginalAtPage = async (docId, targetPageNum = 1, targetFileId = null
   pdfState.activeKw1 = searchInput1 ? searchInput1.value.trim() : "";
   pdfState.activeKw2 = searchInput2 ? searchInput2.value.trim() : "";
   state.isRawTextMode = false;
-  state.pendingAutoMarkReviewedOnSave = false;
 
   try {
     safeSetLocal('viewer_last_state', JSON.stringify({ docId: item.id, targetPageNum, targetFileId }));
@@ -142,7 +142,6 @@ window.openOriginalAtPage = async (docId, targetPageNum = 1, targetFileId = null
     vTitle.title = item.title;
   }
 
-  if (window.updateViewerNotesCountBadge) window.updateViewerNotesCountBadge();
   renderViewerAttachedFilesTabs(item, targetFileId);
 
   const files = item.filesList || [];
@@ -204,7 +203,7 @@ window.toggleFloatingNote = (show) => {
   }
 };
 
-// 6. Xử lý tải và dựng nội dung tài liệu lên giao diện
+// 6. Xử lý tải và dựng nội dung tài liệu lên toàn màn hình
 export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
   cleanupContinuousPdfObserver();
   revokeViewerBlobUrls();
@@ -216,10 +215,14 @@ export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
   state.activeDocZoom = 1.0;
   state.isRawTextMode = false;
 
-  const pdfControls = document.getElementById('pdfControls'), matchedPagesBar = document.getElementById('matchedPagesBar');
-  const viewerLoading = document.getElementById('viewerLoading'), viewerLoadingText = document.getElementById('viewerLoadingText');
-  const pdfCanvasWrapper = document.getElementById('pdfCanvasWrapper'), otherOriginalWrapper = document.getElementById('otherOriginalWrapper');
-  const rawTextWrapper = document.getElementById('rawTextWrapper'), sideBySideBtn = document.getElementById('sideBySideBtn'), switchModeBtn = document.getElementById('switchModeBtn');
+  const pdfControls = document.getElementById('pdfControls');
+  const matchedPagesBar = document.getElementById('matchedPagesBar');
+  const viewerLoading = document.getElementById('viewerLoading');
+  const viewerLoadingText = document.getElementById('viewerLoadingText');
+  const pdfCanvasWrapper = document.getElementById('pdfCanvasWrapper');
+  const otherOriginalWrapper = document.getElementById('otherOriginalWrapper');
+  const rawTextWrapper = document.getElementById('rawTextWrapper');
+  const switchModeBtn = document.getElementById('switchModeBtn');
   const activeFileMetaBadge = document.getElementById('activeFileMetaBadge');
 
   if (otherOriginalWrapper) { otherOriginalWrapper.style.transform = ''; otherOriginalWrapper.style.zoom = 1; }
@@ -259,24 +262,6 @@ export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
   } else {
     if (noteBox) noteBox.classList.add('hidden');
     if (noteBtn) noteBtn.classList.add('hidden');
-  }
-
-  if (isAdmin()) {
-    if (sideBySideBtn) sideBySideBtn.classList.remove('hidden'); 
-    if (switchModeBtn) switchModeBtn.classList.remove('hidden');
-    const revCb = document.getElementById('sideEditorReviewedCheckbox'); 
-    if (revCb) revCb.checked = Boolean(state.activeViewerDoc.textReviewed);
-    if (state.isSideBySideOpen) {
-      updateSideEditorModeButtonsUI();
-      if (state.sideEditorMode === 'full') syncSideBySideTextareaWithFullDoc(); 
-      else syncSideBySideTextareaWithCurrentPage();
-    }
-  } else {
-    if (sideBySideBtn) sideBySideBtn.classList.add('hidden'); 
-    if (switchModeBtn) switchModeBtn.classList.add('hidden'); 
-    state.isSideBySideOpen = false;
-    const sidePane = document.getElementById('sideBySideEditorPane');
-    if (sidePane) { sidePane.classList.add('hidden'); sidePane.classList.remove('flex'); }
   }
 
   if (pdfControls) { pdfControls.classList.remove('hidden'); pdfControls.classList.add('flex'); }
@@ -393,11 +378,6 @@ pdfState.onPageChangeCallback = (newPageNum) => {
     } else {
       countBadge.classList.add('hidden');
     }
-  }
-
-  // Tự động nhảy nội dung trang bên cửa sổ sửa OCR song song nếu đang mở
-  if (state.isSideBySideOpen && state.sideEditorMode === 'page') {
-    syncSideBySideTextareaWithCurrentPage();
   }
 };
 
@@ -600,169 +580,3 @@ window.toggleViewerMode = () => {
     if (btn) btn.textContent = "Văn bản";
   }
 };
-
-// 9. Cửa sổ Chỉnh sửa OCR Song song (Side-by-side Editor)
-export function updateSideEditorModeButtonsUI() {
-  const btnPage = document.getElementById('btnEditModePage');
-  const btnFull = document.getElementById('btnEditModeFull');
-  if (!btnPage || !btnFull) return;
-  if (state.sideEditorMode === 'page') {
-    btnPage.className = "px-2.5 py-1 rounded-md text-[11px] font-extrabold bg-amber-400 text-slate-950 transition cursor-pointer";
-    btnFull.className = "px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-300 hover:text-white transition cursor-pointer";
-  } else {
-    btnFull.className = "px-2.5 py-1 rounded-md text-[11px] font-extrabold bg-amber-400 text-slate-950 transition cursor-pointer";
-    btnPage.className = "px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-300 hover:text-white transition cursor-pointer";
-  }
-}
-
-export function syncSideBySideTextareaWithCurrentPage() {
-  const ta = document.getElementById('sideBySideTextarea');
-  const label = document.getElementById('sideEditorPageLabel');
-  if (!ta || !state.activeViewerDoc) return;
-
-  const curPage = pdfState.activePdfPage || 1;
-  const pObj = (state.activeViewerDoc.indexedPages || []).find(p => p.pageNum === curPage && (!state.activeViewerFileItem || p.fileName === state.activeViewerFileItem.fileName)) 
-    || (state.activeViewerDoc.indexedPages || [])[curPage - 1] 
-    || { rawText: "" };
-
-  state.lastLoadedSidePageNum = curPage;
-  state.lastLoadedSidePageText = pObj.rawText || "";
-  ta.value = state.lastLoadedSidePageText;
-  if (label) label.textContent = `Văn bản OCR — Trang ${curPage}`;
-}
-
-export function syncSideBySideTextareaWithFullDoc() {
-  const ta = document.getElementById('sideBySideTextarea');
-  const label = document.getElementById('sideEditorPageLabel');
-  if (!ta || !state.activeViewerDoc) return;
-  ta.value = state.activeViewerDoc.content || "";
-  if (label) label.textContent = `Văn bản Toàn bộ bài đăng`;
-}
-
-window.toggleSideBySideEditor = () => {
-  if (!isAdmin()) return;
-  const pane = document.getElementById('sideBySideEditorPane');
-  if (!pane) return;
-  state.isSideBySideOpen = !state.isSideBySideOpen;
-
-  if (state.isSideBySideOpen) {
-    pane.classList.remove('hidden'); 
-    pane.classList.add('flex');
-    updateSideEditorModeButtonsUI();
-    if (state.sideEditorMode === 'full') syncSideBySideTextareaWithFullDoc(); 
-    else syncSideBySideTextareaWithCurrentPage();
-  } else {
-    pane.classList.add('hidden'); 
-    pane.classList.remove('flex');
-  }
-};
-
-window.setSideEditorMode = (mode = 'page') => {
-  state.sideEditorMode = mode;
-  updateSideEditorModeButtonsUI();
-  if (mode === 'full') syncSideBySideTextareaWithFullDoc(); 
-  else syncSideBySideTextareaWithCurrentPage();
-};
-
-window.saveCurrentPageOcrTextEdit = async () => {
-  if (!isAdmin() || !state.activeViewerDoc) return;
-  const ta = document.getElementById('sideBySideTextarea');
-  const btn = document.getElementById('savePageOcrEditBtn');
-  if (!ta || !btn) return;
-
-  const edited = ta.value.trim();
-  btn.disabled = true;
-  btn.textContent = "Đang lưu...";
-
-  try {
-    if (state.sideEditorMode === 'full') {
-      state.activeViewerDoc.content = cleanAndNormalizeVietnameseText(edited);
-    } else {
-      const curPage = state.lastLoadedSidePageNum || pdfState.activePdfPage || 1;
-      const pages = state.activeViewerDoc.indexedPages || [];
-      const targetP = pages.find(p => p.pageNum === curPage && (!state.activeViewerFileItem || p.fileName === state.activeViewerFileItem.fileName)) || pages[curPage - 1];
-      if (targetP) {
-        targetP.rawText = edited;
-      }
-      state.activeViewerDoc.content = pages.map(p => `[${p.displayLabel || ('Trang ' + p.pageNum)}]\n${p.rawText.trim()}`).join('\n\n');
-    }
-
-    const nowStr = new Date().toLocaleString('vi-VN');
-    for (const docId of (state.activeViewerDoc.allDocIds || [state.activeViewerDoc.id])) {
-      await updateDoc(doc(db, "tai_lieu_trien_khai", docId), {
-        content: state.activeViewerDoc.content,
-        textReviewed: true,
-        textReviewedAt: nowStr
-      });
-    }
-
-    state.activeViewerDoc.textReviewed = true;
-    state.activeViewerDoc.textReviewedAt = nowStr;
-    const revCb = document.getElementById('sideEditorReviewedCheckbox');
-    if (revCb) revCb.checked = true;
-
-    btn.textContent = "✅ Đã lưu!";
-    setTimeout(() => { btn.textContent = "💾 Lưu sửa"; btn.disabled = false; }, 1200);
-    if (window.loadDocuments) await window.loadDocuments();
-  } catch (err) {
-    alert("Lỗi khi lưu văn bản: " + err.message);
-    btn.textContent = "💾 Lưu sửa";
-    btn.disabled = false;
-  }
-};
-
-window.toggleDocTextReviewed = async (docId, isReviewed) => {
-  if (!isAdmin() || !state.activeViewerDoc) return;
-  try {
-    const nowStr = isReviewed ? new Date().toLocaleString('vi-VN') : null;
-    for (const idItem of (state.activeViewerDoc.allDocIds || [state.activeViewerDoc.id])) {
-      await updateDoc(doc(db, "tai_lieu_trien_khai", idItem), {
-        textReviewed: isReviewed,
-        textReviewedAt: nowStr
-      });
-    }
-    state.activeViewerDoc.textReviewed = isReviewed;
-    state.activeViewerDoc.textReviewedAt = nowStr;
-    if (window.loadDocuments) await window.loadDocuments();
-  } catch (e) {
-    alert("Lỗi cập nhật trạng thái: " + e.message);
-  }
-};
-
-window.exportActiveDocTextFile = () => {
-  if (!state.activeViewerDoc) return;
-  const content = state.activeViewerDoc.content || "";
-  const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${state.activeViewerDoc.title || 'van_ban'}.txt`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
-};
-
-window.triggerSideEditorTxtImport = () => {
-  if (!isAdmin()) return;
-  const inp = document.getElementById('sideEditorTxtInput');
-  if (inp) { inp.value = ""; inp.click(); }
-};
-
-const sideTxtInp = document.getElementById('sideEditorTxtInput');
-if (sideTxtInp) {
-  sideTxtInp.addEventListener('change', async (e) => {
-    if (!isAdmin()) return;
-    const file = e.target.files[0];
-    if (!file) return;
-    try {
-      const text = cleanAndNormalizeVietnameseText(await file.text()).trim();
-      const ta = document.getElementById('sideBySideTextarea');
-      if (ta) ta.value = text;
-    } catch (err) {
-      alert("Lỗi khi nạp file .txt: " + err.message);
-    } finally {
-      e.target.value = "";
-    }
-  });
-}
