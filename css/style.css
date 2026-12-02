@@ -27,7 +27,7 @@ body {
 
 .viewer-fixed-bar { touch-action: manipulation; user-select: none; -webkit-user-select: none; }
 
-/* --- TÔ MÀU TỪ KHÓA TRONG VĂN BẢN (TEXT & SNIPPET) --- */
+/* --- TÔ MÀU TỪ KHÓA TÌM KIẾM TỰ ĐỘNG (SEARCH HIGHLIGHT) --- */
 mark.mark-kw1 {
   background-color: #fef08a;
   color: #713f12;
@@ -55,6 +55,56 @@ mark.mark-ocr-fuzzy {
   border-bottom: 2px dashed #9333ea;
 }
 
+/* --- TÔ MÀU DẠ QUANG DO NGƯỜI ĐỌC TỰ CHỌN (USER HIGHLIGHTS) --- */
+mark.user-hl-yellow {
+  background-color: rgba(254, 240, 138, 0.75);
+  color: inherit;
+  font-weight: inherit;
+  padding: 1px 2px;
+  border-radius: 3px;
+  border-bottom: 2px solid #eab308;
+  cursor: pointer;
+}
+
+mark.user-hl-green {
+  background-color: rgba(187, 247, 208, 0.75);
+  color: inherit;
+  font-weight: inherit;
+  padding: 1px 2px;
+  border-radius: 3px;
+  border-bottom: 2px solid #22c55e;
+  cursor: pointer;
+}
+
+mark.user-hl-purple {
+  background-color: rgba(243, 232, 255, 0.85);
+  color: inherit;
+  font-weight: inherit;
+  padding: 1px 2px;
+  border-radius: 3px;
+  border-bottom: 2px solid #a855f7;
+  cursor: pointer;
+}
+
+/* GHIM GHI CHÚ GẮN KÈM VĂN BẢN */
+.note-pin-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 10px;
+  background-color: #0284c7;
+  color: #ffffff;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 4px;
+  margin-left: 3px;
+  cursor: pointer;
+  vertical-align: middle;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+}
+.note-pin-badge:hover {
+  background-color: #0369a1;
+}
+
 /* --- KHUNG HIGHLIGHT TRÊN BẢN GỐC PDF --- */
 .pdf-hl-box-kw1 {
   position: absolute;
@@ -78,6 +128,57 @@ mark.mark-ocr-fuzzy {
   z-index: 10;
 }
 
+/* Khung highlight người dùng tự tạo trên PDF */
+.pdf-user-box-yellow {
+  position: absolute;
+  box-sizing: border-box;
+  background-color: rgba(254, 240, 138, 0.45);
+  border: 2px solid #ca8a04;
+  border-radius: 3px;
+  cursor: pointer;
+  z-index: 12;
+}
+.pdf-user-box-green {
+  position: absolute;
+  box-sizing: border-box;
+  background-color: rgba(187, 247, 208, 0.45);
+  border: 2px solid #16a34a;
+  border-radius: 3px;
+  cursor: pointer;
+  z-index: 12;
+}
+.pdf-user-box-purple {
+  position: absolute;
+  box-sizing: border-box;
+  background-color: rgba(243, 232, 255, 0.55);
+  border: 2px solid #9333ea;
+  border-radius: 3px;
+  cursor: pointer;
+  z-index: 12;
+}
+
+/* LỚP CHỌN CHỮ TRÊN BẢN PDF (TEXT LAYER CHO BÔI ĐEN VĂN BẢN) */
+.pdf-text-layer {
+  position: absolute;
+  left: 0; top: 0; right: 0; bottom: 0;
+  overflow: hidden;
+  opacity: 0.001; /* Vô hình để nhìn rõ bản PDF nét bên dưới nhưng vẫn cho phép chuột quét chọn chữ */
+  line-height: 1.0;
+  user-select: text;
+  -webkit-user-select: text;
+  z-index: 11;
+}
+.pdf-text-layer span {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+.pdf-text-layer ::selection {
+  background: rgba(14, 165, 233, 0.45);
+}
+
 /* --- XEM BẢNG TÍNH EXCEL & WORD --- */
 .orig-doc-view table {
   border-collapse: collapse;
@@ -97,23 +198,8 @@ mark.mark-ocr-fuzzy {
 .orig-doc-view th { background-color: #f8fafc; font-weight: 700; color: #1e293b; }
 .orig-doc-view p { margin-bottom: 10px; line-height: 1.75; }
 
-/* --- KÉO THẢ THƯ MỤC --- */
+/* KÉO THẢ THƯ MỤC */
 .folder-drop-hover {
   border-color: #0284c7 !important;
   background-color: #e0f2fe !important;
-}
-
-/* --- CỬA SỔ HIỂN THỊ SONG SONG (SPLIT VIEW) CHO BẢN GỐC & GHI CHÚ TEXT --- */
-.viewer-split-layout {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  width: 100%;
-  overflow: hidden;
-}
-
-@media (min-width: 1024px) {
-  .viewer-split-layout {
-    flex-direction: row;
-  }
 }
