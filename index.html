@@ -128,7 +128,6 @@
           <div>
             <label class="block text-xs font-bold text-slate-700 mb-1.5">Từ / cụm từ khóa 1 (Có gợi ý lịch sử)</label>
             <div class="relative">
-              <!-- Hỗ trợ DataList gợi ý lịch sử tìm kiếm -->
               <input type="text" id="searchInput1" list="searchHistoryList1" placeholder='Nhập cụm từ 1 (vd: xác thực, vip 2)...' class="w-full border border-slate-300 rounded-lg pl-3.5 pr-8 py-2 text-base sm:text-sm text-slate-800 placeholder:italic placeholder:text-slate-400 focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100 transition">
               <datalist id="searchHistoryList1"></datalist>
               <button type="button" onclick="window.clearSearchBox(1)" id="clearBtn1" class="hidden absolute right-2.5 top-2.5 sm:top-2 text-slate-400 hover:text-slate-700 font-bold text-sm px-1 cursor-pointer">✕</button>
@@ -137,7 +136,6 @@
           <div>
             <label class="block text-xs font-bold text-slate-700 mb-1.5">Từ / cụm từ khóa 2 (Có gợi ý lịch sử)</label>
             <div class="relative">
-              <!-- Hỗ trợ DataList gợi ý lịch sử tìm kiếm -->
               <input type="text" id="searchInput2" list="searchHistoryList2" placeholder='Nhập cụm từ 2 (vd: gate, nâng hạng)...' class="w-full border border-slate-300 rounded-lg pl-3.5 pr-8 py-2 text-base sm:text-sm text-slate-800 placeholder:italic placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100 transition">
               <datalist id="searchHistoryList2"></datalist>
               <button type="button" onclick="window.clearSearchBox(2)" id="clearBtn2" class="hidden absolute right-2.5 top-2.5 sm:top-2 text-slate-400 hover:text-slate-700 font-bold text-sm px-1 cursor-pointer">✕</button>
@@ -289,7 +287,7 @@
     </div>
   </div>
 
-  <!-- MODAL 4: RÀ SOÁT & ĐÁNH DẤU CẬP NHẬT TEXT (CHỈ ADMIN) -->
+  <!-- MODAL 4: RÀ SOÁT & ĐÁNH DẤU CẬP NHẬT TEXT -->
   <div id="ocrReviewModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px] hidden items-center justify-center p-3 sm:p-4 z-50">
     <div class="bg-white rounded-xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden border border-slate-200">
       <div class="bg-slate-900 text-white px-4 sm:px-5 py-3.5 flex justify-between items-center shrink-0">
@@ -333,7 +331,10 @@
             <button type="button" id="pdfZoomLabel" onclick="window.resetViewerZoom()" class="w-11 sm:w-12 h-7 text-center font-semibold text-amber-300 hover:text-white hover:bg-slate-800 rounded transition select-none cursor-pointer">100%</button>
             <button type="button" onclick="window.zoomPdf(0.15)" class="w-7 h-7 bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-slate-200 rounded font-bold flex items-center justify-center cursor-pointer select-none">+</button>
           </div>
-          <div class="flex items-center justify-end gap-1 sm:gap-1.5 shrink-0 ml-auto lg:ml-0">
+          <div class="flex items-center justify-end gap-1 sm:gap-1.5 shrink-0 ml-auto lg:ml-0 flex-wrap">
+            <button type="button" id="viewerNotesNotebookBtn" onclick="window.toggleNotesNotebookModal()" class="h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-sky-600/30 hover:bg-sky-600 text-sky-200 hover:text-white border border-sky-500/50 text-[11px] sm:text-xs font-bold transition whitespace-nowrap cursor-pointer">
+              <span>📒 Sổ tay Note</span> <span id="viewerNotesCountBadge" class="bg-sky-500 text-white font-extrabold px-1 rounded-full text-[10px]">0</span>
+            </button>
             <button type="button" id="viewerEditPostBtn" onclick="window.openEditPostModal(activeViewerDoc?.id)" class="hidden h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-sky-600/30 hover:bg-sky-600 text-sky-200 hover:text-white border border-sky-500/50 text-[11px] sm:text-xs font-bold transition whitespace-nowrap cursor-pointer">✏️ Sửa bài</button>
             <button type="button" id="sideBySideBtn" onclick="window.toggleSideBySideEditor()" class="h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/50 text-[11px] sm:text-xs font-bold transition whitespace-nowrap cursor-pointer">📖 <span class="hidden sm:inline">Song song &</span> Sửa OCR</button>
             <button type="button" id="switchModeBtn" onclick="window.toggleViewerMode()" class="h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] sm:text-xs font-semibold transition whitespace-nowrap cursor-pointer">Văn bản</button>
@@ -406,7 +407,7 @@
           </div>
         </aside>
 
-        <!-- HỘP GHI CHÚ TRONG SUỐT Ở GÓC (GIỮ NGUYÊN ĐỊNH DẠNG XUỐNG DÒNG WHITESPACE-PRE-WRAP) -->
+        <!-- HỘP GHI CHÚ TRONG SUỐT Ở GÓC (XUỐNG DÒNG WHITESPACE-PRE-WRAP) -->
         <div id="floatingNoteBox" class="hidden absolute bottom-4 right-4 z-30 max-w-sm sm:max-w-md w-[88%] bg-slate-950/80 backdrop-blur-md text-slate-100 border border-slate-700/80 rounded-xl shadow-2xl p-3.5 transition-all duration-200">
           <div class="flex items-center justify-between gap-2 border-b border-slate-800 pb-2 mb-2">
             <span class="text-xs font-bold text-amber-300 flex items-center gap-1.5">
@@ -423,6 +424,75 @@
         <button type="button" id="floatingNoteBtn" onclick="window.toggleFloatingNote(true)" class="hidden absolute bottom-4 right-4 z-30 px-3 py-1.5 rounded-full bg-slate-900/90 hover:bg-slate-800 text-amber-300 border border-amber-500/50 shadow-2xl text-xs font-bold backdrop-blur-md flex items-center gap-1.5 cursor-pointer transition">
           <span>📝 Xem ghi chú văn bản</span>
         </button>
+
+        <!-- THANH CÔNG CỤ MINI KHI BÔI ĐEN VĂN BẢN (FLOATING HIGHLIGHT TOOLBAR) -->
+        <div id="selectionToolbar" class="hidden fixed z-50 bg-slate-950/95 backdrop-blur-md text-white border border-slate-700 px-2 py-1.5 rounded-xl shadow-2xl flex items-center gap-1.5 text-xs animate-in fade-in duration-150">
+          <span class="text-[10px] text-slate-400 font-bold px-1 hidden sm:inline">Tô màu:</span>
+          <button type="button" onclick="window.applySelectedHighlight('yellow')" class="w-6 h-6 rounded-full bg-amber-300 hover:scale-110 active:scale-95 transition shadow-sm border border-amber-400" title="Tô màu vàng"></button>
+          <button type="button" onclick="window.applySelectedHighlight('green')" class="w-6 h-6 rounded-full bg-emerald-400 hover:scale-110 active:scale-95 transition shadow-sm border border-emerald-500" title="Tô màu xanh"></button>
+          <button type="button" onclick="window.applySelectedHighlight('purple')" class="w-6 h-6 rounded-full bg-purple-400 hover:scale-110 active:scale-95 transition shadow-sm border border-purple-500" title="Tô màu tím"></button>
+          <div class="h-4 w-[1px] bg-slate-700 mx-0.5"></div>
+          <button type="button" onclick="window.openAddNoteModalFromSelection()" class="px-2 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-[11px] flex items-center gap-1 shadow-sm transition">
+            <span>📝 Thêm Note</span>
+          </button>
+          <button type="button" onclick="window.closeSelectionToolbar()" class="text-slate-400 hover:text-white px-1 text-sm font-bold leading-none cursor-pointer">&times;</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: NHẬP NOTE NHANH GẮN LIỀN ĐOẠN CHỮ VỪA CHỌN -->
+  <div id="addNoteQuickModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px] hidden items-center justify-center p-3 sm:p-4 z-[70]">
+    <div class="bg-white rounded-xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-slate-900 text-white px-4 py-3 flex justify-between items-center">
+        <h3 class="font-bold text-sm flex items-center gap-1.5">
+          <span>📝 Đính kèm Ghi chú vào đoạn văn bản</span>
+        </h3>
+        <button type="button" onclick="window.closeAddNoteModal()" class="text-slate-400 hover:text-white text-xl font-bold cursor-pointer">&times;</button>
+      </div>
+      <div class="p-4 space-y-3 bg-slate-50">
+        <div>
+          <label class="block text-[11px] font-bold text-slate-500 mb-1">Đoạn văn bản đã chọn:</label>
+          <p id="addNoteSelectedTextPreview" class="text-xs text-slate-800 bg-white p-2.5 rounded-lg border border-slate-200 italic line-clamp-3"></p>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Nội dung ghi chú / Lưu ý nghiệp vụ:</label>
+          <textarea id="addNoteInputContent" rows="3" placeholder="Nhập ghi chú hoặc hướng dẫn lưu ý cho đoạn văn bản này..." class="w-full border border-slate-300 bg-white rounded-lg p-2.5 text-xs leading-relaxed focus:ring-2 focus:ring-sky-200 focus:border-sky-600 outline-none"></textarea>
+        </div>
+        <div class="flex items-center justify-between pt-1">
+          <div class="flex items-center gap-1.5">
+            <span class="text-[11px] text-slate-500 font-semibold">Màu ghim:</span>
+            <label class="inline-flex items-center gap-1 text-xs cursor-pointer"><input type="radio" name="noteColorPick" value="yellow" checked class="accent-amber-500"> 🟡</label>
+            <label class="inline-flex items-center gap-1 text-xs cursor-pointer"><input type="radio" name="noteColorPick" value="green" class="accent-emerald-500"> 🟢</label>
+            <label class="inline-flex items-center gap-1 text-xs cursor-pointer"><input type="radio" name="noteColorPick" value="purple" class="accent-purple-500"> 🟣</label>
+          </div>
+          <div class="flex gap-2">
+            <button type="button" onclick="window.closeAddNoteModal()" class="h-8 px-3 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-semibold cursor-pointer">Hủy</button>
+            <button type="button" onclick="window.saveAnnotationNoteSubmit()" class="h-8 px-4 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-sm cursor-pointer">Lưu Note</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: SỔ TAY GHI CHÚ (XEM TOÀN BỘ NOTE ĐÃ LƯU TRONG BÀI ĐĂNG) -->
+  <div id="notesNotebookModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px] hidden items-center justify-center p-3 sm:p-4 z-[60]">
+    <div class="bg-white rounded-xl max-w-xl w-full max-h-[85vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-slate-900 text-white px-4 sm:px-5 py-3.5 flex justify-between items-center shrink-0">
+        <div>
+          <h3 class="font-bold text-sm sm:text-base flex items-center gap-2">
+            <span>📒 Sổ tay Ghi chú & Highlight đã lưu</span>
+          </h3>
+          <p class="text-[11px] text-slate-400">Danh sách các đoạn văn bản đã highlight và ghim ghi chú trong bài đăng này</p>
+        </div>
+        <button type="button" onclick="window.toggleNotesNotebookModal(false)" class="text-slate-400 hover:text-white text-2xl font-bold leading-none cursor-pointer">&times;</button>
+      </div>
+      <div id="notesNotebookListContainer" class="flex-1 overflow-y-auto p-4 space-y-2.5 bg-slate-50/50">
+        <!-- Render danh sách Note -->
+      </div>
+      <div class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center text-xs text-slate-500 italic shrink-0">
+        <span>Bấm vào ghi chú để tự động nhảy đến đúng trang</span>
+        <button type="button" onclick="window.toggleNotesNotebookModal(false)" class="h-8 px-4 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-semibold cursor-pointer">Đóng</button>
       </div>
     </div>
   </div>
