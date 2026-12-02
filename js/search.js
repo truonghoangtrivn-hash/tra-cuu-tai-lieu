@@ -1,8 +1,8 @@
 // ========================================================
 // FILE: js/search.js
-// BƯỚC B: NÂNG CẤP "TRÍCH ĐOẠN NGỮ CẢNH TRỌN CÂU" (SMART SNIPPET)
-// Tự động tìm dấu chấm câu [. ! ? \n] để lấy trọn vẹn [Câu trước] + [Từ khóa] + [Câu sau]
-// Không bao giờ bị cắt cụt chữ giữa chừng, liếc mắt 2 giây hiểu ngay mệnh lệnh
+// BƯỚC B (HOÀN THIỆN): TRÍCH ĐOẠN TRỌN CÂU & CHỐNG ÉP CHỮ TIÊU ĐỀ
+// 1. Lấy trọn vẹn [Câu trước] + [Từ khóa tô màu] + [Câu sau] theo dấu chấm câu
+// 2. Rút gọn nhãn trang để Tiêu đề bài đăng luôn hiển thị to, rõ 100%
 // ========================================================
 
 import { 
@@ -163,23 +163,26 @@ window.clearSearchBox = (boxNum) => {
   performSearch(); 
 };
 
-// 6. Định dạng nhãn khoảng cách từ khóa
+// 6. Định dạng nhãn khoảng cách gọn gàng (Không lặp lại tên file dài gây ép chữ tiêu đề)
 export function formatProximityBadgeLabel(bestMatch, totalTerms) {
-  if (!bestMatch || !bestMatch.cluster) return `🎯 Vị trí 1`;
+  if (!bestMatch || !bestMatch.cluster) return `🎯 Trang 1`;
   const c = bestMatch.cluster;
   const exactTag = c.hasExact ? "★ Chính xác" : "✨ Linh động";
-  const srcName = bestMatch.pageObj?.displayLabel || `Trang ${bestMatch.pageNum}`;
-  if (totalTerms <= 1) return `${exactTag} • ${srcName}`;
-  if (bestMatch.isCrossPage) return `🎯 Nối đoạn (cách ${c.gapWords} từ) • ${srcName}`;
-  if (c.gapWords === 0 && c.lineBreaks === 0) return `${exactTag} • Liền câu • ${srcName}`;
-  if (c.lineBreaks === 0) return `${exactTag} • Cùng dòng (cách ${c.gapWords} từ) • ${srcName}`;
-  if (c.sentenceBreaks === 0) return `🎯 Cùng đoạn (cách ${c.gapWords} từ) • ${srcName}`;
-  return bestMatch.isCloseMatch ? `🎯 Cách ${c.gapWords} từ • ${srcName}` : `📍 Cách xa (${c.gapWords} từ) • ${srcName}`;
+  const pageObj = bestMatch.pageObj;
+  const shortLoc = pageObj?.sheetName 
+    ? `Sheet: ${pageObj.sheetName}` 
+    : (pageObj?.isNote ? `Ghi chú` : `Trang ${bestMatch.pageNum || 1}`);
+
+  if (totalTerms <= 1) return `${exactTag} • ${shortLoc}`;
+  if (bestMatch.isCrossPage) return `🎯 Nối đoạn (${c.gapWords} từ) • ${shortLoc}`;
+  if (c.gapWords === 0 && c.lineBreaks === 0) return `${exactTag} • Liền câu • ${shortLoc}`;
+  if (c.lineBreaks === 0) return `${exactTag} • Cùng dòng (${c.gapWords} từ) • ${shortLoc}`;
+  if (c.sentenceBreaks === 0) return `🎯 Cùng đoạn (${c.gapWords} từ) • ${shortLoc}`;
+  return bestMatch.isCloseMatch ? `🎯 Cách ${c.gapWords} từ • ${shortLoc}` : `📍 Cách xa (${c.gapWords} từ) • ${shortLoc}`;
 }
 
-// 7. THUẬT TOÁN MỚI: TÌM RANH GIỚI DẤU CHẤM CÂU ĐỂ LẤY TRỌN VẸN CÂU
+// 7. THUẬT TOÁN TÌM RANH GIỚI DẤU CHẤM CÂU ĐỂ LẤY TRỌN VẸN CÂU NGỮ CẢNH
 function findSentenceBoundaries(text, startChar, endChar, maxLookback = 180, maxLookahead = 220) {
-  // Tìm đầu câu trước (Dựa trên dấu chấm, chấm than, hỏi chấm hoặc xuống dòng)
   let s = Math.max(0, startChar - maxLookback);
   if (s > 0) {
     const subBefore = text.slice(s, startChar);
@@ -188,13 +191,11 @@ function findSentenceBoundaries(text, startChar, endChar, maxLookback = 180, max
       const lastDelim = matchBefore[matchBefore.length - 1];
       s = s + lastDelim.index + lastDelim[0].length;
     } else {
-      // Nếu không có dấu chấm câu thì ngắt đúng từ (không cắt cụt giữa chữ)
       const sp = text.indexOf(' ', s);
       if (sp !== -1 && sp < startChar) s = sp + 1;
     }
   }
 
-  // Tìm cuối câu sau (Dựa trên dấu chấm câu kết thúc)
   let e = Math.min(text.length, endChar + maxLookahead);
   if (e < text.length) {
     const subAfter = text.slice(endChar, e);
@@ -202,7 +203,6 @@ function findSentenceBoundaries(text, startChar, endChar, maxLookback = 180, max
     if (matchAfter) {
       e = endChar + matchAfter.index + 1;
     } else {
-      // Nếu không có dấu chấm thì ngắt đúng từ
       const sp = text.lastIndexOf(' ', e);
       if (sp > endChar) e = sp;
     }
@@ -218,11 +218,9 @@ export function buildProximitySnippetHtml(bestMatch, kw1, kw2) {
   let rawSnippet = "";
 
   if (c.endChar - c.startChar <= 320) {
-    // 2 từ khóa nằm gần nhau: Lấy trọn vẹn [Câu trước] + [Cụm chứa từ khóa] + [Câu sau]
     const { s, e } = findSentenceBoundaries(text, c.startChar, c.endChar, 180, 240);
     rawSnippet = (s > 0 ? "... " : "") + text.slice(s, e).replace(/\s+/g, ' ').trim() + (e < text.length ? " ..." : "");
   } else {
-    // 2 từ khóa nằm xa nhau: Lấy trọn vẹn câu quanh từ khóa 1 và câu quanh từ khóa 2
     const fh = c.repHits[0], lh = c.repHits[c.repHits.length - 1];
     const b1 = findSentenceBoundaries(text, fh.pos, fh.end, 120, 150);
     const b2 = findSentenceBoundaries(text, lh.pos, lh.end, 120, 150);
@@ -270,7 +268,6 @@ export function performSearch() {
       return; 
     }
 
-    // BỘ LỌC 2 LỚP: Khóa chặt theo Thư mục VÀ Thẻ nghiệp vụ đã chọn
     const filteredDocs = state.allDocuments.filter(d => {
       const matchFolder = (state.currentSelectedFolder === "ALL" || (d.category || "Tài liệu chung") === state.currentSelectedFolder);
       const matchTag = (state.currentSelectedTag === "ALL" || (d.tag || "Thông báo nghiệp vụ") === state.currentSelectedTag);
@@ -409,7 +406,7 @@ export function performSearch() {
 
 window.performSearch = performSearch;
 
-// 10. Hiển thị thẻ kết quả kèm Trích đoạn Smart Snippet mở rộng 3-4 dòng
+// 10. Hiển thị thẻ kết quả: Tiêu đề luôn hiển thị đầy đủ + Trích đoạn Smart Snippet 3-4 dòng
 export function renderCompactDocRowHtml(itemObj, rankIdx) {
   const { doc: d, isFuzzyCard, bestMatch, matchedPages, totalTerms } = itemObj;
   const bestPageNum = bestMatch ? bestMatch.pageNum : 1;
@@ -435,7 +432,6 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
   const targetFileObj = (d.filesList || []).find(f => f.fileName === bestMatch?.pageObj?.fileName) || (d.filesList ? d.filesList[0] : null);
   const targetFileId = targetFileObj ? targetFileObj.fileId : '';
 
-  // Hộp text dán trực tiếp
   const directNotePage = (d.indexedPages || []).find(p => p.isNote);
   let noteBoxHtml = "";
   if (directNotePage && directNotePage.rawText && directNotePage.rawText.trim()) {
@@ -473,19 +469,17 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
   return `
     <div onclick="if(window.openOriginalAtPage) window.openOriginalAtPage('${d.id}', ${bestPageNum}, '${targetFileId}')" class="group cursor-pointer rounded-xl border ${rowStyle} px-3.5 sm:px-4 py-3 shadow-sm transition space-y-2.5">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <div class="flex items-start sm:items-center gap-2 min-w-0 flex-1 flex-wrap sm:flex-nowrap">
-          <span class="text-[11px] sm:text-xs font-extrabold ${isFuzzyCard ? 'bg-purple-200 text-purple-900' : (isClose ? 'bg-amber-200 text-amber-950' : 'bg-slate-200 text-slate-700')} px-1.5 sm:px-2 py-0.5 rounded shrink-0 mt-0.5 sm:mt-0">#${rankIdx + 1}</span>
-          <div class="mt-0.5 sm:mt-0 shrink-0">${renderPostFilesBadgePills(d.filesList)}</div>
-          <div class="mt-0.5 sm:mt-0 shrink-0">${getTagBadgeMini(d.tag)}</div>
-          <div class="text-xs sm:text-[15px] flex flex-wrap sm:flex-nowrap items-center gap-1 sm:gap-1.5 min-w-0">
-            <span class="font-semibold text-sky-800 bg-sky-100/70 px-2 py-0.5 rounded text-[11px] sm:text-xs shrink-0">${escapeHtml(folderName)}</span>
-            <span class="text-slate-400 font-bold">/</span>
-            <span class="font-bold text-slate-900 group-hover:text-sky-700 sm:truncate break-words transition">${escapeHtml(d.title)}</span>
-          </div>
+        <div class="flex items-center gap-1.5 min-w-0 flex-1 flex-wrap">
+          <span class="text-[11px] sm:text-xs font-extrabold ${isFuzzyCard ? 'bg-purple-200 text-purple-900' : (isClose ? 'bg-amber-200 text-amber-950' : 'bg-slate-200 text-slate-700')} px-1.5 sm:px-2 py-0.5 rounded shrink-0">#${rankIdx + 1}</span>
+          <div class="shrink-0">${renderPostFilesBadgePills(d.filesList)}</div>
+          <div class="shrink-0">${getTagBadgeMini(d.tag)}</div>
+          <span class="font-semibold text-sky-800 bg-sky-100/70 px-2 py-0.5 rounded text-[11px] sm:text-xs shrink-0">${escapeHtml(folderName)}</span>
+          <span class="text-slate-400 font-bold shrink-0">/</span>
+          <span class="font-bold text-slate-900 group-hover:text-sky-700 text-xs sm:text-[15px] break-words transition min-w-[140px] flex-1">${escapeHtml(d.title)}</span>
         </div>
         <div class="flex items-center justify-end gap-1.5 shrink-0 self-end sm:self-auto flex-wrap">
-          <span class="text-[11px] font-bold ${badgeStyle} border px-2.5 py-0.5 rounded-full">${proximityLabel}</span>
-          <span class="text-[11px] font-semibold text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded-full">${pageCount} vị trí</span>
+          <span class="text-[11px] font-bold ${badgeStyle} border px-2.5 py-0.5 rounded-full whitespace-nowrap">${proximityLabel}</span>
+          <span class="text-[11px] font-semibold text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded-full whitespace-nowrap">${pageCount} vị trí</span>
           ${isAdmin() ? `<button type="button" onclick="event.stopPropagation(); if(window.openEditPostModal) window.openEditPostModal('${d.id}')" class="h-6 px-2 rounded bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-[11px] font-bold transition cursor-pointer">✏️ Sửa bài</button>` : ''}
           ${(d.filesList && d.filesList.length > 0) ? `<button type="button" id="btn-download-${d.id}" onclick="event.stopPropagation(); if(window.downloadOrOpenFile) window.downloadOrOpenFile('${d.id}', 'download')" class="h-6 px-2 rounded bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-[11px] font-semibold transition cursor-pointer" title="Tải tệp đính kèm">📥</button>` : ''}
         </div>
