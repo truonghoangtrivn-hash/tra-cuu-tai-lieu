@@ -1,14 +1,14 @@
 // ========================================================
 // FILE: js/state.js
-// BƯỚC 3: KHO LƯU TRỮ DỮ LIỆU & TRẠNG THÁI TOÀN HỆ THỐNG
-// Quản lý tập trung, giúp các module chia sẻ dữ liệu mượt mà
+// BƯỚC A2.2: BỔ SUNG TRẠNG THÁI THẺ NGHIỆP VỤ (TAGS) TẬP TRUNG
+// Quản lý danh mục thẻ, bộ lọc thẻ đang chọn & tự động lưu cục bộ
 // ========================================================
 
 import { auth, safeGetLocal, safeSetLocal } from "./firebase-config.js";
 
-// 1. Quản lý Tài liệu & Thư mục
+// 1. Quản lý Tài liệu, Thư mục & Thẻ nghiệp vụ (Tags)
 export const state = {
-  // Danh sách toàn bộ tài liệu đã đồng bộ từ đám mây
+  // Danh sách toàn bộ bài đăng đã đồng bộ từ đám mây
   allDocuments: [],
   avgPageLengthGlobal: 1200,
   totalPagesGlobal: 1,
@@ -20,6 +20,10 @@ export const state = {
   selectedDocIdInTree: null,
   docIdPendingMove: null,
   isMobileTreeCollapsed: false,
+
+  // Danh mục Thẻ nghiệp vụ (Tags) & Thẻ đang được chọn để lọc
+  customTags: ["Chỉ đạo khẩn", "Quy trình SOP", "Checklist tra nhanh", "Thông báo nghiệp vụ"],
+  currentSelectedTag: "ALL",
 
   // Phân quyền tài khoản
   currentUserRole: null, // 'admin' | 'user' | null
@@ -41,14 +45,6 @@ export const state = {
   activeViewerFileItem: null,
   activeDocZoom: 1.0,
   isRawTextMode: false,
-
-  // Chế độ xem song song & Sửa văn bản OCR
-  isSideBySideOpen: false,
-  sideEditorMode: 'page', // 'page' (trang hiện tại) | 'full' (toàn bài)
-  lastLoadedSidePageText: "",
-  lastLoadedSidePageNum: 1,
-  pendingAutoMarkReviewedOnSave: false,
-  ocrReviewFilter: 'pending', // 'pending' | 'done' | 'all'
 
   // Bôi đen văn bản để Highlight & Ghim ghi chú
   selectedAnnotationState: null
@@ -72,10 +68,21 @@ export function setSelectedFolder(folderName) {
   state.currentSelectedFolder = folderName;
 }
 
+export function setSelectedTag(tagName) {
+  state.currentSelectedTag = tagName;
+}
+
 export function updateCustomFolders(foldersList) {
   if (Array.isArray(foldersList) && foldersList.length > 0) {
     state.customFolders = [...new Set(foldersList)];
     safeSetLocal('my_custom_folders_v42', JSON.stringify(state.customFolders));
+  }
+}
+
+export function updateCustomTags(tagsList) {
+  if (Array.isArray(tagsList) && tagsList.length > 0) {
+    state.customTags = [...new Set(tagsList)];
+    safeSetLocal('my_custom_tags_v42', JSON.stringify(state.customTags));
   }
 }
 
@@ -89,14 +96,22 @@ export function revokeViewerBlobUrls() {
   }
 }
 
-// 5. Khôi phục danh mục thư mục từ bộ nhớ máy nếu có
+// 5. Khôi phục danh mục Thư mục & Thẻ nghiệp vụ từ bộ nhớ máy người dùng
 try {
-  const localSaved = safeGetLocal('my_custom_folders_v42');
-  if (localSaved) {
-    const parsed = JSON.parse(localSaved);
+  const localSavedFolders = safeGetLocal('my_custom_folders_v42');
+  if (localSavedFolders) {
+    const parsed = JSON.parse(localSavedFolders);
     if (Array.isArray(parsed) && parsed.length > 0) {
       state.customFolders = parsed;
       state.openFoldersState = new Set(parsed);
+    }
+  }
+
+  const localSavedTags = safeGetLocal('my_custom_tags_v42');
+  if (localSavedTags) {
+    const parsed = JSON.parse(localSavedTags);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      state.customTags = parsed;
     }
   }
 } catch (e) {}
