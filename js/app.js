@@ -1,9 +1,22 @@
-// ========================================================
+// ============================================================================
 // FILE: js/app.js
-// NÂNG CẤP BẢO VỆ 100% VĂN BẢN KHI SỬA BÀI & KHÔI PHỤC CHỮ TỪ ĐÁM MÂY
-// 1. Giữ nguyên 100% văn bản trích xuất của mọi bài đăng cũ khi bấm "Sửa bài"
-// 2. Nút "🔄 Quét lại chữ từ đám mây" giúp lấy lại chữ cho file 38.5 MB mà không cần tải lại file
-// ========================================================
+// NHẠC TRƯỞNG TRUNG TÂM & LÁ CHẮN BẢO VỆ DỮ LIỆU TỰ ĐỘNG (DATA PROTECTION SHIELD)
+// ============================================================================
+// [CHỈ THỊ BẢO VỆ DỮ LIỆU BẤT KHẢ XÂM PHẠM - CRITICAL DATA PROTECTION POLICY]
+// LƯU Ý DÀNH CHO MỌI LẬP TRÌNH VIÊN VÀ AI KHI VIẾT LẠI HOẶC NÂNG CẤP CODE:
+// 1. TUYỆT ĐỐI KHÔNG BAO GIỜ LÀM MẤT DỮ LIỆU ĐÃ ĐĂNG LÊN ĐÁM MÂY FIREBASE.
+// 2. KHÔNG ĐƯỢC ĐỔI TÊN CÁC BẢNG FIRESTORE:
+//    - "tai_lieu_trien_khai" (lưu bài đăng & văn bản trích xuất)
+//    - "tai_lieu_file_chunks" (lưu dữ liệu gốc PDF/Word/Excel/Ảnh)
+//    - "tai_lieu_settings" (lưu danh mục folders_list và tags_list)
+// 3. KHÔNG BAO GIỜ XÓA BẢNG "tai_lieu_file_chunks" KHI CHỈNH SỬA BÀI ĐĂNG.
+//    Phải luôn giữ nguyên mã liên kết `docGroupId` và `fileId` của tệp cũ.
+// 4. LUÔN CHẠY BỘ KIỂM TRA AN TOÀN DỮ LIỆU (`verifyDataSafetyBeforeSave` &
+//    `runStartupDataHealthCheck`) ĐỂ CẢNH BÁO NGƯỜI DÙNG VÀ ĐƯA RA GIẢI PHÁP
+//    LỰA CHỌN NẾU PHÁT HIỆN NGUY CƠ HỤT CHỮ HOẶC MẤT LIÊN KẾT TỆP CŨ.
+// 5. KHI CẬP NHẬT BÀI ĐĂNG: PHẢI GHI DỮ LIỆU MỚI THÀNH CÔNG 100% TRƯỚC,
+//    SAU ĐÓ MỚI ĐƯỢC XÓA BẢN GHI CŨ (WRITE-FIRST, DELETE-OLD-AFTER-SUCCESS).
+// ============================================================================
 
 import { 
   app, auth, db, colRef, fileChunksColRef, folderConfigDocRef, tagConfigDocRef,
@@ -259,7 +272,61 @@ export function buildPreIndexedPages(fullText) {
   return pageBlocks;
 }
 
-// 5. Đồng bộ toàn bộ dữ liệu từ Firestore (Thư mục, Thẻ & Bài đăng)
+// ============================================================================
+// 5. BỘ KIỂM TRA SỨC KHỎE DỮ LIỆU TỰ ĐỘNG KHI KHỞI ĐỘNG (STARTUP HEALTH CHECK)
+// Tự động phát hiện nếu việc viết lại code hoặc lỗi mạng làm bài đăng nào bị
+// thiếu văn bản tra cứu (0 ký tự) và hiển thị cảnh báo kèm nút khôi phục 1 chạm
+// ============================================================================
+export function runStartupDataHealthCheck() {
+  if (!isAdmin() || !errorBox) return;
+
+  const docsMissingText = state.allDocuments.filter(d => {
+    const hasAttachedFiles = Array.isArray(d.filesList) && d.filesList.length > 0;
+    const textLen = (d.content || "").replace(/\[(Ghi chú văn bản|Tệp:[^\]]+|Trang \d+|Sheet:[^\]]+)\]/gi, "").trim().length;
+    return hasAttachedFiles && textLen === 0;
+  });
+
+  if (docsMissingText.length === 0) {
+    errorBox.classList.add('hidden');
+    return;
+  }
+
+  errorBox.className = "bg-amber-50 border-2 border-amber-400 text-amber-950 p-3.5 sm:p-4 rounded-xl text-xs space-y-2.5 shadow-sm";
+  errorBox.classList.remove('hidden');
+  errorBox.innerHTML = `
+    <div class="flex items-start justify-between gap-2">
+      <div class="space-y-1">
+        <div class="font-extrabold text-xs sm:text-sm text-amber-900 flex items-center gap-1.5">
+          <span>🛡️ LÁ CHẮN BẢO VỆ DỮ LIỆU: Phát hiện ${docsMissingText.length} bài đăng có tệp gốc nhưng chưa có văn bản tra cứu (0 ký tự)</span>
+        </div>
+        <p class="text-[11px] text-amber-800 leading-relaxed">
+          Tệp gốc (PDF/Word/Excel/Ảnh) vẫn an toàn 100% trên đám mây, nhưng bộ nhớ chữ để tìm kiếm đang trống. Hãy chọn giải pháp bên dưới cho từng bài:
+        </p>
+      </div>
+      <button type="button" onclick="document.getElementById('errorBox').classList.add('hidden')" class="text-amber-700 hover:text-amber-950 font-bold text-base px-1.5 cursor-pointer" title="Ẩn cảnh báo này">&times;</button>
+    </div>
+    <div class="space-y-1.5 pt-1">
+      ${docsMissingText.map(d => `
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-white/90 border border-amber-300 px-3 py-2 rounded-lg">
+          <div class="font-bold text-slate-800 truncate max-w-md">
+            <span>📄 ${escapeHtml(d.title)}</span>
+            <span class="text-[11px] font-normal text-slate-500 ml-1">(${escapeHtml(d.category || 'Tài liệu chung')})</span>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="window.openEditPostModal('${d.id}')" class="px-2.5 py-1 rounded-md bg-sky-600 hover:bg-sky-500 text-white font-bold text-[11px] shadow-xs cursor-pointer transition">
+              🔄 Giải pháp 1: Mở & Quét lại chữ từ đám mây
+            </button>
+            <button type="button" onclick="window.openOriginalAtPage('${d.id}', 1)" class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 font-semibold text-[11px] cursor-pointer transition">
+              👁️ Giải pháp 2: Xem tệp gốc
+            </button>
+          </div>
+        </div>
+      `).join('')}
+    </div>`;
+}
+
+// 6. Đồng bộ toàn bộ dữ liệu từ Firestore (Thư mục, Thẻ & Bài đăng)
+// [LƯU Ý BẢO VỆ DỮ LIỆU]: Luôn giữ nguyên cấu trúc gom nhóm `docGroupId` và `filesList`
 export async function loadDocuments() {
   if (!auth.currentUser) return;
   if (statusBadge) statusBadge.textContent = "Đang đồng bộ..."; 
@@ -374,9 +441,13 @@ export async function loadDocuments() {
     window.updateUploadTagDropdown();
     restoreViewerPositionOnRefresh();
 
+    // Chạy kiểm tra sức khỏe dữ liệu tự động ngay sau khi nạp xong
+    runStartupDataHealthCheck();
+
   } catch (err) {
     if (statusBadge) statusBadge.textContent = "Lỗi kết nối";
     if (errorBox) {
+      errorBox.className = "bg-red-50 border border-red-200 text-red-800 p-4 rounded-xl text-xs space-y-1";
       errorBox.classList.remove('hidden');
       errorBox.innerHTML = `<p class="font-bold">Không thể kết nối dữ liệu: ${escapeHtml(err.message)}</p>`;
     }
@@ -414,7 +485,7 @@ function restoreViewerPositionOnRefresh() {
   } catch (e) {}
 }
 
-// 6. Xử lý Đăng bài đa tệp, dán text trực tiếp & Nút Khôi phục chữ từ đám mây
+// 7. Xử lý Đăng bài đa tệp, dán text trực tiếp & Nút Khôi phục chữ từ đám mây
 export function renderUploadQueueUI() {
   const sec = document.getElementById('selectedFilesSection');
   const listEl = document.getElementById('selectedFilesList');
@@ -459,7 +530,6 @@ export function renderUploadQueueUI() {
       statusBadgeHtml = `<span class="text-[10px] text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded font-bold">❌ ${escapeHtml(item.statusMsg || 'Lỗi')}</span>`;
     }
 
-    // Nút Quét lại chữ trực tiếp từ tệp gốc trên đám mây (Dành cho bài đăng đang sửa)
     const reExtractBtnHtml = (item.isExisting && !isProc)
       ? `<button type="button" onclick="window.reExtractExistingFileFromCloud(${idx})" class="h-6 px-2 rounded ${charLen === 0 ? 'bg-sky-600 hover:bg-sky-500 text-white font-extrabold shadow-sm animate-pulse' : 'bg-slate-100 hover:bg-sky-50 text-sky-700 border border-slate-300 font-semibold'} text-[10px] flex items-center gap-1 cursor-pointer transition" title="Tự động tải tệp gốc trên đám mây và quét lại toàn bộ chữ">🔄 Quét lại chữ</button>`
       : '';
@@ -484,7 +554,7 @@ export function renderUploadQueueUI() {
   }
 }
 
-// 7. TÍNH NĂNG MỚI: Quét lại chữ trực tiếp từ tệp gốc đang nằm trên đám mây (Không cần tải lại file từ máy tính)
+// 8. Quét lại chữ trực tiếp từ tệp gốc đang nằm trên đám mây
 window.reExtractExistingFileFromCloud = async (idx) => {
   if (!isAdmin() || !state.editingPostDocId) return;
   const itemObj = state.uploadFilesQueue[idx];
@@ -517,7 +587,6 @@ window.reExtractExistingFileFromCloud = async (idx) => {
       }
     };
 
-    // Tạo bản sao bộ nhớ độc lập để tránh xung đột bộ nhớ đệm PDF
     const freshBytesCopy = decoded.bytes.slice(0);
 
     if (ext === 'pdf') {
@@ -552,6 +621,12 @@ window.reExtractExistingFileFromCloud = async (idx) => {
 
 window.removeUploadFileFromQueue = (idx) => {
   if (!isAdmin()) return;
+  const item = state.uploadFilesQueue[idx];
+  if (item && item.isExisting) {
+    if (!confirm(`⚠️ CẢNH BÁO BẢO VỆ DỮ LIỆU:\nBạn đang yêu cầu gỡ tệp "${item.name}" ra khỏi bài đăng này.\nBạn có chắc chắn muốn gỡ tệp này không?`)) {
+      return;
+    }
+  }
   state.uploadFilesQueue.splice(idx, 1);
   renderUploadQueueUI();
 };
@@ -724,7 +799,7 @@ window.saveEditAllTextModal = () => {
   window.closeEditAllTextModal();
 };
 
-// 8. Mở cửa sổ Sửa bài đăng (ĐÃ KHÓA BẢO VỆ 100% VĂN BẢN CỦA BÀI ĐĂNG CŨ)
+// 9. Mở cửa sổ Sửa bài đăng (ĐÃ KHÓA BẢO VỆ 100% VĂN BẢN CỦA BÀI ĐĂNG CŨ)
 window.openEditPostModal = async (docId) => {
   if (!isAdmin() || !docId) return;
   const item = state.allDocuments.find(x => x.id === docId);
@@ -755,7 +830,6 @@ window.openEditPostModal = async (docId) => {
 
   const filesCount = (item.filesList || []).length;
   state.uploadFilesQueue = (item.filesList || []).map((f, fIdx) => {
-    // Khớp thông minh cả bài đăng cũ (1 tệp không gắn nhãn tên file) lẫn bài đăng đa tệp mới
     const matchedPages = (item.indexedPages || []).filter(p => {
       if (p.isNote) return false;
       if (filesCount === 1) return true;
@@ -841,7 +915,50 @@ window.updateUploadTagDropdown = (selectedVal) => {
   else if (state.currentSelectedTag !== 'ALL' && state.customTags.includes(state.currentSelectedTag)) docTagSelect.value = state.currentSelectedTag;
 };
 
-// 9. Lưu bài đăng lên Firestore đám mây (Bảo toàn cả dữ liệu tệp gốc lẫn văn bản trích xuất)
+// ============================================================================
+// 10. BỘ CẢM BIẾN PHÁT HIỆN NGUY CƠ MẤT DỮ LIỆU TRƯỚC KHI LƯU (PRE-SAVE SHIELD)
+// Tự động đối chiếu dữ liệu cũ trên đám mây và dữ liệu mới chuẩn bị lưu.
+// Nếu phát hiện hụt chữ hoặc nguy cơ mất dữ liệu cũ, lập tức cảnh báo và
+// đưa ra 3 giải pháp cho người dùng lựa chọn!
+// ============================================================================
+function verifyDataSafetyBeforeSave(existingDoc, newCombinedContent) {
+  if (!existingDoc) {
+    return { action: 'PROCEED', finalContent: newCombinedContent };
+  }
+
+  const oldContent = (existingDoc.content || "").trim();
+  const newContent = (newCombinedContent || "").trim();
+  const oldLen = oldContent.length;
+  const newLen = newContent.length;
+
+  // Kiểm tra nếu bài cũ có chữ mà dữ liệu mới chuẩn bị lưu bị mất chữ hoặc sụt giảm > 35%
+  if (oldLen > 50 && (newLen === 0 || newLen < oldLen * 0.65)) {
+    const choice = prompt(
+      `🛡️ CẢNH BÁO BẢO VỆ DỮ LIỆU CŨ (PHÁT HIỆN NGUY CƠ MẤT VĂN BẢN):\n\n` +
+      `• Bài đăng "${existingDoc.title}" trên đám mây đang có: ${oldLen.toLocaleString()} ký tự.\n` +
+      `• Dữ liệu mới chuẩn bị lưu chỉ có: ${newLen.toLocaleString()} ký tự.\n\n` +
+      `Hãy nhập số (1, 2 hoặc 3) để chọn giải pháp xử lý:\n` +
+      `👉 Nhập 1 (Mặc định - An toàn nhất): Giữ nguyên 100% văn bản cũ (${oldLen.toLocaleString()} ký tự), chỉ cập nhật Tên bài / Thư mục / Thẻ.\n` +
+      `👉 Nhập 2: Dừng lưu ngay để tôi bấm nút "🔄 Quét lại chữ" từ đám mây.\n` +
+      `👉 Nhập 3: Tôi chủ động muốn thay thế bằng nội dung mới (${newLen.toLocaleString()} ký tự).`,
+      "1"
+    );
+
+    if (choice === null || choice.trim() === "2") {
+      return { action: 'ABORT', finalContent: oldContent };
+    }
+    if (choice.trim() === "3") {
+      return { action: 'PROCEED', finalContent: newCombinedContent };
+    }
+    // Mặc định (1): Bảo toàn 100% văn bản cũ trên đám mây
+    return { action: 'PROCEED', finalContent: existingDoc.content };
+  }
+
+  return { action: 'PROCEED', finalContent: newCombinedContent };
+}
+
+// 11. Lưu bài đăng lên Firestore đám mây
+// [NGUYÊN TẮC AN TOÀN TUYỆT ĐỐI]: GHI DỮ LIỆU MỚI THÀNH CÔNG 100% TRƯỚC, XÓA BẢN GHI CŨ SAU!
 if (saveBtn) {
   saveBtn.addEventListener('click', async () => {
     if (!isAdmin()) return;
@@ -860,15 +977,49 @@ if (saveBtn) {
       title = state.uploadFilesQueue.length > 0 ? state.uploadFilesQueue[0].name.replace(/\.[^/.]+$/, "") : ("Bài đăng " + new Date().toLocaleDateString('vi-VN'));
     }
 
+    const isEditing = Boolean(state.editingPostDocId);
+    const existingDoc = isEditing ? state.allDocuments.find(x => x.id === state.editingPostDocId) : null;
+
+    // Tổng hợp văn bản dự kiến lưu
+    let combinedFullContent = "";
+    if (directNote) {
+      combinedFullContent += `[Ghi chú văn bản]\n${directNote}\n\n`;
+    }
+    state.uploadFilesQueue.forEach(fItem => {
+      if (fItem.extractedText) {
+        const lines = fItem.extractedText.split('\n');
+        let taggedText = "";
+        lines.forEach(line => {
+          const subMatch = line.match(/^\[(Trang \d+|Sheet:[^\]]+)\]/i);
+          if (subMatch) taggedText += `[Tệp: ${fItem.name} - ${subMatch[1]}]\n`;
+          else taggedText += line + "\n";
+        });
+        if (!/^\[Tệp:/i.test(taggedText.trim())) taggedText = `[Tệp: ${fItem.name}]\n` + taggedText;
+        combinedFullContent += taggedText.trim() + "\n\n";
+      }
+    });
+
+    // CHẠY LÁ CHẮN KIỂM TRA AN TOÀN DỮ LIỆU TRƯỚC KHI LƯU
+    if (isEditing && existingDoc) {
+      const safetyCheck = verifyDataSafetyBeforeSave(existingDoc, combinedFullContent);
+      if (safetyCheck.action === 'ABORT') {
+        return;
+      }
+      combinedFullContent = safetyCheck.finalContent;
+    }
+
     const mySaveSessionId = state.activeUploadSessionId;
     state.saveAbortRequested = false; 
     saveBtn.disabled = true;
+    const newlyCreatedMainDocIds = [];
 
     try {
-      const isEditing = Boolean(state.editingPostDocId);
-      const existingDoc = isEditing ? state.allDocuments.find(x => x.id === state.editingPostDocId) : null;
-      const docGroupId = isEditing ? (existingDoc?.docGroupId || existingDoc?.id || ("doc_" + Date.now())) : ("doc_" + Date.now() + "_" + Math.random().toString(36).substring(2, 7));
-      const nowStr = new Date().toLocaleString('vi-VN'), baseMs = isEditing ? (existingDoc?.createdAtMs || Date.now()) : Date.now();
+      // BẢO TOÀN TUYỆT ĐỐI docGroupId CỦA BÀI CŨ ĐỂ KHÔNG BAO GIỜ MẤT LIÊN KẾT TỆP GỐC
+      const docGroupId = isEditing 
+        ? (existingDoc?.docGroupId || existingDoc?.id || ("doc_" + Date.now())) 
+        : ("doc_" + Date.now() + "_" + Math.random().toString(36).substring(2, 7));
+      const nowStr = new Date().toLocaleString('vi-VN');
+      const baseMs = isEditing ? (existingDoc?.createdAtMs || Date.now()) : Date.now();
 
       const savedFilesMetaList = [];
       for (let fIdx = 0; fIdx < state.uploadFilesQueue.length; fIdx++) {
@@ -900,40 +1051,17 @@ if (saveBtn) {
         });
       }
 
-      let combinedFullContent = "";
-      if (directNote) {
-        combinedFullContent += `[Ghi chú văn bản]\n${directNote}\n\n`;
-      }
-      state.uploadFilesQueue.forEach(fItem => {
-        if (fItem.extractedText) {
-          const lines = fItem.extractedText.split('\n');
-          let taggedText = "";
-          lines.forEach(line => {
-            const subMatch = line.match(/^\[(Trang \d+|Sheet:[^\]]+)\]/i);
-            if (subMatch) taggedText += `[Tệp: ${fItem.name} - ${subMatch[1]}]\n`;
-            else taggedText += line + "\n";
-          });
-          if (!/^\[Tệp:/i.test(taggedText.trim())) taggedText = `[Tệp: ${fItem.name}]\n` + taggedText;
-          combinedFullContent += taggedText.trim() + "\n\n";
-        }
-      });
-
       const textChunks = [];
       for (let i = 0; i < combinedFullContent.length; i += MAX_TEXT_CHARS) {
         textChunks.push(combinedFullContent.substring(i, i + MAX_TEXT_CHARS));
       }
       if (textChunks.length === 0) textChunks.push("");
 
-      if (isEditing && existingDoc) {
-        for (const oldMainId of (existingDoc.allDocIds || [existingDoc.id])) {
-          try { await deleteDoc(doc(db, "tai_lieu_trien_khai", oldMainId)); } catch (e) {}
-        }
-      }
-
+      // BƯỚC 1: GHI TOÀN BỘ BẢN GHI MỚI LÊN ĐÁM MÂY TRƯỚC
       for (let tIdx = 0; tIdx < textChunks.length; tIdx++) {
         if (state.saveAbortRequested || mySaveSessionId !== state.activeUploadSessionId) throw new Error('UPLOAD_CANCELED');
         saveBtn.textContent = `Lưu bài đăng (${tIdx + 1}/${textChunks.length})...`;
-        await addDoc(colRef, {
+        const newDocRef = await addDoc(colRef, {
           docGroupId, partIndex: tIdx, totalParts: textChunks.length, title, category, tag,
           fileType: savedFilesMetaList.length > 0 ? savedFilesMetaList[0].fileType : "TEXT",
           fileName: savedFilesMetaList.length > 0 ? savedFilesMetaList[0].fileName : "Văn bản",
@@ -947,14 +1075,31 @@ if (saveBtn) {
           annotations: existingDoc?.annotations || [],
           drawings: existingDoc?.drawings || []
         });
+        newlyCreatedMainDocIds.push(newDocRef.id);
+      }
+
+      // BƯỚC 2: CHỈ KHI GHI MỚI THÀNH CÔNG 100% MỚI DỌN BẢN GHI VĂN BẢN CŨ
+      // (Tuyệt đối không bao giờ chạm vào bảng tai_lieu_file_chunks!)
+      if (isEditing && existingDoc && newlyCreatedMainDocIds.length === textChunks.length) {
+        for (const oldMainId of (existingDoc.allDocIds || [existingDoc.id])) {
+          if (!newlyCreatedMainDocIds.includes(oldMainId)) {
+            try { await deleteDoc(doc(db, "tai_lieu_trien_khai", oldMainId)); } catch (e) {}
+          }
+        }
       }
 
       state.openFoldersState.add(category);
       if (mySaveSessionId === state.activeUploadSessionId) await window.closeUploadModal();
       await loadDocuments();
     } catch (err) {
+      // NẾU LỖI MẠNG GIỮA CHỪNG KHI ĐANG SỬA BÀI: Dọn các phần mới ghi dở để BÀI CŨ VẪN CÒN NGUYÊN VẸN 100%!
+      if (isEditing && existingDoc && newlyCreatedMainDocIds.length > 0) {
+        for (const partialId of newlyCreatedMainDocIds) {
+          try { await deleteDoc(doc(db, "tai_lieu_trien_khai", partialId)); } catch (e) {}
+        }
+      }
       if (err && err.message === 'UPLOAD_CANCELED') return;
-      if (mySaveSessionId === state.activeUploadSessionId) alert("Lỗi khi lưu bài đăng: " + err.message);
+      if (mySaveSessionId === state.activeUploadSessionId) alert("Lỗi khi lưu bài đăng (Dữ liệu cũ của bạn vẫn được giữ nguyên an toàn): " + err.message);
     } finally {
       if (mySaveSessionId === state.activeUploadSessionId && saveBtn) { 
         saveBtn.disabled = false; 
@@ -964,12 +1109,12 @@ if (saveBtn) {
   });
 }
 
-// 10. Xóa bài đăng vĩnh viễn
+// 12. Xóa bài đăng vĩnh viễn (Chỉ thực hiện khi Admin chủ động bấm Xóa và xác nhận)
 window.deleteDocument = async (id) => {
   if (!isAdmin()) return;
   const item = state.allDocuments.find(x => x.id === id); 
   if (!item) return;
-  if (!confirm(`Bạn có chắc muốn xóa vĩnh viễn bài đăng "${item.title}" và toàn bộ tệp đính kèm không?`)) return;
+  if (!confirm(`⚠️ XÁC NHẬN XÓA VĨNH VIỄN:\nBạn có chắc muốn xóa vĩnh viễn bài đăng "${item.title}" và toàn bộ tệp đính kèm không?`)) return;
   try {
     for (const docId of (item.allDocIds || [id])) {
       await deleteDoc(doc(db, "tai_lieu_trien_khai", docId));
