@@ -77,7 +77,7 @@ export function updateActivePageIndicators(newPageNum) {
   }
 }
 
-// 5. Khởi tạo khung hiển thị cuộn liên tục cho các trang PDF
+// 5. Khởi tạo khung hiển thị cuộn liên tục (Hỗ trợ mượt mà tài liệu lớn > 600 trang)
 export async function buildContinuousPdfPagesLayout(initialPageNum = 1, scrollToHighlight = true) {
   if (!pdfState.activePdfInstance) return;
   cleanupContinuousPdfObserver();
@@ -96,17 +96,13 @@ export async function buildContinuousPdfPagesLayout(initialPageNum = 1, scrollTo
   const perPageUnitSizes = new Array(numPages + 1).fill(null);
   perPageUnitSizes[1] = { w: pdfState.pdfUnitWidth, h: pdfState.pdfUnitHeight };
 
-  if (numPages <= 100) {
-    for (let start = 2; start <= numPages; start += 20) {
-      const end = Math.min(numPages, start + 19);
-      const promises = [];
-      for (let p = start; p <= end; p++) {
-        promises.push(pdfState.activePdfInstance.getPage(p).then(pg => {
-          const vp = pg.getViewport({ scale: 1.0, rotation: ((pg.rotate || 0) + pdfState.activeViewerRotation) % 360 });
-          perPageUnitSizes[p] = { w: vp.width, h: vp.height };
-        }).catch(() => {}));
-      }
-      await Promise.all(promises);
+  if (numPages <= 50) {
+    for (let p = 2; p <= numPages; p++) {
+      try {
+        const pg = await pdfState.activePdfInstance.getPage(p);
+        const vp = pg.getViewport({ scale: 1.0, rotation: ((pg.rotate || 0) + pdfState.activeViewerRotation) % 360 });
+        perPageUnitSizes[p] = { w: vp.width, h: vp.height };
+      } catch (e) {}
     }
   }
 
@@ -114,7 +110,8 @@ export async function buildContinuousPdfPagesLayout(initialPageNum = 1, scrollTo
   const slotList = [];
 
   for (let p = 1; p <= numPages; p++) {
-    const uSize = perPageUnitSizes[p] || { w: pdfUnitWidth, h: pdfUnitHeight };
+    // Sửa lỗi: Luôn dùng pdfState.pdfUnitWidth và pdfState.pdfUnitHeight chống ReferenceError
+    const uSize = perPageUnitSizes[p] || { w: pdfState.pdfUnitWidth, h: pdfState.pdfUnitHeight };
     const slot = document.createElement('div');
     slot.id = `pdf-page-slot-${p}`;
     slot.dataset.pageNum = String(p);
@@ -160,7 +157,7 @@ export async function buildContinuousPdfPagesLayout(initialPageNum = 1, scrollTo
   pdfState.cachedPdfSlotElements.forEach(slotEl => pdfState.pdfIntersectionObserver.observe(slotEl));
 }
 
-// 6. Vẽ một trang PDF và tính toán tọa độ khung highlight (ĐÃ KHÓA TRẦN CHỐNG KÉO DÀI)
+// 6. Vẽ một trang PDF và tính toán tọa độ khung highlight chuẩn xác
 export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster = false) {
   if (!pdfState.activePdfInstance) return;
   const slotEl = document.getElementById(`pdf-page-slot-${pageNum}`);
@@ -328,7 +325,7 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
           let startRatio = totalMeasured > 0 ? (startWidthMeasured / totalMeasured) : (seg.minChar / seg.itemLen);
           let subRatio = totalMeasured > 0 ? (subWidthMeasured / totalMeasured) : ((seg.maxChar - seg.minChar + 1) / seg.itemLen);
 
-          // KHÓA TRẦN ĐỘ RỘNG: Chống lỗi căn lề dồn khoảng trắng
+          // KHÓA TRẦN ĐỘ RỘNG: Chống lỗi kéo dài do căn lề justified
           const charCount = Math.max(1, seg.maxChar - seg.minChar + 1);
           const maxAllowedRatio = (charCount / Math.max(1, seg.itemLen)) * 1.15;
           subRatio = Math.min(subRatio, maxAllowedRatio);
@@ -336,7 +333,6 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
           let subX = tx[4] + fullItemWidth * startRatio;
           let subWidth = Math.max(4, fullItemWidth * subRatio);
 
-          // Khóa trần theo pixel đo được từ canvas thật
           if (totalMeasured > 0 && fontHeight > 0) {
             const realPixelEstimate = (subWidthMeasured / 100) * fontHeight * 1.15;
             if (subWidth > realPixelEstimate * 1.35) {
