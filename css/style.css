@@ -1,0 +1,119 @@
+/* --- PHONG CÁCH TỔNG THỂ & FONT CHỮ --- */
+body {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: pan-x pan-y;
+}
+
+/* --- THANH CUỘN MƯỢT TRÊN TOÀN HỆ THỐNG --- */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 4px; }
+::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #64748b; }
+
+#viewerScrollContainer {
+  touch-action: pan-x pan-y;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+}
+#pdfCanvasWrapper, .pdf-page-slot { overflow-anchor: none; }
+#viewerScrollContainer::-webkit-scrollbar { width: 10px; height: 10px; }
+@media (min-width: 640px) { #viewerScrollContainer::-webkit-scrollbar { width: 14px; height: 14px; } }
+#viewerScrollContainer::-webkit-scrollbar-track { background: #0f172a; }
+#viewerScrollContainer::-webkit-scrollbar-thumb { background: #64748b; border-radius: 7px; border: 2px solid #0f172a; }
+#viewerScrollContainer::-webkit-scrollbar-thumb:hover { background: #38bdf8; }
+#viewerScrollContainer::-webkit-scrollbar-corner { background: #0f172a; }
+
+.viewer-fixed-bar { touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+
+/* --- TÔ MÀU TỪ KHÓA TRONG VĂN BẢN (TEXT & SNIPPET) --- */
+mark.mark-kw1 {
+  background-color: #fef08a;
+  color: #713f12;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 4px;
+  border-bottom: 2px solid #f59e0b;
+}
+
+mark.mark-kw2 {
+  background-color: #bbf7d0;
+  color: #064e3b;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 4px;
+  border-bottom: 2px solid #10b981;
+}
+
+mark.mark-ocr-fuzzy {
+  background-color: #f3e8ff;
+  color: #581c87;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 4px;
+  border-bottom: 2px dashed #9333ea;
+}
+
+/* --- KHUNG HIGHLIGHT TRÊN BẢN GỐC PDF --- */
+.pdf-hl-box-kw1 {
+  position: absolute;
+  box-sizing: border-box;
+  background-color: rgba(250, 204, 21, 0.42);
+  border: 2px solid #ea580c;
+  border-radius: 3px;
+  box-shadow: 0 0 8px rgba(234, 88, 12, 0.55);
+  pointer-events: none;
+  z-index: 10;
+}
+
+.pdf-hl-box-kw2 {
+  position: absolute;
+  box-sizing: border-box;
+  background-color: rgba(74, 222, 128, 0.42);
+  border: 2px solid #15803d;
+  border-radius: 3px;
+  box-shadow: 0 0 8px rgba(21, 128, 61, 0.55);
+  pointer-events: none;
+  z-index: 10;
+}
+
+/* --- XEM BẢNG TÍNH EXCEL & WORD --- */
+.orig-doc-view table {
+  border-collapse: collapse;
+  width: max-content;
+  min-width: 100%;
+  margin: 10px 0;
+  font-size: 13px;
+  background: #fff;
+}
+.orig-doc-view th, .orig-doc-view td {
+  border: 1px solid #cbd5e1;
+  padding: 7px 10px;
+  text-align: left;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.orig-doc-view th { background-color: #f8fafc; font-weight: 700; color: #1e293b; }
+.orig-doc-view p { margin-bottom: 10px; line-height: 1.75; }
+
+/* --- KÉO THẢ THƯ MỤC --- */
+.folder-drop-hover {
+  border-color: #0284c7 !important;
+  background-color: #e0f2fe !important;
+}
+
+/* --- CỬA SỔ HIỂN THỊ SONG SONG (SPLIT VIEW) CHO BẢN GỐC & GHI CHÚ TEXT --- */
+.viewer-split-layout {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+}
+
+@media (min-width: 1024px) {
+  .viewer-split-layout {
+    flex-direction: row;
+  }
+}
