@@ -1,33 +1,92 @@
-/* --- PHONG CÁCH TỔNG THỂ & FONT CHỮ --- */
+/* ========================================================
+   FILE: css/style.css
+   BƯỚC 1: ĐỒNG BỘ TOÀN BỘ GIAO DIỆN, HIỆU ỨNG & CANVAS VẼ
+   Hỗ trợ hiển thị mượt mà trên cả PC và Điện thoại di động
+   ======================================================== */
+
+/* --- 1. PHONG CÁCH TỔNG THỂ & FONT CHỮ --- */
 body {
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
   touch-action: pan-x pan-y;
 }
 
-/* --- THANH CUỘN MƯỢT TRÊN TOÀN HỆ THỐNG --- */
-::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 4px; }
-::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 4px; }
-::-webkit-scrollbar-thumb:hover { background: #64748b; }
+/* Khắc phục lỗi thanh cuộn và co giãn trên thiết bị di động */
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow-x: hidden;
+}
 
+/* --- 2. THANH CUỘN MƯỢT TRÊN TOÀN HỆ THỐNG --- */
+::-webkit-scrollbar { 
+  width: 6px; 
+  height: 6px; 
+}
+::-webkit-scrollbar-track { 
+  background: #f1f5f9; 
+  border-radius: 4px; 
+}
+::-webkit-scrollbar-thumb { 
+  background: #94a3b8; 
+  border-radius: 4px; 
+}
+::-webkit-scrollbar-thumb:hover { 
+  background: #64748b; 
+}
+
+/* Thanh cuộn tối ưu riêng cho Trình đọc tài liệu (Viewer) */
 #viewerScrollContainer {
   touch-action: pan-x pan-y;
   overscroll-behavior: contain;
   overflow-anchor: none;
+  scroll-behavior: smooth;
 }
-#pdfCanvasWrapper, .pdf-page-slot { overflow-anchor: none; }
-#viewerScrollContainer::-webkit-scrollbar { width: 10px; height: 10px; }
-@media (min-width: 640px) { #viewerScrollContainer::-webkit-scrollbar { width: 14px; height: 14px; } }
-#viewerScrollContainer::-webkit-scrollbar-track { background: #0f172a; }
-#viewerScrollContainer::-webkit-scrollbar-thumb { background: #64748b; border-radius: 7px; border: 2px solid #0f172a; }
-#viewerScrollContainer::-webkit-scrollbar-thumb:hover { background: #38bdf8; }
-#viewerScrollContainer::-webkit-scrollbar-corner { background: #0f172a; }
 
-.viewer-fixed-bar { touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+#pdfCanvasWrapper, .pdf-page-slot { 
+  overflow-anchor: none; 
+}
 
-/* --- TÔ MÀU TỪ KHÓA TÌM KIẾM TỰ ĐỘNG (SEARCH HIGHLIGHT) --- */
+#viewerScrollContainer::-webkit-scrollbar { 
+  width: 10px; 
+  height: 10px; 
+}
+
+@media (min-width: 640px) { 
+  #viewerScrollContainer::-webkit-scrollbar { 
+    width: 14px; 
+    height: 14px; 
+  } 
+}
+
+#viewerScrollContainer::-webkit-scrollbar-track { 
+  background: #0f172a; 
+}
+
+#viewerScrollContainer::-webkit-scrollbar-thumb { 
+  background: #64748b; 
+  border-radius: 7px; 
+  border: 2px solid #0f172a; 
+}
+
+#viewerScrollContainer::-webkit-scrollbar-thumb:hover { 
+  background: #38bdf8; 
+}
+
+#viewerScrollContainer::-webkit-scrollbar-corner { 
+  background: #0f172a; 
+}
+
+/* Cố định thanh điều hướng trên mobile không bị rung giật */
+.viewer-fixed-bar { 
+  touch-action: manipulation; 
+  user-select: none; 
+  -webkit-user-select: none; 
+}
+
+/* --- 3. TÔ MÀU TỪ KHÓA TÌM KIẾM TỰ ĐỘNG (SEARCH HIGHLIGHT) --- */
 mark.mark-kw1 {
   background-color: #fef08a;
   color: #713f12;
@@ -55,12 +114,12 @@ mark.mark-ocr-fuzzy {
   border-bottom: 2px dashed #9333ea;
 }
 
-/* --- TÔ MÀU DẠ QUANG DO NGƯỜI ĐỌC TỰ CHỌN (USER HIGHLIGHTS) --- */
+/* --- 4. TÔ MÀU DẠ QUANG DO NGƯỜI ĐỌC TỰ CHỌN (USER HIGHLIGHTS) --- */
 mark.user-hl-yellow {
   background-color: rgba(254, 240, 138, 0.75);
   color: inherit;
   font-weight: inherit;
-  padding: 1px 2px;
+  padding: 1px 3px;
   border-radius: 3px;
   border-bottom: 2px solid #eab308;
   cursor: pointer;
@@ -70,7 +129,7 @@ mark.user-hl-green {
   background-color: rgba(187, 247, 208, 0.75);
   color: inherit;
   font-weight: inherit;
-  padding: 1px 2px;
+  padding: 1px 3px;
   border-radius: 3px;
   border-bottom: 2px solid #22c55e;
   cursor: pointer;
@@ -80,7 +139,7 @@ mark.user-hl-purple {
   background-color: rgba(243, 232, 255, 0.85);
   color: inherit;
   font-weight: inherit;
-  padding: 1px 2px;
+  padding: 1px 3px;
   border-radius: 3px;
   border-bottom: 2px solid #a855f7;
   cursor: pointer;
@@ -94,18 +153,21 @@ mark.user-hl-purple {
   background-color: #0284c7;
   color: #ffffff;
   font-weight: 800;
-  padding: 1px 4px;
+  padding: 1px 5px;
   border-radius: 4px;
   margin-left: 3px;
   cursor: pointer;
   vertical-align: middle;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
-}
-.note-pin-badge:hover {
-  background-color: #0369a1;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  transition: transform 0.15s ease, background-color 0.15s ease;
 }
 
-/* --- KHUNG HIGHLIGHT TÌM KIẾM TRÊN BẢN GỐC PDF --- */
+.note-pin-badge:hover {
+  background-color: #0369a1;
+  transform: scale(1.1);
+}
+
+/* --- 5. KHUNG HIGHLIGHT TÌM KIẾM TRÊN BẢN GỐC PDF --- */
 .pdf-hl-box-kw1 {
   position: absolute;
   box-sizing: border-box;
@@ -128,7 +190,7 @@ mark.user-hl-purple {
   z-index: 10;
 }
 
-/* Khung highlight người dùng tự tạo */
+/* Khung highlight người dùng tự tạo trên PDF */
 .pdf-user-box-yellow {
   position: absolute;
   box-sizing: border-box;
@@ -138,6 +200,7 @@ mark.user-hl-purple {
   cursor: pointer;
   z-index: 12;
 }
+
 .pdf-user-box-green {
   position: absolute;
   box-sizing: border-box;
@@ -147,6 +210,7 @@ mark.user-hl-purple {
   cursor: pointer;
   z-index: 12;
 }
+
 .pdf-user-box-purple {
   position: absolute;
   box-sizing: border-box;
@@ -157,10 +221,13 @@ mark.user-hl-purple {
   z-index: 12;
 }
 
-/* LỚP CHỌN CHỮ TRÊN BẢN PDF (TEXT LAYER CHO BÔI ĐEN VĂN BẢN) */
+/* --- 6. LỚP CHỌN CHỮ TRÊN BẢN PDF (TEXT LAYER CHO BÔI ĐEN VĂN BẢN) --- */
 .pdf-text-layer {
   position: absolute;
-  left: 0; top: 0; right: 0; bottom: 0;
+  left: 0; 
+  top: 0; 
+  right: 0; 
+  bottom: 0;
   overflow: hidden;
   opacity: 0.001;
   line-height: 1.0;
@@ -168,6 +235,7 @@ mark.user-hl-purple {
   -webkit-user-select: text;
   z-index: 11;
 }
+
 .pdf-text-layer span {
   color: transparent;
   position: absolute;
@@ -175,24 +243,23 @@ mark.user-hl-purple {
   cursor: text;
   transform-origin: 0% 0%;
 }
+
 .pdf-text-layer ::selection {
   background: rgba(14, 165, 233, 0.45);
 }
 
-/* ========================================================
-   CÁC LỚP MỚI: BÚT VẼ TỰ DO & KHOANH HỘP CHỮ NHẬT
-   ======================================================== */
-
-/* Lớp Canvas phủ để vẽ tự do và kéo hộp */
+/* --- 7. BÚT VẼ TỰ DO & KHOANH HỘP ĐỒ HỌA TRÊN CANVAS --- */
 .pdf-drawing-canvas {
   position: absolute;
-  left: 0; top: 0;
-  width: 100%; height: 100%;
+  left: 0; 
+  top: 0;
+  width: 100%; 
+  height: 100%;
   pointer-events: none;
   z-index: 16;
 }
 
-/* Kích hoạt tương tác vẽ khi bật Chế độ Vẽ */
+/* Kích hoạt tương tác vẽ khi người dùng bật chế độ vẽ */
 .is-drawing-active .pdf-drawing-canvas {
   pointer-events: auto !important;
   cursor: crosshair !important;
@@ -204,7 +271,7 @@ mark.user-hl-purple {
   user-select: none !important;
 }
 
-/* Hộp khoanh chữ nhật do người dùng vẽ */
+/* Hộp khoanh chữ nhật do người dùng vẽ (nét liền dứt khoát) */
 .user-drawn-box {
   position: absolute;
   box-sizing: border-box;
@@ -213,24 +280,27 @@ mark.user-hl-purple {
   z-index: 15;
   transition: box-shadow 0.15s ease;
 }
+
 .user-drawn-box:hover {
   box-shadow: 0 0 10px rgba(2, 132, 199, 0.6);
 }
 
 .user-drawn-box-yellow {
   background-color: rgba(254, 240, 138, 0.35);
-  border: 2px dashed #eab308;
-}
-.user-drawn-box-green {
-  background-color: rgba(187, 247, 208, 0.35);
-  border: 2px dashed #22c55e;
-}
-.user-drawn-box-red {
-  background-color: rgba(254, 202, 202, 0.4);
-  border: 2px dashed #ef4444;
+  border: 2px solid #eab308;
 }
 
-/* Nút công cụ vẽ đang được chọn */
+.user-drawn-box-green {
+  background-color: rgba(187, 247, 208, 0.35);
+  border: 2px solid #22c55e;
+}
+
+.user-drawn-box-red {
+  background-color: rgba(254, 202, 202, 0.4);
+  border: 2px solid #ef4444;
+}
+
+/* Nút công cụ vẽ đang kích hoạt */
 .draw-tool-btn.active {
   background-color: #0284c7 !important;
   color: #ffffff !important;
@@ -239,12 +309,12 @@ mark.user-hl-purple {
 
 /* Màu vẽ đang được chọn */
 .draw-color-btn.active {
-  transform: scale(1.2);
+  transform: scale(1.25);
   outline: 2px solid #ffffff;
   outline-offset: 2px;
 }
 
-/* --- XEM BẢNG TÍNH EXCEL & WORD --- */
+/* --- 8. HIỂN THỊ BẢNG TÍNH EXCEL & WORD --- */
 .orig-doc-view table {
   border-collapse: collapse;
   width: max-content;
@@ -253,17 +323,28 @@ mark.user-hl-purple {
   font-size: 13px;
   background: #fff;
 }
-.orig-doc-view th, .orig-doc-view td {
+
+.orig-doc-view th, 
+.orig-doc-view td {
   border: 1px solid #cbd5e1;
   padding: 7px 10px;
   text-align: left;
   line-height: 1.5;
   white-space: nowrap;
 }
-.orig-doc-view th { background-color: #f8fafc; font-weight: 700; color: #1e293b; }
-.orig-doc-view p { margin-bottom: 10px; line-height: 1.75; }
 
-/* KÉO THẢ THƯ MỤC */
+.orig-doc-view th { 
+  background-color: #f8fafc; 
+  font-weight: 700; 
+  color: #1e293b; 
+}
+
+.orig-doc-view p { 
+  margin-bottom: 10px; 
+  line-height: 1.75; 
+}
+
+/* --- 9. HIỆU ỨNG KÉO THẢ THƯ MỤC --- */
 .folder-drop-hover {
   border-color: #0284c7 !important;
   background-color: #e0f2fe !important;
