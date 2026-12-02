@@ -441,8 +441,9 @@
           <button type="button" onclick="window.closeSelectionToolbar()" class="text-slate-400 hover:text-white px-1 text-sm font-bold leading-none cursor-pointer">&times;</button>
         </div>
 
-        <!-- THANH CÔNG CỤ VẼ TỰ DO & KHOANH HỘP TRỰC TIẾP (DRAWING TOOLBAR) -->
-        <div id="drawingToolbar" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-40 bg-slate-950/95 backdrop-blur-md text-white border border-slate-700/80 px-3 py-1.5 rounded-2xl shadow-2xl flex items-center gap-2 text-xs">
+        <!-- THANH CÔNG CỤ VẼ TỰ DO & KHOANH HỘP (CÓ NÚT LÙI ↩ VÀ TIẾN ↪) -->
+        <div id="drawingToolbar" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-40 bg-slate-950/95 backdrop-blur-md text-white border border-slate-700/80 px-3 py-1.5 rounded-2xl shadow-2xl flex items-center gap-2 text-xs flex-wrap justify-center">
+          <!-- Công cụ Bút, Hộp, Tẩy -->
           <div class="flex items-center gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-800">
             <button type="button" id="btnDrawFreehand" onclick="window.setDrawTool('freehand')" class="draw-tool-btn active px-2.5 py-1 rounded-md text-[11px] font-bold transition flex items-center gap-1">
               <span>🖌 Bút tự do</span>
@@ -455,7 +456,17 @@
             </button>
           </div>
 
-          <div class="h-5 w-[1px] bg-slate-700 mx-0.5"></div>
+          <!-- NÚT HOÀN TÁC (BACK) VÀ LÀM LẠI (FORWARD) -->
+          <div class="flex items-center gap-0.5 bg-slate-900 p-0.5 rounded-lg border border-slate-800">
+            <button type="button" id="btnDrawUndo" onclick="window.undoDrawing()" class="px-2 py-1 rounded-md text-[11px] font-bold text-slate-300 hover:text-white hover:bg-slate-800 transition flex items-center gap-1 cursor-pointer" title="Quay lại (Ctrl + Z)">
+              <span>↩</span><span class="hidden sm:inline">Lùi</span>
+            </button>
+            <button type="button" id="btnDrawRedo" onclick="window.redoDrawing()" class="px-2 py-1 rounded-md text-[11px] font-bold text-slate-300 hover:text-white hover:bg-slate-800 transition flex items-center gap-1 cursor-pointer" title="Tiến tới (Ctrl + Y)">
+              <span>↪</span><span class="hidden sm:inline">Tiến</span>
+            </button>
+          </div>
+
+          <div class="h-5 w-[1px] bg-slate-700 mx-0.5 hidden sm:block"></div>
 
           <!-- Bảng 3 màu dạ quang vẽ -->
           <div class="flex items-center gap-1.5">
@@ -464,7 +475,7 @@
             <button type="button" id="drawColorRed" onclick="window.setDrawColor('red')" class="draw-color-btn w-5 h-5 rounded-full bg-rose-400 border border-rose-500 cursor-pointer shadow" title="Màu đỏ dạ quang"></button>
           </div>
 
-          <div class="h-5 w-[1px] bg-slate-700 mx-0.5"></div>
+          <div class="h-5 w-[1px] bg-slate-700 mx-0.5 hidden sm:block"></div>
 
           <button type="button" id="btnSaveDrawingsCloud" onclick="window.saveCurrentDrawingsToCloud()" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] shadow-sm flex items-center gap-1 transition cursor-pointer">
             <span>💾 Lưu nét vẽ</span>
