@@ -164,7 +164,7 @@
     </section>
   </main>
 
-  <!-- MODAL 1: ĐĂNG TẢI & CHỈNH SỬA BÀI ĐĂNG -->
+  <!-- MODAL 1: ĐĂNG TẢI & CHỈNH SỬA BÀI ĐĂNG (CÓ TÙY CHỌN TẮT OCR ƯU TIÊN VĂN BẢN NHẬP TAY) -->
   <div id="uploadModal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-[2px] hidden items-center justify-center p-3 sm:p-4 z-40">
     <div class="bg-white rounded-xl max-w-2xl w-full max-h-[94vh] flex flex-col shadow-2xl overflow-hidden border border-slate-200">
       <div class="bg-gradient-to-r from-slate-900 to-[#7F1424] text-white px-4 sm:px-5 py-3.5 flex justify-between items-center shrink-0 border-b border-[#A51C30]">
@@ -198,7 +198,7 @@
         </div>
 
         <!-- CỬA SỔ PASTE VĂN BẢN TRỰC TIẾP -->
-        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
           <div class="flex flex-wrap justify-between items-center gap-2">
             <label class="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
               <span>📝 Cửa sổ Dán (Paste) Văn bản trực tiếp / Chỉ đạo</span>
@@ -215,6 +215,14 @@
             </div>
           </div>
           <textarea id="docContent" rows="3" placeholder="Nhấp vào đây và nhấn Ctrl+V (hoặc bấm 'Dán từ Clipboard') để dán nội dung văn bản vào bài đăng..." class="w-full border border-slate-300 bg-white rounded-lg p-2.5 text-xs leading-relaxed placeholder:italic focus:ring-2 focus:ring-rose-100 focus:border-[#A51C30] outline-none"></textarea>
+
+          <!-- TÙY CHỌN 1 CHẠM: ƯU TIÊN VĂN BẢN NHẬP TAY (TẮT QUÉT OCR TỆP ĐÍNH KÈM) -->
+          <div class="pt-0.5">
+            <label class="inline-flex items-center gap-2 text-xs font-bold text-[#A51C30] cursor-pointer select-none bg-rose-50/80 hover:bg-rose-100/80 border border-rose-200 px-3 py-1.5 rounded-lg transition">
+              <input type="checkbox" id="skipFileOcrCheckbox" class="rounded accent-[#A51C30] cursor-pointer w-4 h-4">
+              <span>⚡ Chỉ dùng văn bản nhập tay (Tắt hoàn toàn tự quét OCR tệp đính kèm)</span>
+            </label>
+          </div>
         </div>
 
         <!-- KHUNG CHỌN & THÊM TỆP ĐÍNH KÈM -->
@@ -288,7 +296,7 @@
         <textarea id="editAllTextarea" placeholder="Nhập hoặc dán toàn bộ nội dung văn bản chuẩn hóa của bài đăng vào đây (hệ thống sẽ tự động lưu từng ký tự bạn nhập)..." class="w-full flex-1 border border-slate-300 bg-white rounded-xl p-4 text-xs sm:text-sm leading-relaxed focus:ring-2 focus:ring-[#A51C30]/20 focus:border-[#A51C30] outline-none resize-none font-mono text-slate-900 shadow-inner"></textarea>
       </div>
 
-      <!-- FOOTER: BỎ NÚT XÁC NHẬN CẬP NHẬT RƯỜM RÀ, CHỈ CẦN NÚT ĐÓNG THANH LỊCH -->
+      <!-- FOOTER -->
       <div class="px-4 sm:px-6 py-3 bg-white border-t border-slate-200 flex justify-between items-center shrink-0">
         <span class="text-xs text-slate-500 italic">Văn bản này sẽ được sử dụng 100% để tra cứu từ khóa cho bài đăng.</span>
         <button type="button" onclick="window.closeEditAllTextModal()" class="h-9 px-6 rounded-lg bg-[#A51C30] hover:bg-[#801424] active:bg-[#600e1a] text-white text-xs font-bold shadow-sm transition cursor-pointer">
