@@ -18,84 +18,90 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 </head>
-<body class="bg-slate-50 min-h-screen text-slate-800 flex flex-col">
+<body class="bg-slate-50 min-h-screen text-slate-800 flex flex-col font-sans">
 
   <!-- MÀN HÌNH ĐĂNG NHẬP -->
   <div id="loginOverlay" class="fixed inset-0 bg-slate-950/95 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-sm w-full p-6 sm:p-7 shadow-2xl border border-slate-200 space-y-5">
       <div class="flex flex-col items-center text-center space-y-2">
-        <div class="w-12 h-12 rounded-xl bg-sky-600 flex items-center justify-center shadow-md">
+        <div class="w-12 h-12 rounded-xl bg-[#A51C30] flex items-center justify-center shadow-md">
           <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path>
           </svg>
         </div>
         <h2 class="text-xl font-extrabold text-slate-900 tracking-tight">ĐĂNG NHẬP HỆ THỐNG</h2>
-        <p class="text-xs text-slate-500">LƯU TRỮ TÀI LIỆU & TRA CỨU</p>
+        <p class="text-xs text-slate-500 font-medium">LƯU TRỮ TÀI LIỆU & TRA CỨU NGHIỆP VỤ</p>
       </div>
 
       <form id="loginForm" onsubmit="event.preventDefault(); if(window.handleLoginSubmit){window.handleLoginSubmit(event);}else{var b=document.getElementById('loginErrorBox');b.textContent='Đang khởi tạo kết nối...';b.classList.remove('hidden');}" class="space-y-4">
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">Tên đăng nhập hoặc Email</label>
-          <input type="text" id="loginUsername" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Nhập admin, user hoặc email..." class="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-base sm:text-sm text-slate-900 focus:outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-100 transition">
+          <input type="text" id="loginUsername" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Nhập admin, user hoặc email..." class="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-base sm:text-sm text-slate-900 focus:outline-none focus:border-[#A51C30] focus:ring-2 focus:ring-rose-100 transition">
         </div>
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">Mật khẩu</label>
-          <input type="password" id="loginPassword" required autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Nhập mật khẩu..." class="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-base sm:text-sm text-slate-900 focus:outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-100 transition">
+          <input type="password" id="loginPassword" required autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Nhập mật khẩu..." class="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-base sm:text-sm text-slate-900 focus:outline-none focus:border-[#A51C30] focus:ring-2 focus:ring-rose-100 transition">
         </div>
         <div id="loginErrorBox" class="hidden text-xs font-semibold text-red-600 bg-red-50 border border-red-200 px-3 py-2 rounded-lg text-center break-words"></div>
-        <button type="submit" id="loginSubmitBtn" class="w-full h-11 sm:h-10 rounded-lg bg-sky-600 hover:bg-sky-700 active:bg-sky-800 text-white font-bold text-sm shadow-sm transition cursor-pointer">Đăng nhập</button>
+        <button type="submit" id="loginSubmitBtn" class="w-full h-11 sm:h-10 rounded-lg bg-[#A51C30] hover:bg-[#801424] active:bg-[#600e1a] text-white font-bold text-sm shadow-sm transition cursor-pointer">Đăng nhập</button>
       </form>
     </div>
   </div>
 
-  <!-- HEADER CHÍNH -->
-  <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30 shadow-sm viewer-fixed-bar">
+  <!-- HEADER CHÍNH (HARVARD CRIMSON ACADEMIC STYLE) -->
+  <header class="harvard-header text-white sticky top-0 z-30 shadow-md viewer-fixed-bar">
     <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 sm:py-0 sm:h-16 flex flex-wrap justify-between items-center gap-2">
-      <div class="flex items-center gap-2 sm:gap-3 min-w-0">
-        <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-sky-600 flex items-center justify-center shadow-inner shrink-0">
+      <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
+        <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#A51C30] flex items-center justify-center shadow-md ring-1 ring-white/20 shrink-0">
           <svg class="w-4 h-4 sm:w-5 sm:h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path>
           </svg>
         </div>
-        <h1 class="text-sm sm:text-xl font-extrabold tracking-tight text-white truncate">LƯU TRỮ TÀI LIỆU & TRA CỨU</h1>
+        <div>
+          <h1 class="text-sm sm:text-lg font-extrabold tracking-tight text-white truncate flex items-center gap-2">
+            <span>LƯU TRỮ TÀI LIỆU & TRA CỨU</span>
+          </h1>
+          <p class="hidden sm:block text-[10px] text-slate-300 font-medium tracking-wider uppercase">Trung tâm Tra cứu & Điều hành Nghiệp vụ Bay</p>
+        </div>
       </div>
 
       <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap justify-end ml-auto">
-        <span id="statusBadge" class="hidden md:inline-flex items-center text-xs bg-slate-800 text-slate-300 px-3 py-1.5 rounded-full font-medium border border-slate-700">Chưa đăng nhập</span>
-        <span id="userRoleBadge" class="inline-flex items-center text-[11px] sm:text-xs bg-slate-800 text-amber-300 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full font-bold border border-slate-700">👤 User</span>
-        <button type="button" id="reloadBtn" class="h-8 sm:h-9 px-2.5 sm:px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] sm:text-xs font-semibold transition flex items-center gap-1 cursor-pointer">Làm mới</button>
-        <button type="button" id="headerUploadBtn" onclick="window.openUploadModal()" class="h-8 sm:h-9 px-2.5 sm:px-4 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-[11px] sm:text-sm shadow-sm transition flex items-center gap-1 cursor-pointer">
+        <span id="statusBadge" class="hidden md:inline-flex items-center text-xs bg-slate-900/80 text-slate-300 px-3 py-1.5 rounded-full font-medium border border-slate-700">Chưa đăng nhập</span>
+        <span id="userRoleBadge" class="inline-flex items-center text-[11px] sm:text-xs bg-slate-900/80 text-amber-300 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full font-bold border border-slate-700">👤 User</span>
+        <button type="button" id="reloadBtn" class="h-8 sm:h-9 px-2.5 sm:px-3 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] sm:text-xs font-semibold transition flex items-center gap-1 cursor-pointer">Làm mới</button>
+        <button type="button" id="headerUploadBtn" onclick="window.openUploadModal()" class="h-8 sm:h-9 px-2.5 sm:px-4 rounded-lg bg-[#A51C30] hover:bg-[#801424] text-white font-bold text-[11px] sm:text-sm shadow-sm transition flex items-center gap-1 cursor-pointer">
           <span>+ Đăng bài</span><span class="hidden sm:inline">& nhiều tài liệu</span>
         </button>
-        <button type="button" onclick="window.handleLogout()" class="h-8 sm:h-9 px-2.5 sm:px-3 rounded-lg bg-slate-800 hover:bg-red-600 text-slate-300 hover:text-white border border-slate-700 hover:border-red-500 text-[11px] sm:text-xs font-semibold transition flex items-center gap-1 cursor-pointer">Đăng xuất</button>
+        <button type="button" onclick="window.handleLogout()" class="h-8 sm:h-9 px-2.5 sm:px-3 rounded-lg bg-slate-800/80 hover:bg-rose-700 text-slate-300 hover:text-white border border-slate-700 hover:border-rose-600 text-[11px] sm:text-xs font-semibold transition flex items-center gap-1 cursor-pointer">Đăng xuất</button>
       </div>
     </div>
   </header>
 
-  <!-- BỐ CỤC CHÍNH -->
+  <!-- BỐ CỤC CHÍNH (HARVARD LAYOUT) -->
   <main class="max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 flex-1">
-    <!-- CỘT DANH MỤC THƯ MỤC -->
-    <aside class="lg:col-span-4 bg-white rounded-xl shadow-sm border border-slate-200/90 flex flex-col lg:h-[calc(100vh-112px)] lg:sticky lg:top-20 overflow-hidden order-2 lg:order-1">
-      <div class="px-3.5 sm:px-4 py-3 bg-slate-50/80 border-b border-slate-200 flex justify-between items-center gap-2">
+    <!-- CỘT DANH MỤC THƯ MỤC (ARCHIVAL CATALOG SIDEBAR) -->
+    <aside class="lg:col-span-4 harvard-sidebar-card rounded-xl flex flex-col lg:h-[calc(100vh-112px)] lg:sticky lg:top-20 overflow-hidden order-2 lg:order-1">
+      <div class="px-3.5 sm:px-4 py-3 bg-slate-50/90 border-b border-slate-200 flex justify-between items-center gap-2">
         <div class="flex items-center gap-2 min-w-0">
-          <h2 class="font-bold text-xs text-slate-700 uppercase tracking-wider truncate">Danh mục thư mục</h2>
+          <span class="text-[#A51C30] font-bold text-sm">📁</span>
+          <h2 class="font-extrabold text-xs text-slate-800 uppercase tracking-wider truncate">Danh mục thư mục</h2>
           <span id="totalDocsCountBadge" class="text-[11px] font-bold bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full shrink-0">0</span>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
-          <button type="button" id="btnCreateFolderMain" onclick="window.promptCreateFolder()" class="text-xs font-bold text-sky-700 hover:text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 px-2.5 py-1 rounded-md transition cursor-pointer">+ Thư mục mới</button>
+          <button type="button" id="btnCreateFolderMain" onclick="window.promptCreateFolder()" class="text-xs font-bold text-[#A51C30] hover:text-[#801424] bg-rose-50 hover:bg-rose-100 border border-rose-200 px-2.5 py-1 rounded-md transition cursor-pointer">+ Thư mục mới</button>
           <button type="button" id="mobileToggleTreeBtn" onclick="window.toggleMobileFolderTree()" class="lg:hidden text-xs font-semibold text-slate-600 bg-slate-200/80 hover:bg-slate-300 px-2.5 py-1 rounded-md transition cursor-pointer">Thu gọn ▲</button>
         </div>
       </div>
 
       <div id="mobileFolderTreeBody" class="flex flex-col flex-1 overflow-hidden">
         <div class="p-3 border-b border-slate-100 bg-white space-y-2.5">
-          <input type="text" id="treeFilterInput" placeholder="Lọc nhanh tên bài đăng / tệp trong danh mục..." class="w-full border border-slate-200 rounded-lg px-3 py-2 sm:py-1.5 text-base sm:text-xs text-slate-700 placeholder:italic placeholder:text-slate-400 focus:outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-100 bg-slate-50/60 transition">
+          <input type="text" id="treeFilterInput" placeholder="Lọc nhanh tên bài đăng / tệp trong danh mục..." class="w-full border border-slate-200 rounded-lg px-3 py-2 sm:py-1.5 text-base sm:text-xs text-slate-700 placeholder:italic placeholder:text-slate-400 focus:outline-none focus:border-[#A51C30] focus:ring-2 focus:ring-rose-100 bg-slate-50/60 transition">
           <div class="flex justify-between items-center text-xs px-0.5">
-            <button type="button" onclick="window.selectFolder('ALL')" id="btnFolderAll" class="font-extrabold text-sky-700 underline cursor-pointer py-0.5">Tất cả thư mục</button>
-            <div class="flex items-center gap-2 text-slate-500">
-              <button type="button" onclick="window.expandAllFolders(true)" class="hover:text-slate-800 font-medium cursor-pointer py-0.5">Mở rộng</button>
+            <button type="button" onclick="window.selectFolder('ALL')" id="btnFolderAll" class="font-extrabold text-[#A51C30] underline cursor-pointer py-0.5">Tất cả thư mục</button>
+            <div class="flex items-center gap-2 text-slate-500 font-medium">
+              <button type="button" onclick="window.expandAllFolders(true)" class="hover:text-slate-800 cursor-pointer py-0.5">Mở rộng</button>
               <span class="text-slate-300">|</span>
-              <button type="button" onclick="window.expandAllFolders(false)" class="hover:text-slate-800 font-medium cursor-pointer py-0.5">Thu gọn</button>
+              <button type="button" onclick="window.expandAllFolders(false)" class="hover:text-slate-800 cursor-pointer py-0.5">Thu gọn</button>
             </div>
           </div>
         </div>
@@ -108,12 +114,15 @@
       </div>
     </aside>
 
-    <!-- CỘT TRA CỨU & KẾT QUẢ -->
+    <!-- CỘT TRA CỨU NGHIỆP VỤ (HARVARD HERO SEARCH CONSOLE) -->
     <section class="lg:col-span-8 space-y-4 sm:space-y-5 order-1 lg:order-2">
-      <div class="bg-white p-3.5 sm:p-5 rounded-xl shadow-sm border border-slate-200/90 space-y-3.5 sm:space-y-4">
+      <div class="harvard-search-card p-3.5 sm:p-5 rounded-xl space-y-3.5 sm:space-y-4">
         <div class="flex flex-wrap justify-between items-start sm:items-center gap-2 border-b border-slate-100 pb-3">
           <div>
-            <h2 class="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight uppercase">TRA CỨU NGHIỆP VỤ</h2>
+            <h2 class="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight uppercase flex items-center gap-2">
+              <span class="text-[#A51C30]">🔍</span>
+              <span>TRA CỨU NGHIỆP VỤ ĐIỀU HÀNH</span>
+            </h2>
             <p id="activeFolderHeading" class="text-[11px] sm:text-xs text-slate-500 italic mt-0.5">Phạm vi tra cứu: Tất cả thư mục • Tự động gợi ý từ khóa & ưu tiên vị trí kết hợp gần nhau</p>
           </div>
           <div class="flex items-center gap-2 flex-wrap">
@@ -124,82 +133,88 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-3.5">
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1.5">Từ / cụm từ khóa 1 (Có gợi ý lịch sử)</label>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between">
+              <span>Từ / cụm từ khóa 1</span>
+              <span class="text-[10px] text-slate-400 font-normal italic">Có gợi ý lịch sử</span>
+            </label>
             <div class="relative">
-              <input type="text" id="searchInput1" list="searchHistoryList1" placeholder='Nhập cụm từ 1 (vd: xác thực, vip 2)...' class="w-full border border-slate-300 rounded-lg pl-3.5 pr-8 py-2 text-base sm:text-sm text-slate-800 placeholder:italic placeholder:text-slate-400 focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100 transition">
+              <input type="text" id="searchInput1" list="searchHistoryList1" placeholder='Nhập cụm từ 1 (vd: thoát hiểm, vip 2)...' class="w-full border border-slate-300 rounded-lg pl-3.5 pr-8 py-2 text-base sm:text-sm text-slate-800 placeholder:italic placeholder:text-slate-400 focus:outline-none focus:border-[#A51C30] focus:ring-2 focus:ring-rose-100 transition">
               <datalist id="searchHistoryList1"></datalist>
               <button type="button" onclick="window.clearSearchBox(1)" id="clearBtn1" class="hidden absolute right-2.5 top-2.5 sm:top-2 text-slate-400 hover:text-slate-700 font-bold text-sm px-1 cursor-pointer">✕</button>
             </div>
           </div>
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1.5">Từ / cụm từ khóa 2 (Có gợi ý lịch sử)</label>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between">
+              <span>Từ / cụm từ khóa 2</span>
+              <span class="text-[10px] text-slate-400 font-normal italic">Có gợi ý lịch sử</span>
+            </label>
             <div class="relative">
-              <input type="text" id="searchInput2" list="searchHistoryList2" placeholder='Nhập cụm từ 2 (vd: gate, nâng hạng)...' class="w-full border border-slate-300 rounded-lg pl-3.5 pr-8 py-2 text-base sm:text-sm text-slate-800 placeholder:italic placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100 transition">
+              <input type="text" id="searchInput2" list="searchHistoryList2" placeholder='Nhập cụm từ 2 (vd: 15 tuổi, nâng hạng)...' class="w-full border border-slate-300 rounded-lg pl-3.5 pr-8 py-2 text-base sm:text-sm text-slate-800 placeholder:italic placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100 transition">
               <datalist id="searchHistoryList2"></datalist>
               <button type="button" onclick="window.clearSearchBox(2)" id="clearBtn2" class="hidden absolute right-2.5 top-2.5 sm:top-2 text-slate-400 hover:text-slate-700 font-bold text-sm px-1 cursor-pointer">✕</button>
             </div>
           </div>
         </div>
 
-        <!-- THANH LỌC THẺ NGHIỆP VỤ (TAGS) 1 CHẠM -->
+        <!-- THANH LỌC THẺ NGHIỆP VỤ (HARVARD FACET PILLS) -->
         <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-100 flex-wrap">
           <div class="flex items-center gap-1.5 flex-wrap min-w-0" id="tagFilterBar">
-            <span class="text-xs font-bold text-slate-500 mr-1 flex items-center gap-1 shrink-0">
+            <span class="text-xs font-bold text-slate-600 mr-1 flex items-center gap-1 shrink-0">
               <span>🏷️ Thẻ:</span>
             </span>
-            <button type="button" onclick="window.selectTagFilter('ALL')" id="tagBtn-ALL" class="tag-pill-btn active px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-extrabold bg-sky-600 text-white shadow-sm transition cursor-pointer">Tất cả thẻ</button>
+            <button type="button" onclick="window.selectTagFilter('ALL')" id="tagBtn-ALL" class="tag-pill-btn active px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-extrabold bg-[#A51C30] text-white shadow-sm transition cursor-pointer">Tất cả thẻ</button>
             <div id="dynamicTagsList" class="flex items-center gap-1.5 flex-wrap"></div>
           </div>
-          <button type="button" id="btnCreateTagMain" onclick="window.promptCreateTag()" class="hidden text-xs font-bold text-sky-700 hover:text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 px-2.5 py-1 rounded-md transition cursor-pointer shrink-0">+ Thẻ mới</button>
+          <button type="button" id="btnCreateTagMain" onclick="window.promptCreateTag()" class="hidden text-xs font-bold text-[#A51C30] hover:text-[#801424] bg-rose-50 hover:bg-rose-100 border border-rose-200 px-2.5 py-1 rounded-md transition cursor-pointer shrink-0">+ Thẻ mới</button>
         </div>
       </div>
 
-      <div id="errorBox" class="hidden bg-red-50 border border-red-200 text-red-800 p-4 rounded-xl text-xs space-y-1"></div>
+      <div id="errorBox" class="hidden bg-amber-50 border-2 border-amber-400 text-amber-950 p-3.5 sm:p-4 rounded-xl text-xs space-y-1"></div>
       <div id="resultsList" class="space-y-2.5"></div>
     </section>
   </main>
 
-  <!-- MODAL 1: ĐĂNG TẢI & CHỈNH SỬA BÀI ĐĂNG (CÓ CHỌN THẺ) -->
-  <div id="uploadModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px] hidden items-center justify-center p-3 sm:p-4 z-40">
+  <!-- MODAL 1: ĐĂNG TẢI & CHỈNH SỬA BÀI ĐĂNG (HARVARD ACADEMIC DIALOG) -->
+  <div id="uploadModal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-[2px] hidden items-center justify-center p-3 sm:p-4 z-40">
     <div class="bg-white rounded-xl max-w-2xl w-full max-h-[94vh] flex flex-col shadow-2xl overflow-hidden border border-slate-200">
-      <div class="bg-slate-900 text-white px-4 sm:px-5 py-3.5 flex justify-between items-center shrink-0">
+      <div class="bg-gradient-to-r from-slate-900 to-[#7F1424] text-white px-4 sm:px-5 py-3.5 flex justify-between items-center shrink-0 border-b border-[#A51C30]">
         <div>
-          <h3 id="uploadModalMainHeading" class="font-bold text-sm sm:text-base tracking-tight">Đăng tải Bài đăng & Đa tệp Tài liệu lên Đám mây</h3>
-          <p id="uploadModalSubHeading" class="text-[11px] text-slate-400">Đính kèm đồng thời nhiều tài liệu: PDF, Word, Excel, Ảnh, Text trực tiếp...</p>
+          <h3 id="uploadModalMainHeading" class="font-extrabold text-sm sm:text-base tracking-tight">Đăng tải Bài đăng & Đa tệp Tài liệu lên Đám mây</h3>
+          <p id="uploadModalSubHeading" class="text-[11px] text-slate-300">Đính kèm đồng thời nhiều tài liệu: PDF, Word, Excel, Ảnh, Text trực tiếp...</p>
         </div>
-        <button type="button" onclick="window.closeUploadModal()" class="text-slate-400 hover:text-white text-2xl font-bold leading-none cursor-pointer">&times;</button>
+        <button type="button" onclick="window.closeUploadModal()" class="text-slate-300 hover:text-white text-2xl font-bold leading-none cursor-pointer">&times;</button>
       </div>
 
       <div class="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1">
         <div class="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
           <div class="sm:col-span-12">
             <label class="block text-xs font-bold text-slate-700 mb-1">Tiêu đề bài đăng / hồ sơ <span class="font-normal italic text-slate-400">(Tùy chọn)</span></label>
-            <input type="text" id="docTitle" placeholder="Để trống sẽ tự động lấy tên tệp chính..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-base sm:text-sm placeholder:italic focus:ring-2 focus:ring-sky-100 focus:border-sky-600 outline-none transition">
+            <input type="text" id="docTitle" placeholder="Để trống sẽ tự động lấy tên tệp chính..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-base sm:text-sm placeholder:italic focus:ring-2 focus:ring-rose-100 focus:border-[#A51C30] outline-none transition">
           </div>
           <div class="sm:col-span-6">
             <label class="block text-xs font-bold text-slate-700 mb-1">Thư mục lưu trữ *</label>
             <div class="flex gap-1.5">
-              <select id="docCategorySelect" class="flex-1 border border-slate-300 rounded-lg px-2.5 py-2 text-base sm:text-sm outline-none bg-white font-semibold text-slate-800 focus:border-sky-600"></select>
+              <select id="docCategorySelect" class="flex-1 border border-slate-300 rounded-lg px-2.5 py-2 text-base sm:text-sm outline-none bg-white font-semibold text-slate-800 focus:border-[#A51C30]"></select>
               <button type="button" onclick="window.promptCreateFolder(true)" class="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 px-3 rounded-lg text-xs font-bold cursor-pointer transition" title="Tạo thư mục mới">+</button>
             </div>
           </div>
           <div class="sm:col-span-6">
             <label class="block text-xs font-bold text-slate-700 mb-1">Thẻ nghiệp vụ (Tag) *</label>
             <div class="flex gap-1.5">
-              <select id="docTagSelect" class="flex-1 border border-slate-300 rounded-lg px-2.5 py-2 text-base sm:text-sm outline-none bg-white font-semibold text-slate-800 focus:border-sky-600"></select>
+              <select id="docTagSelect" class="flex-1 border border-slate-300 rounded-lg px-2.5 py-2 text-base sm:text-sm outline-none bg-white font-semibold text-slate-800 focus:border-[#A51C30]"></select>
               <button type="button" onclick="window.promptCreateTag(true)" class="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 px-3 rounded-lg text-xs font-bold cursor-pointer transition" title="Tạo thẻ mới">+</button>
             </div>
           </div>
         </div>
 
         <!-- CỬA SỔ PASTE VĂN BẢN TRỰC TIẾP -->
-        <div class="bg-sky-50/50 border border-sky-200 rounded-xl p-3.5 space-y-2">
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">
           <div class="flex flex-wrap justify-between items-center gap-2">
-            <label class="block text-xs font-bold text-sky-900 flex items-center gap-1.5">
+            <label class="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
               <span>📝 Cửa sổ Dán (Paste) Văn bản trực tiếp / Chỉ đạo</span>
             </label>
             <div class="flex items-center gap-1.5">
-              <button type="button" onclick="window.pasteFromClipboardToNote()" class="h-7 px-2.5 rounded-md bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold shadow-sm flex items-center gap-1 cursor-pointer transition">
+              <button type="button" onclick="window.pasteFromClipboardToNote()" class="h-7 px-2.5 rounded-md bg-[#A51C30] hover:bg-[#801424] text-white text-[11px] font-bold shadow-sm flex items-center gap-1 cursor-pointer transition">
                 <span>📋 Dán từ Clipboard</span>
               </button>
               <button type="button" id="loadTxtForUploadBtn" onclick="window.triggerUploadTxtImport()" class="h-7 px-2.5 rounded-md bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition">
@@ -209,11 +224,11 @@
               <span id="charCount" class="text-[11px] italic text-slate-500 ml-1">0 ký tự</span>
             </div>
           </div>
-          <textarea id="docContent" rows="3" placeholder="Nhấp vào đây và nhấn Ctrl+V (hoặc bấm 'Dán từ Clipboard') để dán nội dung văn bản vào bài đăng..." class="w-full border border-sky-300 bg-white rounded-lg p-2.5 text-xs leading-relaxed placeholder:italic focus:ring-2 focus:ring-sky-200 focus:border-sky-600 outline-none"></textarea>
+          <textarea id="docContent" rows="3" placeholder="Nhấp vào đây và nhấn Ctrl+V (hoặc bấm 'Dán từ Clipboard') để dán nội dung văn bản vào bài đăng..." class="w-full border border-slate-300 bg-white rounded-lg p-2.5 text-xs leading-relaxed placeholder:italic focus:ring-2 focus:ring-rose-100 focus:border-[#A51C30] outline-none"></textarea>
         </div>
 
         <!-- KHUNG CHỌN & THÊM TỆP ĐÍNH KÈM -->
-        <div class="bg-slate-50 border-2 border-dashed border-slate-300 hover:border-sky-400 rounded-xl p-4 text-center transition">
+        <div class="bg-slate-50 border-2 border-dashed border-slate-300 hover:border-[#A51C30] rounded-xl p-4 text-center transition">
           <div class="flex flex-col sm:flex-row items-center justify-between gap-3">
             <div class="text-left">
               <div class="text-xs sm:text-sm font-bold text-slate-800">📎 Danh sách tệp đính kèm trong bài đăng</div>
@@ -232,9 +247,9 @@
         <div id="selectedFilesSection" class="hidden space-y-2">
           <div class="flex justify-between items-center text-xs font-bold text-slate-700 px-0.5">
             <div class="flex items-center gap-2">
-              <span>Đã chọn: <span id="selectedFilesCount" class="text-sky-700">0</span> tệp (<span id="queueTotalSizeBadge" class="text-slate-500">0 KB</span>)</span>
+              <span>Đã chọn: <span id="selectedFilesCount" class="text-[#A51C30]">0</span> tệp (<span id="queueTotalSizeBadge" class="text-slate-500">0 KB</span>)</span>
             </div>
-            <button type="button" id="btnEditAllExtractedText" onclick="window.openEditAllExtractedTextModal()" class="text-xs font-bold text-amber-700 hover:text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-300 px-2.5 py-1 rounded-md transition cursor-pointer flex items-center gap-1">
+            <button type="button" id="btnEditAllExtractedText" onclick="window.openEditAllExtractedTextModal()" class="text-xs font-bold text-amber-800 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 px-2.5 py-1 rounded-md transition cursor-pointer flex items-center gap-1">
               <span>✏️ Sửa toàn bộ text tổng hợp</span>
             </button>
           </div>
@@ -243,7 +258,7 @@
 
         <div class="pt-1">
           <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
-            <input type="checkbox" id="uploadMarkReviewedCheckbox" class="rounded accent-emerald-600 cursor-pointer">
+            <input type="checkbox" id="uploadMarkReviewedCheckbox" class="rounded accent-[#A51C30] cursor-pointer">
             <span>Đánh dấu đã chuẩn hóa và cập nhật text đầy đủ ngay sau khi lưu</span>
           </label>
         </div>
@@ -253,14 +268,14 @@
         <span id="uploadSummaryFooter" class="text-xs text-slate-500 italic">Sẵn sàng lưu</span>
         <div class="flex gap-2">
           <button type="button" onclick="window.closeUploadModal()" class="h-9 px-4 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-semibold text-xs transition cursor-pointer">Hủy bỏ</button>
-          <button type="button" id="saveBtn" class="h-9 px-5 rounded-lg bg-sky-600 hover:bg-sky-700 disabled:bg-slate-400 disabled:cursor-not-allowed text-white font-bold text-xs shadow-sm transition cursor-pointer">Lưu bài đăng</button>
+          <button type="button" id="saveBtn" class="h-9 px-5 rounded-lg bg-[#A51C30] hover:bg-[#801424] disabled:bg-slate-400 disabled:cursor-not-allowed text-white font-bold text-xs shadow-sm transition cursor-pointer">Lưu bài đăng</button>
         </div>
       </div>
     </div>
   </div>
 
   <!-- MODAL 5: SỬA TOÀN BỘ TEXT TỔNG HỢP -->
-  <div id="editAllTextModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px] hidden items-center justify-center p-3 sm:p-4 z-50">
+  <div id="editAllTextModal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-[2px] hidden items-center justify-center p-3 sm:p-4 z-50">
     <div class="bg-white rounded-xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden border border-slate-200">
       <div class="bg-slate-900 text-white px-4 sm:px-5 py-3 flex justify-between items-center shrink-0">
         <div>
@@ -270,7 +285,7 @@
         <button type="button" onclick="window.closeEditAllTextModal()" class="text-slate-400 hover:text-white text-2xl font-bold leading-none cursor-pointer">&times;</button>
       </div>
       <div class="p-4 flex-1 flex flex-col overflow-hidden space-y-2 bg-slate-50">
-        <div class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 p-2 rounded-lg">
+        <div class="text-[11px] text-amber-900 bg-amber-50 border border-amber-300 p-2.5 rounded-lg leading-relaxed">
           💡 Bạn có thể sửa trực tiếp nội dung trích xuất. Hãy giữ nguyên các thẻ <code>[Tệp:...]</code>, <code>[Trang X]</code> để hệ thống nhảy đúng vị trí trang.
         </div>
         <textarea id="editAllTextarea" class="w-full flex-1 border border-slate-300 bg-white rounded-lg p-3 text-xs leading-relaxed focus:ring-2 focus:ring-amber-200 focus:border-amber-500 outline-none resize-none font-mono"></textarea>
@@ -283,7 +298,7 @@
   </div>
 
   <!-- MODAL 2: CHUYỂN THƯ MỤC -->
-  <div id="moveFolderModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px] hidden items-center justify-center p-4 z-50">
+  <div id="moveFolderModal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-[2px] hidden items-center justify-center p-4 z-50">
     <div class="bg-white rounded-xl max-w-md w-full p-5 shadow-2xl border border-slate-200 space-y-4">
       <div class="flex justify-between items-center border-b border-slate-100 pb-3">
         <h3 class="font-bold text-base text-slate-900">Chuyển thư mục lưu trữ</h3>
@@ -292,26 +307,26 @@
       <p id="moveModalDocTitle" class="text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 p-2.5 rounded-lg truncate"></p>
       <div>
         <label class="block text-xs font-bold text-slate-700 mb-1.5">Chọn thư mục đích:</label>
-        <select id="moveTargetSelect" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-base sm:text-sm font-semibold text-slate-800 focus:border-sky-600 outline-none"></select>
+        <select id="moveTargetSelect" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-base sm:text-sm font-semibold text-slate-800 focus:border-[#A51C30] outline-none"></select>
       </div>
       <div class="flex justify-between items-center pt-2">
-        <button type="button" onclick="window.promptCreateFolder(false, true)" class="text-xs font-bold text-sky-700 hover:underline cursor-pointer">+ Tạo thư mục mới</button>
+        <button type="button" onclick="window.promptCreateFolder(false, true)" class="text-xs font-bold text-[#A51C30] hover:underline cursor-pointer">+ Tạo thư mục mới</button>
         <div class="flex gap-2">
           <button type="button" onclick="window.closeMoveModal()" class="h-9 px-3.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-semibold cursor-pointer">Hủy</button>
-          <button type="button" id="confirmMoveBtn" class="h-9 px-4 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-sm cursor-pointer">Xác nhận chuyển</button>
+          <button type="button" id="confirmMoveBtn" class="h-9 px-4 rounded-lg bg-[#A51C30] hover:bg-[#801424] text-white text-xs font-bold shadow-sm cursor-pointer">Xác nhận chuyển</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- MODAL 3: TRÌNH XEM TÀI LIỆU GỐC & ĐA TỆP -->
-  <div id="originalViewerModal" class="fixed inset-0 bg-slate-950/90 backdrop-blur-[2px] hidden items-center justify-center p-0 sm:p-3 z-50">
+  <!-- MODAL 3: TRÌNH XEM TÀI LIỆU GỐC & ĐA TỆP (HARVARD FULL-WIDTH VIEWER) -->
+  <div id="originalViewerModal" class="fixed inset-0 bg-slate-950/95 backdrop-blur-[3px] hidden items-center justify-center p-0 sm:p-3 z-50">
     <div class="bg-slate-900 sm:rounded-xl max-w-[1440px] w-full h-full sm:h-[96vh] flex flex-col shadow-2xl overflow-hidden border-0 sm:border sm:border-slate-700 relative">
       
       <!-- HEADER VIEWER -->
       <div class="viewer-fixed-bar bg-slate-950 text-white px-2.5 sm:px-4 py-2 lg:py-0 lg:h-14 flex flex-col sm:flex-row lg:grid lg:grid-cols-12 sm:items-center justify-between gap-2 border-b border-slate-800 shrink-0 z-20">
         <div class="lg:col-span-4 flex items-center gap-2 min-w-0 w-full sm:w-auto sm:flex-1 pr-1 overflow-hidden">
-          <span id="viewerBadge" class="text-[10px] font-extrabold bg-amber-400 text-slate-950 px-1.5 py-0.5 rounded shrink-0">BÀI ĐĂNG</span>
+          <span id="viewerBadge" class="text-[10px] font-extrabold bg-[#A51C30] text-white px-2 py-0.5 rounded shadow-sm shrink-0">BÀI ĐĂNG</span>
           <h3 id="viewerTitle" class="font-bold text-xs sm:text-sm text-slate-100 truncate" title="">Tiêu đề bài đăng</h3>
         </div>
         <div class="lg:col-span-8 flex items-center justify-between sm:justify-end lg:justify-between gap-1.5 w-full sm:w-auto shrink-0">
@@ -326,7 +341,7 @@
             </button>
             <button type="button" id="switchModeBtn" onclick="window.toggleViewerMode()" class="h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] sm:text-xs font-semibold transition whitespace-nowrap cursor-pointer">Văn bản</button>
             <button type="button" id="viewerDownloadBtn" class="h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] sm:text-xs font-bold shadow-sm transition whitespace-nowrap cursor-pointer">Tải tệp</button>
-            <button type="button" onclick="window.closeViewerModal()" class="h-7 w-7 sm:h-8 sm:w-8 rounded-lg bg-slate-800 hover:bg-red-600 text-slate-300 hover:text-white text-base sm:text-lg font-bold flex items-center justify-center transition shrink-0 cursor-pointer">&times;</button>
+            <button type="button" onclick="window.closeViewerModal()" class="h-7 w-7 sm:h-8 sm:w-8 rounded-lg bg-slate-800 hover:bg-rose-700 text-slate-300 hover:text-white text-base sm:text-lg font-bold flex items-center justify-center transition shrink-0 cursor-pointer">&times;</button>
           </div>
         </div>
       </div>
@@ -334,7 +349,7 @@
       <!-- THANH CHỌN TỆP ĐÍNH KÈM -->
       <div id="attachedFilesBar" class="viewer-fixed-bar hidden bg-slate-900 border-b border-slate-800 px-2.5 sm:px-4 py-1.5 flex items-center justify-between gap-2 shrink-0 z-20">
         <div class="flex items-center gap-1.5 sm:gap-2 overflow-x-auto py-0.5 min-w-0 flex-1">
-          <span class="font-bold shrink-0 text-sky-400 text-[11px] sm:text-xs">Tệp bài đăng:</span>
+          <span class="font-bold shrink-0 text-amber-400 text-[11px] sm:text-xs">Tệp bài đăng:</span>
           <div id="attachedFilesTabsList" class="flex items-center gap-1.5 overflow-x-auto"></div>
         </div>
         <span id="activeFileMetaBadge" class="text-[10px] sm:text-[11px] text-slate-400 shrink-0 font-medium hidden sm:inline"></span>
@@ -349,12 +364,11 @@
         <span id="pageHighlightCountBadge" class="bg-amber-400 text-slate-950 font-bold px-2 py-0.5 rounded text-[10px] sm:text-[11px] shrink-0 whitespace-nowrap hidden">0 vị trí</span>
       </div>
 
-      <!-- NỘI DUNG XEM CHÍNH (CÓ THANH GHI CHÚ TRANG BÊN TRÁI NHƯ KHUNG ĐỎ) -->
+      <!-- NỘI DUNG XEM CHÍNH CÓ CỘT GHI CHÚ THEO TRANG BÊN TRÁI -->
       <div class="flex-1 flex overflow-hidden relative">
 
         <!-- THANH GHI CHÚ THEO TRANG BÊN TRÁI (LEFT PAGE NOTES SIDEBAR) -->
         <aside id="leftPageNotesPanel" class="w-64 sm:w-72 bg-slate-900/95 border-r border-slate-700/80 flex flex-col shrink-0 z-30 select-none">
-          <!-- Tiêu đề thanh ghi chú -->
           <div class="px-3 py-2.5 bg-slate-950/90 border-b border-slate-800 flex items-center justify-between gap-2">
             <div class="flex items-center gap-1.5 min-w-0">
               <span class="text-xs font-extrabold text-amber-400 tracking-tight truncate">📌 GHI CHÚ THEO TRANG</span>
@@ -363,11 +377,10 @@
             <button type="button" onclick="window.toggleLeftPageNotesPanel(false)" class="text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 px-2 py-0.5 rounded text-xs font-bold cursor-pointer transition" title="Thu gọn thanh ghi chú">◀</button>
           </div>
 
-          <!-- Khung tạo nhanh ghi chú cho trang đang mở -->
           <div class="p-2.5 bg-slate-900 border-b border-slate-800 space-y-2">
             <div class="flex items-center justify-between text-[11px]">
               <span class="text-slate-400 font-medium">Tự động gắn vào:</span>
-              <span id="leftNoteTargetPageBadge" class="bg-sky-500/20 text-sky-300 border border-sky-500/40 font-extrabold px-2 py-0.5 rounded-md">Trang 1</span>
+              <span id="leftNoteTargetPageBadge" class="bg-amber-400/20 text-amber-300 border border-amber-400/40 font-extrabold px-2 py-0.5 rounded-md">Trang 1</span>
             </div>
             <textarea id="leftPageNoteInput" rows="2" placeholder="Nhập ghi chú cho trang đang xem..." class="w-full bg-slate-950 text-slate-100 border border-slate-700 rounded-lg p-2 text-xs leading-relaxed placeholder:text-slate-500 focus:outline-none focus:border-amber-400 resize-none"></textarea>
             <button type="button" onclick="window.addQuickPageNoteFromSidebar()" class="w-full h-8 rounded-lg bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-slate-950 font-extrabold text-xs shadow-sm transition cursor-pointer flex items-center justify-center gap-1">
@@ -375,9 +388,10 @@
             </button>
           </div>
 
-          <!-- Danh sách ghi chú tự động sắp xếp theo thứ tự trang tăng dần -->
           <div id="leftPageNotesList" class="flex-1 overflow-y-auto p-2.5 space-y-2">
-            <div class="text-[11px] text-slate-500 italic text-center py-8 px-2">Chưa có ghi chú nào. Khi bạn tạo ghi chú ở trang đang xem, danh sách sẽ tự động xếp theo thứ tự trang tại đây.</div>
+            <div class="text-[11px] text-slate-400 italic text-center py-8 px-2.5 bg-slate-950/40 rounded-xl border border-dashed border-slate-800 leading-relaxed">
+              Chưa có ghi chú nào.<br>Khi bạn tạo ghi chú ở ô phía trên, ghi chú sẽ được lưu riêng cho tệp này theo đúng thứ tự trang.
+            </div>
           </div>
         </aside>
 
@@ -391,7 +405,7 @@
         <!-- KHUNG CUỘN TÀI LIỆU CHÍNH -->
         <div class="flex-1 overflow-auto bg-slate-800/90 p-1.5 sm:p-5 relative" id="viewerScrollContainer">
           <div id="viewerLoading" class="hidden my-20 mx-auto text-center text-white space-y-3 max-w-md bg-slate-900 p-6 rounded-xl border border-slate-700 shadow-lg">
-            <div class="inline-block w-9 h-9 border-4 border-sky-400 border-t-transparent rounded-full animate-spin"></div>
+            <div class="inline-block w-9 h-9 border-4 border-amber-400 border-t-transparent rounded-full animate-spin"></div>
             <p id="viewerLoadingText" class="text-sm font-medium text-slate-200">Đang tải dữ liệu tệp đính kèm...</p>
           </div>
           <div id="pdfCanvasWrapper" class="hidden flex-col items-center gap-3 sm:gap-6 w-fit mx-auto"></div>
@@ -416,19 +430,6 @@
           <span>📝 Xem ghi chú văn bản</span>
         </button>
 
-        <!-- THANH CÔNG CỤ MINI NỔI KHI BÔI ĐEN CHỮ -->
-        <div id="selectionToolbar" class="hidden fixed z-50 bg-slate-950/95 backdrop-blur-md text-white border border-slate-700 px-2 py-1.5 rounded-xl shadow-2xl flex items-center gap-1.5 text-xs animate-in fade-in duration-150">
-          <span class="text-[10px] text-slate-400 font-bold px-1 hidden sm:inline">Tô màu:</span>
-          <button type="button" onclick="window.applySelectedHighlight('yellow')" class="w-6 h-6 rounded-full bg-amber-300 hover:scale-110 active:scale-95 transition shadow-sm border border-amber-400" title="Tô màu vàng"></button>
-          <button type="button" onclick="window.applySelectedHighlight('green')" class="w-6 h-6 rounded-full bg-emerald-400 hover:scale-110 active:scale-95 transition shadow-sm border border-emerald-500" title="Tô màu xanh"></button>
-          <button type="button" onclick="window.applySelectedHighlight('purple')" class="w-6 h-6 rounded-full bg-purple-400 hover:scale-110 active:scale-95 transition shadow-sm border border-purple-500" title="Tô màu tím"></button>
-          <div class="h-4 w-[1px] bg-slate-700 mx-0.5"></div>
-          <button type="button" onclick="window.openAddNoteModalFromSelection()" class="px-2 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-[11px] flex items-center gap-1 shadow-sm transition">
-            <span>📝 Ghim Note</span>
-          </button>
-          <button type="button" onclick="window.closeSelectionToolbar()" class="text-slate-400 hover:text-white px-1 text-sm font-bold leading-none cursor-pointer">&times;</button>
-        </div>
-
         <!-- THANH CÔNG CỤ VẼ TỰ DO & KHOANH HỘP -->
         <div id="drawingToolbar" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-40 bg-slate-950/95 backdrop-blur-md text-white border border-slate-700/80 px-3 py-1.5 rounded-2xl shadow-2xl flex items-center gap-2 text-xs flex-wrap justify-center">
           <div class="flex items-center gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-800">
@@ -438,12 +439,11 @@
             <button type="button" id="btnDrawBox" onclick="window.setDrawTool('box')" class="draw-tool-btn px-2.5 py-1 rounded-md text-[11px] font-bold text-slate-300 hover:text-white transition flex items-center gap-1">
               <span>▢ Khoanh hộp</span>
             </button>
-            <button type="button" id="btnDrawEraser" onclick="window.setDrawTool('eraser')" class="draw-tool-btn px-2 py-1 rounded-md text-[11px] font-bold text-slate-300 hover:text-red-400 transition" title="Xóa nét vẽ hoặc hộp khoanh">
+            <button type="button" id="btnDrawEraser" onclick="window.setDrawTool('eraser')" class="draw-tool-btn px-2 py-1 rounded-md text-[11px] font-bold text-slate-300 hover:text-rose-400 transition" title="Xóa nét vẽ hoặc hộp khoanh">
               <span>🧹 Tẩy</span>
             </button>
           </div>
 
-          <!-- NÚT HOÀN TÁC (LÙI ↩ VÀ TIẾN ↪) -->
           <div class="flex items-center gap-0.5 bg-slate-900 p-0.5 rounded-lg border border-slate-800">
             <button type="button" id="btnDrawUndo" onclick="window.undoDrawing()" class="px-2 py-1 rounded-md text-[11px] font-bold text-slate-300 hover:text-white hover:bg-slate-800 transition flex items-center gap-1 cursor-pointer" title="Quay lại (Ctrl + Z)">
               <span>↩</span><span class="hidden sm:inline">Lùi</span>
@@ -455,7 +455,6 @@
 
           <div class="h-5 w-[1px] bg-slate-700 mx-0.5 hidden sm:block"></div>
 
-          <!-- Bảng 3 màu dạ quang vẽ -->
           <div class="flex items-center gap-1.5">
             <button type="button" id="drawColorYellow" onclick="window.setDrawColor('yellow')" class="draw-color-btn active w-5 h-5 rounded-full bg-amber-300 border border-amber-400 cursor-pointer shadow" title="Màu vàng dạ quang"></button>
             <button type="button" id="drawColorGreen" onclick="window.setDrawColor('green')" class="draw-color-btn w-5 h-5 rounded-full bg-emerald-400 border border-emerald-500 cursor-pointer shadow" title="Màu xanh dạ quang"></button>
@@ -470,40 +469,6 @@
           <button type="button" onclick="window.toggleDrawingMode(false)" class="text-slate-400 hover:text-white px-1 text-sm font-bold leading-none cursor-pointer" title="Đóng chế độ vẽ">&times;</button>
         </div>
 
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL: NHẬP NOTE NHANH KHI BÔI ĐEN -->
-  <div id="addNoteQuickModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px] hidden items-center justify-center p-3 sm:p-4 z-[70]">
-    <div class="bg-white rounded-xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
-      <div class="bg-slate-900 text-white px-4 py-3 flex justify-between items-center">
-        <h3 class="font-bold text-sm flex items-center gap-1.5">
-          <span>📝 Đính kèm Ghi chú vào đoạn văn bản</span>
-        </h3>
-        <button type="button" onclick="window.closeAddNoteModal()" class="text-slate-400 hover:text-white text-xl font-bold cursor-pointer">&times;</button>
-      </div>
-      <div class="p-4 space-y-3 bg-slate-50">
-        <div>
-          <label class="block text-[11px] font-bold text-slate-500 mb-1">Đoạn văn bản đã chọn:</label>
-          <p id="addNoteSelectedTextPreview" class="text-xs text-slate-800 bg-white p-2.5 rounded-lg border border-slate-200 italic line-clamp-3"></p>
-        </div>
-        <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1">Nội dung ghi chú / Lưu ý nghiệp vụ:</label>
-          <textarea id="addNoteInputContent" rows="3" placeholder="Nhập ghi chú hoặc hướng dẫn lưu ý cho đoạn văn bản này..." class="w-full border border-slate-300 bg-white rounded-lg p-2.5 text-xs leading-relaxed focus:ring-2 focus:ring-sky-200 focus:border-sky-600 outline-none"></textarea>
-        </div>
-        <div class="flex items-center justify-between pt-1">
-          <div class="flex items-center gap-1.5">
-            <span class="text-[11px] text-slate-500 font-semibold">Màu ghim:</span>
-            <label class="inline-flex items-center gap-1 text-xs cursor-pointer"><input type="radio" name="noteColorPick" value="yellow" checked class="accent-amber-500"> 🟡</label>
-            <label class="inline-flex items-center gap-1 text-xs cursor-pointer"><input type="radio" name="noteColorPick" value="green" class="accent-emerald-500"> 🟢</label>
-            <label class="inline-flex items-center gap-1 text-xs cursor-pointer"><input type="radio" name="noteColorPick" value="purple" class="accent-purple-500"> 🟣</label>
-          </div>
-          <div class="flex gap-2">
-            <button type="button" onclick="window.closeAddNoteModal()" class="h-8 px-3 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-semibold cursor-pointer">Hủy</button>
-            <button type="button" onclick="window.saveAnnotationNoteSubmit()" class="h-8 px-4 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-sm cursor-pointer">Lưu Note</button>
-          </div>
-        </div>
       </div>
     </div>
   </div>
