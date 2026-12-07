@@ -1,48 +1,63 @@
 /* ========================================================
    FILE: css/style.css
-   BƯỚC 1: ĐỒNG BỘ TOÀN BỘ GIAO DIỆN, HIỆU ỨNG & CANVAS VẼ
-   Hỗ trợ hiển thị mượt mà trên cả PC và Điện thoại di động
+   BƯỚC 1: BẢN THIẾT KẾ PHONG CÁCH THƯ VIỆN HARVARD (HARVARD LIBRARY STYLE)
+   - Tông màu chủ đạo: Harvard Crimson (#A51C30), Than chì Slate (#0F172A) & Nền ngọc trai (#F8FAFC)
+   - Phong cách học thuật: Khung thẻ chuẩn mực, tinh tế, độ tương phản cao, chống mỏi mắt
+   - Tương thích 100% trên PC, máy tính bảng và điện thoại di động
    ======================================================== */
+
+:root {
+  --harvard-crimson: #A51C30;
+  --harvard-crimson-dark: #7F1424;
+  --harvard-crimson-light: #FDF2F4;
+  --harvard-slate: #0F172A;
+  --harvard-surface: #FFFFFF;
+  --harvard-bg: #F8FAFC;
+  --harvard-border: #E2E8F0;
+  --harvard-text-main: #1E293B;
+  --harvard-text-muted: #64748B;
+}
 
 /* --- 1. PHONG CÁCH TỔNG THỂ & FONT CHỮ --- */
 body {
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background-color: var(--harvard-bg);
+  color: var(--harvard-text-main);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
   touch-action: pan-x pan-y;
 }
 
-/* Khắc phục lỗi thanh cuộn và co giãn trên thiết bị di động */
 html, body {
   width: 100%;
   height: 100%;
   overflow-x: hidden;
 }
 
-/* --- 2. THANH CUỘN MƯỢT TRÊN TOÀN HỆ THỐNG --- */
+/* --- 2. THANH CUỘN MƯỢT PHONG CÁCH HARVARD --- */
 ::-webkit-scrollbar { 
   width: 6px; 
   height: 6px; 
 }
 ::-webkit-scrollbar-track { 
-  background: #f1f5f9; 
+  background: #F1F5F9; 
   border-radius: 4px; 
 }
 ::-webkit-scrollbar-thumb { 
-  background: #94a3b8; 
+  background: #CBD5E1; 
   border-radius: 4px; 
 }
 ::-webkit-scrollbar-thumb:hover { 
-  background: #64748b; 
+  background: #94A3B8; 
 }
 
-/* Thanh cuộn tối ưu riêng cho Trình đọc tài liệu (Viewer) */
+/* Thanh cuộn chuyên biệt trong Trình đọc tài liệu (Viewer) */
 #viewerScrollContainer {
   touch-action: pan-x pan-y;
   overscroll-behavior: contain;
   overflow-anchor: none;
-  scroll-behavior: smooth;
+  scroll-behavior: auto;
 }
 
 #pdfCanvasWrapper, .pdf-page-slot { 
@@ -56,72 +71,71 @@ html, body {
 
 @media (min-width: 640px) { 
   #viewerScrollContainer::-webkit-scrollbar { 
-    width: 14px; 
-    height: 14px; 
+    width: 13px; 
+    height: 13px; 
   } 
 }
 
 #viewerScrollContainer::-webkit-scrollbar-track { 
-  background: #0f172a; 
+  background: #020617; 
 }
 
 #viewerScrollContainer::-webkit-scrollbar-thumb { 
-  background: #64748b; 
-  border-radius: 7px; 
-  border: 2px solid #0f172a; 
+  background: #334155; 
+  border-radius: 6px; 
+  border: 2px solid #020617; 
 }
 
 #viewerScrollContainer::-webkit-scrollbar-thumb:hover { 
-  background: #38bdf8; 
+  background: var(--harvard-crimson); 
 }
 
 #viewerScrollContainer::-webkit-scrollbar-corner { 
-  background: #0f172a; 
+  background: #020617; 
 }
 
-/* Cố định thanh điều hướng trên mobile không bị rung giật */
 .viewer-fixed-bar { 
   touch-action: manipulation; 
   user-select: none; 
   -webkit-user-select: none; 
 }
 
-/* --- 3. TÔ MÀU TỪ KHÓA TÌM KIẾM TỰ ĐỘNG (SEARCH HIGHLIGHT) --- */
+/* --- 3. TÔ MÀU TỪ KHÓA TÌM KIẾM (SEARCH HIGHLIGHTS) --- */
 mark.mark-kw1 {
-  background-color: #fef08a;
-  color: #713f12;
+  background-color: #FEF08A;
+  color: #713F12;
   font-weight: 700;
   padding: 1px 4px;
   border-radius: 4px;
-  border-bottom: 2px solid #f59e0b;
+  border-bottom: 2px solid #EAB308;
 }
 
 mark.mark-kw2 {
-  background-color: #bbf7d0;
-  color: #064e3b;
+  background-color: #BBF7D0;
+  color: #064E3B;
   font-weight: 700;
   padding: 1px 4px;
   border-radius: 4px;
-  border-bottom: 2px solid #10b981;
+  border-bottom: 2px solid #10B981;
 }
 
 mark.mark-ocr-fuzzy {
-  background-color: #f3e8ff;
-  color: #581c87;
+  background-color: #F3E8FF;
+  color: #581C87;
   font-weight: 700;
   padding: 1px 4px;
   border-radius: 4px;
-  border-bottom: 2px dashed #9333ea;
+  border-bottom: 2px dashed #9333EA;
 }
 
-/* --- 4. TÔ MÀU DẠ QUANG DO NGƯỜI ĐỌC TỰ CHỌN (USER HIGHLIGHTS) --- */
+/* --- 4. TÔ MÀU DẠ QUANG NGƯỜI ĐỌC TỰ TẠO --- */
 mark.user-hl-yellow {
   background-color: rgba(254, 240, 138, 0.75);
   color: inherit;
   font-weight: inherit;
   padding: 1px 3px;
   border-radius: 3px;
-  border-bottom: 2px solid #eab308;
+  border-bottom: 2px solid #EAB308;
   cursor: pointer;
 }
 
@@ -131,7 +145,7 @@ mark.user-hl-green {
   font-weight: inherit;
   padding: 1px 3px;
   border-radius: 3px;
-  border-bottom: 2px solid #22c55e;
+  border-bottom: 2px solid #22C55E;
   cursor: pointer;
 }
 
@@ -141,17 +155,16 @@ mark.user-hl-purple {
   font-weight: inherit;
   padding: 1px 3px;
   border-radius: 3px;
-  border-bottom: 2px solid #a855f7;
+  border-bottom: 2px solid #A855F7;
   cursor: pointer;
 }
 
-/* GHIM GHI CHÚ GẮN KÈM VĂN BẢN */
 .note-pin-badge {
   display: inline-flex;
   align-items: center;
   font-size: 10px;
-  background-color: #0284c7;
-  color: #ffffff;
+  background-color: var(--harvard-crimson);
+  color: #FFFFFF;
   font-weight: 800;
   padding: 1px 5px;
   border-radius: 4px;
@@ -163,16 +176,16 @@ mark.user-hl-purple {
 }
 
 .note-pin-badge:hover {
-  background-color: #0369a1;
+  background-color: var(--harvard-crimson-dark);
   transform: scale(1.1);
 }
 
-/* --- 5. KHUNG HIGHLIGHT TÌM KIẾM TRÊN BẢN GỐC PDF --- */
+/* --- 5. KHUNG HIGHLIGHT TRÊN BẢN GỐC PDF --- */
 .pdf-hl-box-kw1 {
   position: absolute;
   box-sizing: border-box;
   background-color: rgba(250, 204, 21, 0.42);
-  border: 2px solid #ea580c;
+  border: 2px solid #EA580C;
   border-radius: 3px;
   box-shadow: 0 0 8px rgba(234, 88, 12, 0.55);
   pointer-events: none;
@@ -183,19 +196,18 @@ mark.user-hl-purple {
   position: absolute;
   box-sizing: border-box;
   background-color: rgba(74, 222, 128, 0.42);
-  border: 2px solid #15803d;
+  border: 2px solid #15803D;
   border-radius: 3px;
   box-shadow: 0 0 8px rgba(21, 128, 61, 0.55);
   pointer-events: none;
   z-index: 10;
 }
 
-/* Khung highlight người dùng tự tạo trên PDF */
 .pdf-user-box-yellow {
   position: absolute;
   box-sizing: border-box;
   background-color: rgba(254, 240, 138, 0.45);
-  border: 2px solid #ca8a04;
+  border: 2px solid #CA8A04;
   border-radius: 3px;
   cursor: pointer;
   z-index: 12;
@@ -205,7 +217,7 @@ mark.user-hl-purple {
   position: absolute;
   box-sizing: border-box;
   background-color: rgba(187, 247, 208, 0.45);
-  border: 2px solid #16a34a;
+  border: 2px solid #16A34A;
   border-radius: 3px;
   cursor: pointer;
   z-index: 12;
@@ -215,13 +227,13 @@ mark.user-hl-purple {
   position: absolute;
   box-sizing: border-box;
   background-color: rgba(243, 232, 255, 0.55);
-  border: 2px solid #9333ea;
+  border: 2px solid #9333EA;
   border-radius: 3px;
   cursor: pointer;
   z-index: 12;
 }
 
-/* --- 6. LỚP CHỌN CHỮ TRÊN BẢN PDF (TEXT LAYER CHO BÔI ĐEN VĂN BẢN) --- */
+/* --- 6. LỚP CHỌN CHỮ TRÊN BẢN PDF --- */
 .pdf-text-layer {
   position: absolute;
   left: 0; 
@@ -245,7 +257,7 @@ mark.user-hl-purple {
 }
 
 .pdf-text-layer ::selection {
-  background: rgba(14, 165, 233, 0.45);
+  background: rgba(165, 28, 48, 0.35);
 }
 
 /* --- 7. BÚT VẼ TỰ DO & KHOANH HỘP ĐỒ HỌA TRÊN CANVAS --- */
@@ -259,7 +271,6 @@ mark.user-hl-purple {
   z-index: 16;
 }
 
-/* Kích hoạt tương tác vẽ khi người dùng bật chế độ vẽ */
 .is-drawing-active .pdf-drawing-canvas {
   pointer-events: auto !important;
   cursor: crosshair !important;
@@ -271,7 +282,6 @@ mark.user-hl-purple {
   user-select: none !important;
 }
 
-/* Hộp khoanh chữ nhật do người dùng vẽ (nét liền dứt khoát) */
 .user-drawn-box {
   position: absolute;
   box-sizing: border-box;
@@ -282,35 +292,33 @@ mark.user-hl-purple {
 }
 
 .user-drawn-box:hover {
-  box-shadow: 0 0 10px rgba(2, 132, 199, 0.6);
+  box-shadow: 0 0 10px rgba(165, 28, 48, 0.6);
 }
 
 .user-drawn-box-yellow {
   background-color: rgba(254, 240, 138, 0.35);
-  border: 2px solid #eab308;
+  border: 2px solid #EAB308;
 }
 
 .user-drawn-box-green {
   background-color: rgba(187, 247, 208, 0.35);
-  border: 2px solid #22c55e;
+  border: 2px solid #22C55E;
 }
 
 .user-drawn-box-red {
   background-color: rgba(254, 202, 202, 0.4);
-  border: 2px solid #ef4444;
+  border: 2px solid #EF4444;
 }
 
-/* Nút công cụ vẽ đang kích hoạt */
 .draw-tool-btn.active {
-  background-color: #0284c7 !important;
-  color: #ffffff !important;
-  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.2);
+  background-color: var(--harvard-crimson) !important;
+  color: #FFFFFF !important;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.25);
 }
 
-/* Màu vẽ đang được chọn */
 .draw-color-btn.active {
   transform: scale(1.25);
-  outline: 2px solid #ffffff;
+  outline: 2px solid #FFFFFF;
   outline-offset: 2px;
 }
 
@@ -321,12 +329,12 @@ mark.user-hl-purple {
   min-width: 100%;
   margin: 10px 0;
   font-size: 13px;
-  background: #fff;
+  background: #FFFFFF;
 }
 
 .orig-doc-view th, 
 .orig-doc-view td {
-  border: 1px solid #cbd5e1;
+  border: 1px solid #CBD5E1;
   padding: 7px 10px;
   text-align: left;
   line-height: 1.5;
@@ -334,9 +342,9 @@ mark.user-hl-purple {
 }
 
 .orig-doc-view th { 
-  background-color: #f8fafc; 
+  background-color: #F8FAFC; 
   font-weight: 700; 
-  color: #1e293b; 
+  color: var(--harvard-text-main); 
 }
 
 .orig-doc-view p { 
@@ -344,8 +352,52 @@ mark.user-hl-purple {
   line-height: 1.75; 
 }
 
-/* --- 9. HIỆU ỨNG KÉO THẢ THƯ MỤC --- */
+/* --- 9. HIỆU ỨNG KÉO THẢ THƯ MỤC KIỂU HARVARD --- */
 .folder-drop-hover {
-  border-color: #0284c7 !important;
-  background-color: #e0f2fe !important;
+  border-color: var(--harvard-crimson) !important;
+  background-color: var(--harvard-crimson-light) !important;
+  outline: 2px dashed var(--harvard-crimson);
+}
+
+/* --- 10. PHONG CÁCH HỌC THUẬT HARVARD MỚI (NÚT BẤM, THẺ & TRÍCH ĐOẠN) --- */
+.harvard-header {
+  background: linear-gradient(135deg, #1E1B18 0%, #111827 50%, #7F1424 100%);
+  border-bottom: 2px solid #A51C30;
+}
+
+.harvard-search-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  box-shadow: 0 4px 16px -2px rgba(15, 23, 42, 0.05), 0 2px 6px -1px rgba(15, 23, 42, 0.03);
+}
+
+.harvard-sidebar-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  box-shadow: 0 2px 8px -1px rgba(15, 23, 42, 0.04);
+}
+
+.harvard-result-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.harvard-result-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px -3px rgba(15, 23, 42, 0.08);
+  border-color: #CBD5E1;
+}
+
+/* Nút Thẻ nghiệp vụ phong cách Harvard Pills */
+.tag-pill-btn {
+  transition: all 0.15s ease;
+  font-weight: 700;
+}
+
+.tag-pill-btn.active {
+  background-color: var(--harvard-crimson) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 2px 6px rgba(165, 28, 48, 0.35);
+  border-color: var(--harvard-crimson) !important;
 }
