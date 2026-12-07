@@ -48,17 +48,17 @@
     </div>
   </div>
 
-  <!-- HEADER CHÍNH (TỐI GIẢN CHUẨN HARVARD, TRÀN RỘNG TOÀN DIỆN) -->
+  <!-- HEADER CHÍNH -->
   <header class="harvard-header text-white sticky top-0 z-30 shadow-md viewer-fixed-bar">
     <div class="w-full max-w-[1680px] mx-auto px-4 sm:px-8 py-2.5 sm:py-0 sm:h-16 flex flex-wrap justify-between items-center gap-2">
       <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
         <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#A51C30] flex items-center justify-center shadow-md ring-1 ring-white/20 shrink-0">
           <svg class="w-4 h-4 sm:w-5 sm:h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253m0-13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path>
           </svg>
         </div>
-        <h1 class="text-sm sm:text-lg font-extrabold tracking-tight text-white truncate">
-          LƯU TRỮ TÀI LIỆU & TRA CỨU
+        <h1 class="text-sm sm:text-lg font-extrabold tracking-tight text-white truncate flex items-center gap-2">
+          <span>LƯU TRỮ TÀI LIỆU & TRA CỨU</span>
         </h1>
       </div>
 
@@ -74,7 +74,7 @@
     </div>
   </header>
 
-  <!-- BỐ CỤC CHÍNH (TRÀN RỘNG MÀN HÌNH, TẬN DỤNG 100% DIỆN TÍCH 2 BÊN) -->
+  <!-- BỐ CỤC CHÍNH (TRÀN RỘNG TOÀN DIỆN MÀN HÌNH) -->
   <main class="w-full max-w-[1680px] mx-auto px-3 sm:px-8 py-4 sm:py-6 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 flex-1">
     
     <!-- CỘT DANH MỤC THƯ MỤC -->
@@ -112,7 +112,7 @@
       </div>
     </aside>
 
-    <!-- CỘT TRA CỨU NGHIỆP VỤ (RỘNG RÃI, THOÁNG ĐÃNG) -->
+    <!-- CỘT TRA CỨU NGHIỆP VỤ -->
     <section class="lg:col-span-8 xl:col-span-9 space-y-4 sm:space-y-5 order-1 lg:order-2">
       <div class="harvard-search-card p-4 sm:p-5 rounded-xl space-y-3.5">
         <div class="flex flex-wrap justify-between items-center gap-2 border-b border-slate-100 pb-3">
@@ -120,7 +120,6 @@
             <span class="text-[#A51C30]">🔍</span>
             <span>TRA CỨU NGHIỆP VỤ</span>
           </h2>
-          <!-- Giữ thẻ ẩn an toàn để JavaScript cập nhật trạng thái mà không sinh chữ rườm rà trên màn hình -->
           <p id="activeFolderHeading" class="hidden"></p>
           <div class="flex items-center gap-2 flex-wrap">
             <span id="resultCount" class="text-[11px] sm:text-xs font-semibold text-slate-600 bg-slate-100 px-3 py-1 rounded-full">Nhập từ khóa để tra cứu</span>
@@ -265,26 +264,38 @@
     </div>
   </div>
 
-  <!-- MODAL 5: SỬA TOÀN BỘ TEXT TỔNG HỢP -->
-  <div id="editAllTextModal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-[2px] hidden items-center justify-center p-3 sm:p-4 z-50">
-    <div class="bg-white rounded-xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden border border-slate-200">
-      <div class="bg-slate-900 text-white px-4 sm:px-5 py-3 flex justify-between items-center shrink-0">
+  <!-- MODAL 5: SỬA TOÀN BỘ TEXT TỔNG HỢP (TĂNG GẤP 3 ĐỘ CAO & TỰ ĐỘNG LƯU KHI GÕ) -->
+  <div id="editAllTextModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-[3px] hidden items-center justify-center p-2 sm:p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-5xl w-full h-[92vh] sm:h-[90vh] flex flex-col shadow-2xl overflow-hidden border border-slate-200">
+      
+      <!-- HEADER MODAL -->
+      <div class="bg-gradient-to-r from-slate-900 to-[#7F1424] text-white px-4 sm:px-6 py-3.5 flex justify-between items-center shrink-0 border-b border-[#A51C30]">
         <div>
-          <h3 class="font-bold text-sm tracking-tight">Chỉnh sửa Toàn bộ Nội dung Text tổng hợp của Bài đăng</h3>
-          <p class="text-[11px] text-slate-400">Xem và sửa text của tất cả các file trước khi lưu chính thức</p>
+          <h3 class="font-extrabold text-sm sm:text-base tracking-tight flex items-center gap-2">
+            <span>✏️ Khung nhập & chỉnh sửa toàn bộ văn bản của bài đăng</span>
+          </h3>
+          <p class="text-[11px] text-slate-300">Tự động lưu tức thì khi gõ phím • Chỉ sử dụng văn bản do bạn nhập (hủy bỏ hoàn toàn text tự trích xuất)</p>
         </div>
-        <button type="button" onclick="window.closeEditAllTextModal()" class="text-slate-400 hover:text-white text-2xl font-bold leading-none cursor-pointer">&times;</button>
+        <button type="button" onclick="window.closeEditAllTextModal()" class="text-slate-300 hover:text-white text-2xl font-bold leading-none cursor-pointer">&times;</button>
       </div>
-      <div class="p-4 flex-1 flex flex-col overflow-hidden space-y-2 bg-slate-50">
-        <div class="text-[11px] text-amber-900 bg-amber-50 border border-amber-300 p-2.5 rounded-lg leading-relaxed">
-          💡 Bạn có thể sửa trực tiếp nội dung trích xuất. Hãy giữ nguyên các thẻ <code>[Tệp:...]</code>, <code>[Trang X]</code> để hệ thống nhảy đúng vị trí trang.
+
+      <!-- NỘI DUNG NHẬP TEXT MỞ RỘNG GẤP 3 CHIỀU CAO -->
+      <div class="p-3 sm:p-5 flex-1 flex flex-col overflow-hidden space-y-2 bg-slate-50">
+        <div class="text-[11px] text-amber-900 bg-amber-50 border border-amber-300 p-2.5 rounded-lg flex items-center justify-between gap-2 shrink-0">
+          <span>💡 <strong>Cơ chế tự động lưu:</strong> Bạn có thể gõ hoặc dán (Ctrl + V) toàn bộ văn bản vào đây. Hệ thống sẽ tự động lưu ngay lập tức và chỉ giữ lại văn bản của bạn để tra cứu.</span>
+          <span id="editAllAutoSaveIndicator" class="text-[11px] text-emerald-700 font-extrabold bg-emerald-50 border border-emerald-300 px-2 py-0.5 rounded-md shrink-0 whitespace-nowrap">✓ Đã tự động lưu</span>
         </div>
-        <textarea id="editAllTextarea" class="w-full flex-1 border border-slate-300 bg-white rounded-lg p-3 text-xs leading-relaxed focus:ring-2 focus:ring-amber-200 focus:border-amber-500 outline-none resize-none font-mono"></textarea>
+        <textarea id="editAllTextarea" placeholder="Nhập hoặc dán toàn bộ nội dung văn bản chuẩn hóa của bài đăng vào đây (hệ thống sẽ tự động lưu từng ký tự bạn nhập)..." class="w-full flex-1 border border-slate-300 bg-white rounded-xl p-4 text-xs sm:text-sm leading-relaxed focus:ring-2 focus:ring-[#A51C30]/20 focus:border-[#A51C30] outline-none resize-none font-mono text-slate-900 shadow-inner"></textarea>
       </div>
-      <div class="px-4 py-3 bg-white border-t border-slate-200 flex justify-end gap-2 shrink-0">
-        <button type="button" onclick="window.closeEditAllTextModal()" class="h-8 px-3 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-semibold cursor-pointer">Hủy</button>
-        <button type="button" onclick="window.saveEditAllTextModal()" class="h-8 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm cursor-pointer">Xác nhận cập nhật</button>
+
+      <!-- FOOTER: BỎ NÚT XÁC NHẬN CẬP NHẬT RƯỜM RÀ, CHỈ CẦN NÚT ĐÓNG THANH LỊCH -->
+      <div class="px-4 sm:px-6 py-3 bg-white border-t border-slate-200 flex justify-between items-center shrink-0">
+        <span class="text-xs text-slate-500 italic">Văn bản này sẽ được sử dụng 100% để tra cứu từ khóa cho bài đăng.</span>
+        <button type="button" onclick="window.closeEditAllTextModal()" class="h-9 px-6 rounded-lg bg-[#A51C30] hover:bg-[#801424] active:bg-[#600e1a] text-white text-xs font-bold shadow-sm transition cursor-pointer">
+          Đóng / Hoàn tất
+        </button>
       </div>
+
     </div>
   </div>
 
