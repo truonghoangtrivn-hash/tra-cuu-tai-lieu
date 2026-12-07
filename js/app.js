@@ -11,9 +11,9 @@
 //    - "tai_lieu_settings" (lưu danh mục folders_list và tags_list)
 // 3. KHÔNG BAO GIỜ XÓA BẢNG "tai_lieu_file_chunks" KHI CHỈNH SỬA BÀI ĐĂNG.
 //    Phải luôn giữ nguyên mã liên kết `docGroupId` và `fileId` của tệp cũ.
-// 4. LUÔN CHẠY BỘ KIỂM TRA AN TOÀN DỮ LIỆU (`verifyDataSafetyBeforeSave` &
-//    `runStartupDataHealthCheck`) ĐỂ CẢNH BÁO NGƯỜI DÙNG VÀ ĐƯA RA GIẢI PHÁP
-//    LỰA CHỌN NẾU PHÁT HIỆN NGUY CƠ HỤT CHỮ HOẶC MẤT LIÊN KẾT TỆP CŨ.
+// 4. NÂNG CẤP MỚI: TÙY CHỌN "CHỈ DÙNG VĂN BẢN NHẬP TAY" (skipFileOcrCheckbox):
+//    - Khi bật tùy chọn này: Bỏ qua 100% bước quét OCR tệp đính kèm (nạp file siêu tốc 1s).
+//    - Khi lưu: Chỉ lấy duy nhất văn bản do người dùng nhập/dán, dọn sạch 100% text OCR lỗi.
 // 5. KHI CẬP NHẬT BÀI ĐĂNG: PHẢI GHI DỮ LIỆU MỚI THÀNH CÔNG 100% TRƯỚC,
 //    SAU ĐÓ MỚI ĐƯỢC XÓA BẢN GHI CŨ (WRITE-FIRST, DELETE-OLD-AFTER-SUCCESS).
 // ============================================================================
@@ -49,7 +49,7 @@ import {
   scrollToRawPageAnchor, fetchAttachedFileBinary 
 } from "./viewer.js";
 
-import "./drawing.js"; // Nạp bộ công cụ bút vẽ, khoanh hộp, Undo/Redo
+import "./drawing.js";
 
 import { setupTextSelectionListener } from "./notes.js";
 
@@ -73,6 +73,7 @@ const folderTreeContainer = document.getElementById('folderTreeContainer');
 const docCategorySelect = document.getElementById('docCategorySelect');
 const docTagSelect = document.getElementById('docTagSelect');
 const totalDocsCountBadge = document.getElementById('totalDocsCountBadge');
+const skipFileOcrCheckbox = document.getElementById('skipFileOcrCheckbox');
 
 document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
 
@@ -489,6 +490,7 @@ export function renderUploadQueueUI() {
   const countEl = document.getElementById('selectedFilesCount');
   const totalSizeBadge = document.getElementById('queueTotalSizeBadge');
   const footerSummary = document.getElementById('uploadSummaryFooter');
+  const isSkipOcrActive = Boolean(skipFileOcrCheckbox?.checked);
 
   if (!sec || !listEl) return;
   if (state.uploadFilesQueue.length === 0) {
@@ -517,7 +519,9 @@ export function renderUploadQueueUI() {
     let statusBadgeHtml = `<span class="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded font-bold">${escapeHtml(item.statusMsg || 'Đang xử lý...')}</span>`;
     
     if (isDone) {
-      if (userManualFullTextOverride !== null) {
+      if (isSkipOcrActive) {
+        statusBadgeHtml = `<span class="text-[10px] text-rose-800 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded font-bold">⚡ Đã bỏ qua OCR (Chỉ dùng text nhập tay)</span>`;
+      } else if (userManualFullTextOverride !== null) {
         statusBadgeHtml = `<span class="text-[10px] text-sky-800 bg-sky-50 border border-sky-300 px-2 py-0.5 rounded font-bold">✏️ Đã thay bằng văn bản nhập tay</span>`;
       } else if (charLen > 0) {
         statusBadgeHtml = `<span class="text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded font-bold">✅ Đã trích xuất (${charLen.toLocaleString()} ký tự)</span>`;
@@ -529,12 +533,12 @@ export function renderUploadQueueUI() {
       statusBadgeHtml = `<span class="text-[10px] text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded font-bold">❌ ${escapeHtml(item.statusMsg || 'Lỗi')}</span>`;
     }
 
-    const reExtractBtnHtml = (item.isExisting && !isProc)
+    const reExtractBtnHtml = (item.isExisting && !isProc && !isSkipOcrActive)
       ? `<button type="button" onclick="window.reExtractExistingFileFromCloud(${idx})" class="h-6 px-2 rounded ${charLen === 0 ? 'bg-sky-600 hover:bg-sky-500 text-white font-extrabold shadow-sm animate-pulse' : 'bg-slate-100 hover:bg-sky-50 text-sky-700 border border-slate-300 font-semibold'} text-[10px] flex items-center gap-1 cursor-pointer transition" title="Tự động tải tệp gốc trên đám mây và quét lại toàn bộ chữ">🔄 Quét lại chữ</button>`
       : '';
 
     return `
-      <div class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 p-2 rounded-lg border ${charLen === 0 && isDone && userManualFullTextOverride === null ? 'border-rose-300 bg-rose-50/30' : 'border-slate-200 bg-white'} text-xs">
+      <div class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 p-2 rounded-lg border ${charLen === 0 && isDone && userManualFullTextOverride === null && !isSkipOcrActive ? 'border-rose-300 bg-rose-50/30' : 'border-slate-200 bg-white'} text-xs">
         <div class="flex items-center gap-2 min-w-0 flex-1">
           ${getFileBadgeMini(item.type)}
           <span class="font-medium text-slate-800 truncate" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</span>
@@ -549,12 +553,28 @@ export function renderUploadQueueUI() {
   }).join('');
 
   if (footerSummary) {
-    if (userManualFullTextOverride !== null) {
+    if (isSkipOcrActive) {
+      footerSummary.innerHTML = `<span class="text-[#A51C30] font-bold">⚡ Đang bật: Chỉ sử dụng văn bản nhập tay (Bỏ qua 100% tự quét OCR tệp đính kèm)</span>`;
+    } else if (userManualFullTextOverride !== null) {
       footerSummary.innerHTML = `<span class="text-sky-700 font-bold">✏️ Đang sử dụng 100% văn bản do bạn nhập (${userManualFullTextOverride.length.toLocaleString()} ký tự)</span>`;
     } else {
       footerSummary.textContent = anyProcessing ? "Đang trích xuất dữ liệu các tệp đính kèm..." : `Đã sẵn sàng lưu ${state.uploadFilesQueue.length} tệp đính kèm`;
     }
   }
+}
+
+// Lắng nghe sự kiện bật/tắt checkbox Bỏ qua OCR tệp đính kèm
+if (skipFileOcrCheckbox) {
+  skipFileOcrCheckbox.addEventListener('change', () => {
+    if (skipFileOcrCheckbox.checked) {
+      // Hủy bỏ toàn bộ text OCR tự động của tệp trong hàng đợi
+      state.uploadFilesQueue.forEach(f => {
+        f.extractedText = "";
+        f.statusMsg = "Bỏ qua OCR (Dùng text nhập tay)";
+      });
+    }
+    renderUploadQueueUI();
+  });
 }
 
 // 8. Quét lại chữ trực tiếp từ tệp gốc đang nằm trên đám mây
@@ -614,7 +634,8 @@ window.reExtractExistingFileFromCloud = async (idx) => {
     itemObj.extractedText = (textResult || "").trim();
     itemObj.status = "done";
     itemObj.statusMsg = "Hoàn tất";
-    userManualFullTextOverride = null; // Khôi phục lại chế độ trích xuất tự động
+    userManualFullTextOverride = null;
+    if (skipFileOcrCheckbox) skipFileOcrCheckbox.checked = false;
   } catch (err) {
     if (mySession !== state.activeUploadSessionId) return;
     itemObj.status = "error";
@@ -635,6 +656,7 @@ window.removeUploadFileFromQueue = (idx) => {
   renderUploadQueueUI();
 };
 
+// Lắng nghe chọn file: NẾU BẬT TÙY CHỌN "CHỈ DÙNG TEXT NHẬP TAY" THÌ BỎ QUA 100% TIẾN TRÌNH QUÉT OCR
 if (fileInput) {
   fileInput.addEventListener('change', async (e) => {
     if (!isAdmin()) return;
@@ -643,13 +665,15 @@ if (fileInput) {
     e.target.value = "";
 
     const mySession = state.activeUploadSessionId;
+    const shouldSkipOcr = Boolean(skipFileOcrCheckbox?.checked);
 
     for (const file of files) {
       const ext = file.name.split('.').pop().toLowerCase();
       const itemObj = {
         fileId: "f_" + Date.now() + "_" + Math.random().toString(36).substring(2, 7),
         file, name: file.name, size: file.size, type: ext.toUpperCase(),
-        base64Full: "", extractedText: "", status: "processing", statusMsg: "Đang đọc tệp..."
+        base64Full: "", extractedText: "", status: "processing", 
+        statusMsg: shouldSkipOcr ? "Đang nạp tệp gốc..." : "Đang đọc tệp..."
       };
       state.uploadFilesQueue.push(itemObj);
       renderUploadQueueUI();
@@ -657,6 +681,15 @@ if (fileInput) {
       try {
         itemObj.base64Full = await readFileAsDataURL(file);
         if (mySession !== state.activeUploadSessionId) return;
+
+        // NẾU BẬT TÙY CHỌN: TẢI TỆP GỐC SIÊU TỐC TRONG 1 GIÂY VÀ BỎ QUA QUÉT OCR!
+        if (shouldSkipOcr) {
+          itemObj.extractedText = "";
+          itemObj.status = "done";
+          itemObj.statusMsg = "Đã nạp tệp gốc (Bỏ qua OCR)";
+          renderUploadQueueUI();
+          continue;
+        }
 
         let textResult = "";
         const onProgress = (msg) => {
@@ -752,26 +785,32 @@ function buildMergedQueueText() {
   }
   let combined = "";
   const directNote = cleanAndNormalizeVietnameseText(docContent ? docContent.value.trim() : "");
+  const isSkipOcrActive = Boolean(skipFileOcrCheckbox?.checked);
+
   if (directNote) {
-    combined += `[Ghi chú văn bản]\n${directNote}\n\n`;
+    combined += isSkipOcrActive ? directNote : `[Ghi chú văn bản]\n${directNote}\n\n`;
   }
-  state.uploadFilesQueue.forEach(f => {
-    if (f.extractedText) {
-      const lines = f.extractedText.split('\n');
-      let tagged = "";
-      lines.forEach(l => {
-        const sub = l.match(/^\[(Trang \d+|Sheet:[^\]]+)\]/i);
-        if (sub) tagged += `[Tệp: ${f.name} - ${sub[1]}]\n`;
-        else tagged += l + "\n";
-      });
-      if (!/^\[Tệp:/i.test(tagged.trim())) tagged = `[Tệp: ${f.name}]\n` + tagged;
-      combined += tagged.trim() + "\n\n";
-    }
-  });
+
+  // NẾU BẬT TÙY CHỌN: HỦY BỎ 100% TEXT TỰ ĐỘNG CỦA CÁC FILE TRONG HÀNG ĐỢI
+  if (!isSkipOcrActive) {
+    state.uploadFilesQueue.forEach(f => {
+      if (f.extractedText) {
+        const lines = f.extractedText.split('\n');
+        let tagged = "";
+        lines.forEach(l => {
+          const sub = l.match(/^\[(Trang \d+|Sheet:[^\]]+)\]/i);
+          if (sub) tagged += `[Tệp: ${f.name} - ${sub[1]}]\n`;
+          else tagged += l + "\n";
+        });
+        if (!/^\[Tệp:/i.test(tagged.trim())) tagged = `[Tệp: ${f.name}]\n` + tagged;
+        combined += tagged.trim() + "\n\n";
+      }
+    });
+  }
   return combined.trim();
 }
 
-// 9. CỬA SỔ SỬA TOÀN BỘ TEXT TỔNG HỢP: TỰ ĐỘNG LƯU TỨC THÌ & HỦY BỎ 100% TEXT TỰ TRÍCH XUẤT
+// 9. Cửa sổ sửa toàn bộ text tổng hợp
 window.openEditAllExtractedTextModal = () => {
   if (!isAdmin()) return;
   const m = document.getElementById('editAllTextModal');
@@ -818,7 +857,6 @@ if (editAllTaEl) {
     clearTimeout(autoSaveTimer);
     autoSaveTimer = setTimeout(() => {
       const typedText = editAllTaEl.value;
-      // Ghi đè 100% bằng văn bản người dùng nhập
       userManualFullTextOverride = typedText;
 
       // Hủy bỏ toàn bộ text tự động trích xuất từ các file
@@ -826,7 +864,6 @@ if (editAllTaEl) {
         f.extractedText = "";
       });
 
-      // Nếu người dùng nhập vào đây, xóa ô text nhỏ bên ngoài để tránh trùng lặp
       if (docContent) {
         docContent.value = "";
         if (charCount) charCount.textContent = "0 ký tự";
@@ -842,7 +879,7 @@ if (editAllTaEl) {
   });
 }
 
-// 10. Mở cửa sổ Sửa bài đăng
+// 10. Mở cửa sổ Sửa bài đăng (TỰ ĐỘNG NHẬN DIỆN NẾU BÀI ĐĂNG CÓ VĂN BẢN DÁN THÌ TỰ BẬT CHẾ ĐỘ ƯU TIÊN)
 window.openEditPostModal = async (docId) => {
   if (!isAdmin() || !docId) return;
   const item = state.allDocuments.find(x => x.id === docId);
@@ -856,7 +893,7 @@ window.openEditPostModal = async (docId) => {
   const mainHeading = document.getElementById('uploadModalMainHeading');
   const subHeading = document.getElementById('uploadModalSubHeading');
   if (mainHeading) mainHeading.textContent = `✏️ Chỉnh sửa Bài đăng: "${item.title}"`;
-  if (subHeading) subHeading.textContent = "Thêm/bớt tệp đính kèm, quét lại chữ từ đám mây hoặc cập nhật Thẻ nghiệp vụ";
+  if (subHeading) subHeading.textContent = "Thêm/bớt tệp đính kèm, cập nhật văn bản nhập tay hoặc chỉnh sửa Thẻ nghiệp vụ";
   if (saveBtn) saveBtn.textContent = "Lưu thay đổi bài đăng";
 
   if (docTitle) docTitle.value = item.title;
@@ -867,6 +904,11 @@ window.openEditPostModal = async (docId) => {
   if (docContent) {
     docContent.value = notePage ? notePage.rawText.trim() : "";
     if (charCount) charCount.textContent = `${docContent.value.length.toLocaleString()} ký tự`;
+  }
+
+  // Tự động kiểm tra: Nếu bài đăng này đã có văn bản dán trực tiếp, tự động bật tùy chọn "Chỉ dùng văn bản nhập tay"
+  if (skipFileOcrCheckbox) {
+    skipFileOcrCheckbox.checked = Boolean(notePage && notePage.rawText.trim());
   }
 
   const revCb = document.getElementById('uploadMarkReviewedCheckbox');
@@ -895,7 +937,10 @@ window.openEditPostModal = async (docId) => {
     return {
       fileId: f.fileId, name: f.fileName, size: f.fileSize || 0, type: f.fileType || "PDF",
       totalChunks: f.totalChunks || 0,
-      base64Full: "", isExisting: true, extractedText: pTexts, status: "done", statusMsg: "Tệp hiện có trên đám mây"
+      base64Full: "", isExisting: true, 
+      extractedText: (skipFileOcrCheckbox && skipFileOcrCheckbox.checked) ? "" : pTexts, 
+      status: "done", 
+      statusMsg: (skipFileOcrCheckbox && skipFileOcrCheckbox.checked) ? "Bỏ qua OCR (Dùng text nhập tay)" : "Tệp hiện có trên đám mây"
     };
   });
 
@@ -915,6 +960,7 @@ function resetUploadFormFields() {
   if (docTitle) docTitle.value = ""; 
   if (docContent) docContent.value = ""; 
   if (fileInput) fileInput.value = "";
+  if (skipFileOcrCheckbox) skipFileOcrCheckbox.checked = false;
   state.uploadFilesQueue = [];
   const uTxt = document.getElementById('uploadTxtFileInput'); 
   if (uTxt) uTxt.value = "";
@@ -968,8 +1014,8 @@ function verifyDataSafetyBeforeSave(existingDoc, newCombinedContent) {
     return { action: 'PROCEED', finalContent: newCombinedContent };
   }
 
-  // Nếu người dùng đã chủ động vào khung sửa toàn bộ text và tự gõ thì ưu tiên 100% cho người dùng
-  if (userManualFullTextOverride !== null) {
+  // Nếu người dùng đã chủ động bật "Chỉ dùng văn bản nhập tay" hoặc sửa text thì ưu tiên 100% cho người dùng
+  if (userManualFullTextOverride !== null || Boolean(skipFileOcrCheckbox?.checked)) {
     return { action: 'PROCEED', finalContent: newCombinedContent };
   }
 
@@ -1002,7 +1048,7 @@ function verifyDataSafetyBeforeSave(existingDoc, newCombinedContent) {
   return { action: 'PROCEED', finalContent: newCombinedContent };
 }
 
-// 12. Lưu bài đăng lên Firestore đám mây
+// 12. Lưu bài đăng lên Firestore đám mây (HỖ TRỢ LOẠI BỎ 100% TEXT OCR TRÙNG LẶP KHI CHỌN CHỈ DÙNG TEXT NHẬP TAY)
 if (saveBtn) {
   saveBtn.addEventListener('click', async () => {
     if (!isAdmin()) return;
@@ -1011,6 +1057,7 @@ if (saveBtn) {
     const category = docCategorySelect ? (docCategorySelect.value || "Tài liệu chung") : "Tài liệu chung";
     const tag = docTagSelect ? (docTagSelect.value || "Thông báo nghiệp vụ") : "Thông báo nghiệp vụ";
     const isReviewed = Boolean(document.getElementById('uploadMarkReviewedCheckbox')?.checked);
+    const isSkipOcrActive = Boolean(skipFileOcrCheckbox?.checked);
 
     if (state.uploadFilesQueue.length === 0 && !directNote && !userManualFullTextOverride) {
       alert("Vui lòng đính kèm ít nhất một tệp tài liệu hoặc nhập nội dung văn bản trực tiếp trước khi lưu!");
@@ -1024,11 +1071,17 @@ if (saveBtn) {
     const isEditing = Boolean(state.editingPostDocId);
     const existingDoc = isEditing ? state.allDocuments.find(x => x.id === state.editingPostDocId) : null;
 
-    // Tổng hợp văn bản lưu: NẾU NGƯỜI DÙNG NHẬP THỦ CÔNG THÌ LẤY 100% TEXT ĐÓ (HỦY BỎ HOÀN TOÀN TEXT TỰ TRÍCH XUẤT)
+    // TỔNG HỢP VĂN BẢN LƯU: NẾU BẬT "CHỈ DÙNG TEXT NHẬP TAY" -> BỎ QUA 100% TEXT TỰ QUÉT CỦA FILE!
     let combinedFullContent = "";
     if (userManualFullTextOverride !== null) {
       combinedFullContent = cleanAndNormalizeVietnameseText(userManualFullTextOverride.trim());
+    } else if (isSkipOcrActive) {
+      // Chỉ lưu văn bản do người dùng nhập/dán, dọn sạch 100% rác OCR của các file đính kèm!
+      if (directNote) {
+        combinedFullContent = directNote;
+      }
     } else {
+      // Chế độ thông thường: kết hợp ghi chú văn bản + text trích xuất từ tệp
       if (directNote) {
         combinedFullContent += `[Ghi chú văn bản]\n${directNote}\n\n`;
       }
