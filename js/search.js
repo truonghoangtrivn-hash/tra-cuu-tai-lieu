@@ -1,9 +1,9 @@
 // ========================================================
 // FILE: js/search.js
-// BƯỚC 2: TINH GỌN TOÀN DIỆN THẺ KẾT QUẢ THEO CHUẨN HARVARD LIBRARY
-// 1. Loại bỏ toàn bộ text và nút dư thừa: Bỏ "📎 X tệp", bỏ "X vị trí", bỏ "Sửa bài", bỏ nút tải "📥"
-// 2. Góc phải chỉ giữ lại duy nhất số trang thanh lịch: [Trang X]
-// 3. Tối giản màu sắc: Tông màu than chì, xám đá và đỏ trầm Harvard sang trọng, chuyên nghiệp
+// BƯỚC 3: HỖ TRỢ HIỂN THỊ ĐA THẺ (MULTI-TAGS) TRÊN KẾT QUẢ & LỌC CHUẨN XÁC
+// 1. Hiển thị tất cả các Thẻ nghiệp vụ được gắn trên mỗi bài đăng (xếp hàng ngang tinh tế)
+// 2. Thuật toán lọc thông minh: Bấm vào bất kỳ thẻ nào thì các bài đăng có chứa thẻ đó đều hiện ra
+// 3. Giữ trọn vẹn phong cách tối giản Harvard Library & trích đoạn trọn câu (Smart Snippet)
 // ========================================================
 
 import { 
@@ -22,7 +22,7 @@ import {
   highlightBothKeywordsInPlainText, debounce 
 } from "./search-engine.js";
 
-// 1. Huy hiệu Thẻ nghiệp vụ tối giản chuẩn học thuật Harvard (Không lòe loẹt)
+// 1. Huy hiệu Thẻ nghiệp vụ tối giản chuẩn học thuật Harvard
 export function getTagBadgeMini(tagName) {
   if (!tagName) return "";
   const t = tagName.toLowerCase();
@@ -38,7 +38,7 @@ export function getTagBadgeMini(tagName) {
   return `<span class="text-[10px] font-bold text-slate-600 bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-md shrink-0">${escapeHtml(tagName)}</span>`;
 }
 
-// 2. Dựng hàng nút bấm Lọc thẻ 1 chạm (Tối giản phong cách Harvard)
+// 2. Dựng hàng nút bấm Lọc thẻ 1 chạm (Harvard Facet Pills)
 export function renderTagFilterPills() {
   const container = document.getElementById('dynamicTagsList');
   const btnAll = document.getElementById('tagBtn-ALL');
@@ -96,10 +96,9 @@ window.promptCreateTag = async (fromUploadModal = false) => {
   }
 
   renderTagFilterPills();
-  if (window.updateUploadTagDropdown) window.updateUploadTagDropdown(cleanName);
-  if (fromUploadModal) {
-    const sel = document.getElementById('docTagSelect');
-    if (sel) sel.value = cleanName;
+  if (window.updateUploadTagDropdown) window.updateUploadTagDropdown();
+  if (fromUploadModal && window.toggleUploadTagSelection) {
+    window.toggleUploadTagSelection(cleanName);
   }
 };
 
@@ -228,7 +227,7 @@ export function buildProximitySnippetHtml(bestMatch, kw1, kw2) {
   return highlightBothKeywordsInPlainText(rawSnippet, kw1, kw2, true);
 }
 
-// 9. Thuật toán tra cứu 2 từ khóa kết hợp
+// 9. Thuật toán tra cứu 2 từ khóa kết hợp (HỖ TRỢ ĐA THẺ - MULTI-TAGS FILTER)
 export function performSearch() {
   if (!auth.currentUser) return;
   const searchInput1 = document.getElementById('searchInput1');
@@ -264,9 +263,13 @@ export function performSearch() {
       return; 
     }
 
+    // BỘ LỌC ĐA THẺ THÔNG MINH: Bất kỳ bài nào có chứa Thẻ đang chọn trong danh sách tags[] đều được giữ lại
     const filteredDocs = state.allDocuments.filter(d => {
       const matchFolder = (state.currentSelectedFolder === "ALL" || (d.category || "Tài liệu chung") === state.currentSelectedFolder);
-      const matchTag = (state.currentSelectedTag === "ALL" || (d.tag || "Thông báo nghiệp vụ") === state.currentSelectedTag);
+      const docTagsList = Array.isArray(d.tags) && d.tags.length > 0 
+        ? d.tags 
+        : (d.tag ? [d.tag] : ["Thông báo nghiệp vụ"]);
+      const matchTag = (state.currentSelectedTag === "ALL" || docTagsList.includes(state.currentSelectedTag));
       return matchFolder && matchTag;
     });
 
@@ -456,7 +459,7 @@ export function performSearch() {
 
 window.performSearch = performSearch;
 
-// 10. THẺ KẾT QUẢ TỐI GIẢN CHUẨN HARVARD LIBRARY (LOẠI BỎ TOÀN BỘ TEXT & NÚT DƯ THỪA)
+// 10. THẺ KẾT QUẢ TỐI GIẢN CHUẨN HARVARD (HIỂN THỊ ĐẦY ĐỦ CÁC THẺ NGHIỆP VỤ ĐƯỢC GẮN)
 export function renderCompactDocRowHtml(itemObj, rankIdx) {
   const { doc: d, isFuzzyCard, bestMatch } = itemObj;
   const bestPageNum = bestMatch ? bestMatch.pageNum : 1;
@@ -477,6 +480,12 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
 
   const targetFileObj = (d.filesList || []).find(f => f.fileName === bestMatch?.pageObj?.fileName) || (d.filesList ? d.filesList[0] : null);
   const targetFileId = targetFileObj ? targetFileObj.fileId : '';
+
+  // HIỂN THỊ TẤT CẢ CÁC THẺ NGHIỆP VỤ ĐƯỢC GẮN TRÊN BÀI ĐĂNG (NẾU CÓ NHIỀU THẺ THÌ HIỂN THỊ ĐỦ)
+  const docTags = Array.isArray(d.tags) && d.tags.length > 0 
+    ? d.tags 
+    : (d.tag ? [d.tag] : ["Thông báo nghiệp vụ"]);
+  const allTagsBadgesHtml = docTags.map(t => getTagBadgeMini(t)).join('');
 
   const directNotePage = (d.indexedPages || []).find(p => p.isNote);
   let noteBoxHtml = "";
@@ -517,7 +526,7 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
       <div class="flex items-center justify-between gap-3">
         <div class="flex items-center gap-2 min-w-0 flex-1 flex-wrap">
           <span class="text-xs font-bold text-slate-400 shrink-0">#${rankIdx + 1}</span>
-          <div class="shrink-0">${getTagBadgeMini(d.tag)}</div>
+          <div class="flex items-center gap-1 shrink-0 flex-wrap">${allTagsBadgesHtml}</div>
           <span class="font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded text-[11px] sm:text-xs shrink-0">${escapeHtml(folderName)}</span>
           <span class="text-slate-300 font-bold shrink-0">/</span>
           <span class="font-bold text-slate-900 group-hover:text-[#A51C30] text-sm sm:text-base break-words transition min-w-[140px] flex-1 tracking-tight">${escapeHtml(d.title)}</span>
