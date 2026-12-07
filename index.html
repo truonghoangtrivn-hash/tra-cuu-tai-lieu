@@ -30,7 +30,7 @@
           </svg>
         </div>
         <h2 class="text-xl font-extrabold text-slate-900 tracking-tight">ĐĂNG NHẬP HỆ THỐNG</h2>
-        <p class="text-xs text-slate-500 font-medium">LƯU TRỮ TÀI LIỆU & TRA CỨU NGHIỆP VỤ</p>
+        <p class="text-xs text-slate-500 font-medium">LƯU TRỮ TÀI LIỆU & TRA CỨU</p>
       </div>
 
       <form id="loginForm" onsubmit="event.preventDefault(); if(window.handleLoginSubmit){window.handleLoginSubmit(event);}else{var b=document.getElementById('loginErrorBox');b.textContent='Đang khởi tạo kết nối...';b.classList.remove('hidden');}" class="space-y-4">
@@ -48,21 +48,18 @@
     </div>
   </div>
 
-  <!-- HEADER CHÍNH (HARVARD CRIMSON ACADEMIC STYLE) -->
+  <!-- HEADER CHÍNH (TỐI GIẢN CHUẨN HARVARD, TRÀN RỘNG TOÀN DIỆN) -->
   <header class="harvard-header text-white sticky top-0 z-30 shadow-md viewer-fixed-bar">
-    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 sm:py-0 sm:h-16 flex flex-wrap justify-between items-center gap-2">
+    <div class="w-full max-w-[1680px] mx-auto px-4 sm:px-8 py-2.5 sm:py-0 sm:h-16 flex flex-wrap justify-between items-center gap-2">
       <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
         <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#A51C30] flex items-center justify-center shadow-md ring-1 ring-white/20 shrink-0">
           <svg class="w-4 h-4 sm:w-5 sm:h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253m0-13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path>
           </svg>
         </div>
-        <div>
-          <h1 class="text-sm sm:text-lg font-extrabold tracking-tight text-white truncate flex items-center gap-2">
-            <span>LƯU TRỮ TÀI LIỆU & TRA CỨU</span>
-          </h1>
-          <p class="hidden sm:block text-[10px] text-slate-300 font-medium tracking-wider uppercase">Trung tâm Tra cứu & Điều hành Nghiệp vụ Bay</p>
-        </div>
+        <h1 class="text-sm sm:text-lg font-extrabold tracking-tight text-white truncate">
+          LƯU TRỮ TÀI LIỆU & TRA CỨU
+        </h1>
       </div>
 
       <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap justify-end ml-auto">
@@ -77,10 +74,11 @@
     </div>
   </header>
 
-  <!-- BỐ CỤC CHÍNH (HARVARD LAYOUT) -->
-  <main class="max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 flex-1">
-    <!-- CỘT DANH MỤC THƯ MỤC (ARCHIVAL CATALOG SIDEBAR) -->
-    <aside class="lg:col-span-4 harvard-sidebar-card rounded-xl flex flex-col lg:h-[calc(100vh-112px)] lg:sticky lg:top-20 overflow-hidden order-2 lg:order-1">
+  <!-- BỐ CỤC CHÍNH (TRÀN RỘNG MÀN HÌNH, TẬN DỤNG 100% DIỆN TÍCH 2 BÊN) -->
+  <main class="w-full max-w-[1680px] mx-auto px-3 sm:px-8 py-4 sm:py-6 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 flex-1">
+    
+    <!-- CỘT DANH MỤC THƯ MỤC -->
+    <aside class="lg:col-span-4 xl:col-span-3 harvard-sidebar-card rounded-xl flex flex-col lg:h-[calc(100vh-112px)] lg:sticky lg:top-20 overflow-hidden order-2 lg:order-1">
       <div class="px-3.5 sm:px-4 py-3 bg-slate-50/90 border-b border-slate-200 flex justify-between items-center gap-2">
         <div class="flex items-center gap-2 min-w-0">
           <span class="text-[#A51C30] font-bold text-sm">📁</span>
@@ -114,29 +112,25 @@
       </div>
     </aside>
 
-    <!-- CỘT TRA CỨU NGHIỆP VỤ (HARVARD HERO SEARCH CONSOLE) -->
-    <section class="lg:col-span-8 space-y-4 sm:space-y-5 order-1 lg:order-2">
-      <div class="harvard-search-card p-3.5 sm:p-5 rounded-xl space-y-3.5 sm:space-y-4">
-        <div class="flex flex-wrap justify-between items-start sm:items-center gap-2 border-b border-slate-100 pb-3">
-          <div>
-            <h2 class="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight uppercase flex items-center gap-2">
-              <span class="text-[#A51C30]">🔍</span>
-              <span>TRA CỨU NGHIỆP VỤ ĐIỀU HÀNH</span>
-            </h2>
-            <p id="activeFolderHeading" class="text-[11px] sm:text-xs text-slate-500 italic mt-0.5">Phạm vi tra cứu: Tất cả thư mục • Tự động gợi ý từ khóa & ưu tiên vị trí kết hợp gần nhau</p>
-          </div>
+    <!-- CỘT TRA CỨU NGHIỆP VỤ (RỘNG RÃI, THOÁNG ĐÃNG) -->
+    <section class="lg:col-span-8 xl:col-span-9 space-y-4 sm:space-y-5 order-1 lg:order-2">
+      <div class="harvard-search-card p-4 sm:p-5 rounded-xl space-y-3.5">
+        <div class="flex flex-wrap justify-between items-center gap-2 border-b border-slate-100 pb-3">
+          <h2 class="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight uppercase flex items-center gap-2">
+            <span class="text-[#A51C30]">🔍</span>
+            <span>TRA CỨU NGHIỆP VỤ</span>
+          </h2>
+          <!-- Giữ thẻ ẩn an toàn để JavaScript cập nhật trạng thái mà không sinh chữ rườm rà trên màn hình -->
+          <p id="activeFolderHeading" class="hidden"></p>
           <div class="flex items-center gap-2 flex-wrap">
-            <span id="resultCount" class="text-[11px] sm:text-xs font-semibold text-slate-600 bg-slate-100 px-2.5 sm:px-3 py-1 rounded-full">Nhập từ khóa để tra cứu</span>
+            <span id="resultCount" class="text-[11px] sm:text-xs font-semibold text-slate-600 bg-slate-100 px-3 py-1 rounded-full">Nhập từ khóa để tra cứu</span>
             <button type="button" onclick="window.clearSearchBox(0)" id="clearAllSearchBtn" class="hidden text-xs font-bold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 px-2.5 py-1 rounded-md transition cursor-pointer">Xóa bộ lọc</button>
           </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-3.5">
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between">
-              <span>Từ / cụm từ khóa 1</span>
-              <span class="text-[10px] text-slate-400 font-normal italic">Có gợi ý lịch sử</span>
-            </label>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Từ / cụm từ khóa 1</label>
             <div class="relative">
               <input type="text" id="searchInput1" list="searchHistoryList1" placeholder='Nhập cụm từ 1 (vd: thoát hiểm, vip 2)...' class="w-full border border-slate-300 rounded-lg pl-3.5 pr-8 py-2 text-base sm:text-sm text-slate-800 placeholder:italic placeholder:text-slate-400 focus:outline-none focus:border-[#A51C30] focus:ring-2 focus:ring-rose-100 transition">
               <datalist id="searchHistoryList1"></datalist>
@@ -144,10 +138,7 @@
             </div>
           </div>
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between">
-              <span>Từ / cụm từ khóa 2</span>
-              <span class="text-[10px] text-slate-400 font-normal italic">Có gợi ý lịch sử</span>
-            </label>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Từ / cụm từ khóa 2</label>
             <div class="relative">
               <input type="text" id="searchInput2" list="searchHistoryList2" placeholder='Nhập cụm từ 2 (vd: 15 tuổi, nâng hạng)...' class="w-full border border-slate-300 rounded-lg pl-3.5 pr-8 py-2 text-base sm:text-sm text-slate-800 placeholder:italic placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100 transition">
               <datalist id="searchHistoryList2"></datalist>
@@ -156,7 +147,7 @@
           </div>
         </div>
 
-        <!-- THANH LỌC THẺ NGHIỆP VỤ (HARVARD FACET PILLS) -->
+        <!-- THANH LỌC THẺ NGHIỆP VỤ 1 CHẠM -->
         <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-100 flex-wrap">
           <div class="flex items-center gap-1.5 flex-wrap min-w-0" id="tagFilterBar">
             <span class="text-xs font-bold text-slate-600 mr-1 flex items-center gap-1 shrink-0">
@@ -174,7 +165,7 @@
     </section>
   </main>
 
-  <!-- MODAL 1: ĐĂNG TẢI & CHỈNH SỬA BÀI ĐĂNG (HARVARD ACADEMIC DIALOG) -->
+  <!-- MODAL 1: ĐĂNG TẢI & CHỈNH SỬA BÀI ĐĂNG -->
   <div id="uploadModal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-[2px] hidden items-center justify-center p-3 sm:p-4 z-40">
     <div class="bg-white rounded-xl max-w-2xl w-full max-h-[94vh] flex flex-col shadow-2xl overflow-hidden border border-slate-200">
       <div class="bg-gradient-to-r from-slate-900 to-[#7F1424] text-white px-4 sm:px-5 py-3.5 flex justify-between items-center shrink-0 border-b border-[#A51C30]">
@@ -319,7 +310,7 @@
     </div>
   </div>
 
-  <!-- MODAL 3: TRÌNH XEM TÀI LIỆU GỐC & ĐA TỆP (HARVARD FULL-WIDTH VIEWER) -->
+  <!-- MODAL 3: TRÌNH XEM TÀI LIỆU GỐC & ĐA TỆP -->
   <div id="originalViewerModal" class="fixed inset-0 bg-slate-950/95 backdrop-blur-[3px] hidden items-center justify-center p-0 sm:p-3 z-50">
     <div class="bg-slate-900 sm:rounded-xl max-w-[1440px] w-full h-full sm:h-[96vh] flex flex-col shadow-2xl overflow-hidden border-0 sm:border sm:border-slate-700 relative">
       
