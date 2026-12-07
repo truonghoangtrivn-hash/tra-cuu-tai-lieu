@@ -1,10 +1,10 @@
 // ========================================================
 // FILE: js/folder-tree.js
-// BƯỚC 2: GỘP THẺ (TAG) VÀ THƯ MỤC THỐNG NHẤT Ở CỘT BÊN TRÁI
-// 1. Cây danh mục bên trái hiển thị trực tiếp theo danh sách Thẻ nghiệp vụ
-// 2. "Tài liệu chung" luôn nằm đầu bảng để chứa các bài chưa gắn thẻ
-// 3. Sức mạnh Đa Thẻ: 1 bài đăng có nhiều thẻ sẽ xuất hiện ở tất cả các thư mục thẻ tương ứng
-// 4. Kéo thả bài đăng vào thẻ nào sẽ tự động gán thẻ đó cho bài đăng
+// BƯỚC 3: ĐỒNG BỘ CÂY DANH MỤC ĐA THẺ & TÍNH NĂNG SỬA/XÓA THẺ
+// 1. Đồng bộ trạng thái sáng viền theo tập hợp Đa Thẻ đang chọn (isTagSelected)
+// 2. Nhấp vào mục bên trái sẽ chọn/bỏ chọn thẻ và đồng bộ ngay với hàng thẻ bên phải
+// 3. Nút [Sửa] và [Xóa] trên từng mục đồng bộ 100% với Firebase và cập nhật tất cả bài đăng
+// 4. Kéo thả bài đăng vào thẻ nào sẽ tự động gán thêm thẻ đó cho bài đăng
 // ========================================================
 
 import { 
@@ -12,7 +12,11 @@ import {
   escapeHtml, safeSetLocal, toVietnameseLowerNFC, removeAccents 
 } from "./firebase-config.js";
 
-import { state, isAdmin, updateCustomTags, setSelectedTag, setSelectedFolder } from "./state.js";
+import { 
+  state, isAdmin, updateCustomTags, isTagSelected, 
+  toggleSelectedTag, setSelectedFolder 
+} from "./state.js";
+
 import { buildPhraseMatcher } from "./search-engine.js";
 
 // 1. Tạo huy hiệu định dạng tệp (PDF, Word, Excel, Ảnh, Text)
@@ -43,7 +47,7 @@ export function renderPostFilesBadgePills(filesList) {
   return `<span class="text-[10px] font-extrabold text-[#A51C30] bg-rose-50 border border-rose-200 px-1.5 py-0.2 rounded shrink-0">📎 ${filesList.length}</span>`;
 }
 
-// 2. Lấy danh sách thẻ hiệu lực của bài đăng (Tương thích 100% với cả bài cũ lẫn bài mới)
+// 2. Lấy danh sách thẻ hiệu lực của bài đăng (Tương thích 100% bài cũ & bài mới)
 export function getDocEffectiveTags(d) {
   const rawTags = Array.isArray(d.tags) && d.tags.length > 0 
     ? d.tags 
@@ -52,7 +56,7 @@ export function getDocEffectiveTags(d) {
   return cleanTags.length > 0 ? cleanTags : ["Tài liệu chung"];
 }
 
-// 3. Lấy danh sách danh mục thống nhất (Tài liệu chung luôn đứng đầu, tiếp theo là các Thẻ)
+// 3. Lấy danh mục thống nhất (Tài liệu chung luôn đứng đầu bảng)
 export function getUnifiedCategoriesList() {
   const tagsWithoutDefault = (state.customTags || []).filter(t => t && t !== "Tài liệu chung");
   return ["Tài liệu chung", ...tagsWithoutDefault];
@@ -89,8 +93,8 @@ export function renderFolderTree() {
     const hasSearchMatchInFolder = matchedDocsInThisFolder.length > 0;
     const isOpen = state.openFoldersState.has(categoryName) || Boolean(filterMatcher) || hasSearchMatchInFolder;
     
-    // Thẻ/Thư mục đang được chọn để lọc
-    const isSelected = (state.currentSelectedFolder === categoryName) || (state.currentSelectedTag === categoryName);
+    // ĐỒNG BỘ ĐA THẺ: Sáng viền đỏ Crimson nếu thẻ này đang nằm trong tập hợp các thẻ được chọn
+    const isSelected = isTagSelected(categoryName);
 
     const folderBorderClass = hasSearchMatchInFolder 
       ? 'border-amber-400 bg-amber-50/25 shadow-sm ring-1 ring-amber-200/70' 
@@ -166,13 +170,13 @@ export function renderFolderTree() {
   folderTreeContainer.innerHTML = html || `<div class="text-xs text-slate-400 italic text-center py-8">Không tìm thấy bài đăng phù hợp.</div>`;
 }
 
-// 5. Tương tác đóng/mở thư mục & Đồng bộ chọn Thẻ lọc tra cứu
+// 5. Tương tác đóng/mở thư mục & Đồng bộ chọn Đa Thẻ
 window.clickFolderHeaderByIdx = (fIdx) => { 
   const categoriesList = getUnifiedCategoriesList();
   const categoryName = categoriesList[fIdx]; 
   if (!categoryName) return; 
 
-  if (state.openFoldersState.has(categoryName) && state.currentSelectedTag === categoryName) {
+  if (state.openFoldersState.has(categoryName) && isTagSelected(categoryName)) {
     state.openFoldersState.delete(categoryName); 
   } else {
     state.openFoldersState.add(categoryName); 
@@ -180,20 +184,20 @@ window.clickFolderHeaderByIdx = (fIdx) => {
   window.selectFolder(categoryName); 
 };
 
-// ĐỒNG BỘ 100%: Chọn thư mục bên trái đồng nghĩa với chọn Thẻ lọc tra cứu!
+// ĐỒNG BỘ 100%: Chọn thẻ bên trái sẽ bật/tắt thẻ đó trong tập hợp Đa Thẻ và đồng bộ sang hàng thẻ ngang
 window.selectFolder = (categoryName) => {
-  const targetTag = (categoryName === "ALL" || categoryName === "Tất cả") ? "ALL" : categoryName;
-  setSelectedFolder(targetTag);
-  setSelectedTag(targetTag);
+  const targetTag = (categoryName === "ALL" || categoryName === "Tất cả danh mục" || categoryName === "Tất cả") ? "ALL" : categoryName;
+  toggleSelectedTag(targetTag);
 
   const btnAll = document.getElementById('btnFolderAll');
   if (btnAll) {
-    btnAll.className = targetTag === 'ALL' 
+    const isAll = isTagSelected("ALL");
+    btnAll.className = isAll 
       ? 'font-extrabold text-[#A51C30] underline cursor-pointer py-0.5' 
       : 'font-semibold text-slate-600 hover:text-[#A51C30] hover:underline cursor-pointer py-0.5';
   }
 
-  // Đồng bộ sáng nút Thẻ ở thanh tra cứu phía trên
+  // Đồng bộ sáng/tắt các nút Thẻ ở thanh tra cứu phía trên
   if (window.renderTagFilterPills) {
     window.renderTagFilterPills();
   }
@@ -235,7 +239,7 @@ window.toggleMobileFolderTree = () => {
   }
 };
 
-// 6. Kéo thả bài đăng vào thẻ phân loại (Thêm thẻ đó vào danh sách thẻ của bài đăng)
+// 6. Kéo thả bài đăng vào thẻ phân loại (Tự động gán thêm thẻ đó vào bài đăng)
 window.onDocDragStart = (e, docId) => { 
   if (isAdmin()) e.dataTransfer.setData("text/plain", docId); 
 };
@@ -263,7 +267,7 @@ window.onFolderDropByIdx = async (e, el, fIdx) => {
   }
 };
 
-// 7. Đổi tên & Xóa Thẻ phân loại trực tiếp trên Cột danh mục
+// 7. Sửa tên & Xóa Thẻ phân loại (Đồng bộ 100% với hàm promptRenameTag / promptDeleteTag)
 window.promptRenameCategoryByIdx = async (fIdx) => {
   if (!isAdmin()) return;
   const categoriesList = getUnifiedCategoriesList();
@@ -273,36 +277,9 @@ window.promptRenameCategoryByIdx = async (fIdx) => {
     return;
   }
 
-  const name = prompt(`Đổi tên thẻ phân loại "${oldName}" thành:`, oldName);
-  if (!name || !name.trim() || name.trim() === oldName) return;
-  const newName = name.trim();
-
   const tagIdx = state.customTags.indexOf(oldName);
-  if (tagIdx !== -1) {
-    state.customTags[tagIdx] = newName;
-  } else {
-    state.customTags.push(newName);
-  }
-  updateCustomTags(state.customTags);
-
-  try {
-    await setDoc(tagConfigDocRef, { tags: state.customTags, updatedAt: Date.now() }, { merge: true });
-    // Cập nhật tất cả các bài đăng đang gắn thẻ cũ sang thẻ mới
-    for (const d of state.allDocuments) {
-      const docTags = getDocEffectiveTags(d);
-      if (docTags.includes(oldName)) {
-        const updatedTags = docTags.map(t => (t === oldName ? newName : t));
-        for (const docId of (d.allDocIds || [d.id])) {
-          await updateDoc(doc(db, "tai_lieu_trien_khai", docId), {
-            tag: updatedTags[0] || "Thông báo nghiệp vụ",
-            tags: updatedTags
-          });
-        }
-      }
-    }
-    if (window.loadDocuments) await window.loadDocuments();
-  } catch (err) {
-    alert("Lỗi khi đổi tên thẻ: " + err.message);
+  if (tagIdx !== -1 && window.promptRenameTag) {
+    await window.promptRenameTag(tagIdx);
   }
 };
 
@@ -316,8 +293,9 @@ window.promptDeleteCategoryByIdx = async (fIdx) => {
   }
 
   const tagIdx = state.customTags.indexOf(tagName);
-  if (tagIdx === -1) return;
-  await window.promptDeleteTag(tagIdx);
+  if (tagIdx !== -1 && window.promptDeleteTag) {
+    await window.promptDeleteTag(tagIdx);
+  }
 };
 
 // 8. Cửa sổ gán thẻ nhanh (Move Modal)
@@ -365,7 +343,6 @@ export async function executeMoveDocument(docId, targetCategory) {
   if (targetCategory === "Tài liệu chung") {
     updatedTags = ["Tài liệu chung"];
   } else {
-    // Thêm thẻ đích vào danh sách thẻ của bài đăng
     const tagSet = new Set(currentTags.filter(t => t !== "Tài liệu chung"));
     tagSet.add(targetCategory);
     updatedTags = Array.from(tagSet);
