@@ -1,9 +1,9 @@
 // ========================================================
 // FILE: js/search.js
-// BƯỚC 3: NÂNG CẤP THẺ KẾT QUẢ THEO PHONG CÁCH HỌC THUẬT HARVARD
-// - Thẻ bài đăng dạng Harvard Academic Archive Card (đổ bóng mờ tinh tế, viền đỏ Crimson sang trọng)
-// - Trích đoạn Smart Snippet dạng trích dẫn học thuật (Blockquote viền Crimson trang nhã)
-// - Giữ nguyên 100% thuật toán tìm kiếm kết hợp, khoảng cách từ khóa và bộ lọc Thẻ/Thư mục
+// BƯỚC 2: TINH GỌN TOÀN DIỆN THẺ KẾT QUẢ THEO CHUẨN HARVARD LIBRARY
+// 1. Loại bỏ toàn bộ text và nút dư thừa: Bỏ "📎 X tệp", bỏ "X vị trí", bỏ "Sửa bài", bỏ nút tải "📥"
+// 2. Góc phải chỉ giữ lại duy nhất số trang thanh lịch: [Trang X]
+// 3. Tối giản màu sắc: Tông màu than chì, xám đá và đỏ trầm Harvard sang trọng, chuyên nghiệp
 // ========================================================
 
 import { 
@@ -13,7 +13,7 @@ import {
 } from "./firebase-config.js";
 
 import { state, isAdmin, setSelectedTag, updateCustomTags } from "./state.js";
-import { renderFolderTree, renderPostFilesBadgePills, getFileBadgeMini } from "./folder-tree.js";
+import { renderFolderTree, getFileBadgeMini } from "./folder-tree.js";
 
 import { 
   STRICT_PROXIMITY_WORDS, buildPhraseMatcher, parseSearchBoxQuery, 
@@ -22,23 +22,23 @@ import {
   highlightBothKeywordsInPlainText, debounce 
 } from "./search-engine.js";
 
-// 1. Huy hiệu Thẻ nghiệp vụ phong cách Harvard Pills
+// 1. Huy hiệu Thẻ nghiệp vụ tối giản chuẩn học thuật Harvard (Không lòe loẹt)
 export function getTagBadgeMini(tagName) {
   if (!tagName) return "";
   const t = tagName.toLowerCase();
   if (t.includes('khẩn') || t.includes('hỏa tốc')) {
-    return `<span class="text-[10px] font-extrabold text-[#A51C30] bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full shrink-0 shadow-2xs">🔴 ${escapeHtml(tagName)}</span>`;
+    return `<span class="text-[10px] font-bold text-[#A51C30] bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md shrink-0">Chỉ đạo khẩn</span>`;
   }
   if (t.includes('sop') || t.includes('quy trình')) {
-    return `<span class="text-[10px] font-extrabold text-blue-800 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full shrink-0 shadow-2xs">🔵 ${escapeHtml(tagName)}</span>`;
+    return `<span class="text-[10px] font-bold text-slate-700 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md shrink-0">Quy trình SOP</span>`;
   }
   if (t.includes('checklist') || t.includes('tra nhanh')) {
-    return `<span class="text-[10px] font-extrabold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full shrink-0 shadow-2xs">🟡 ${escapeHtml(tagName)}</span>`;
+    return `<span class="text-[10px] font-bold text-slate-700 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md shrink-0">Checklist</span>`;
   }
-  return `<span class="text-[10px] font-bold text-slate-700 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full shrink-0 shadow-2xs">🏷️ ${escapeHtml(tagName)}</span>`;
+  return `<span class="text-[10px] font-bold text-slate-600 bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-md shrink-0">${escapeHtml(tagName)}</span>`;
 }
 
-// 2. Dựng hàng nút bấm Lọc thẻ 1 chạm (Harvard Facet Pills)
+// 2. Dựng hàng nút bấm Lọc thẻ 1 chạm (Tối giản phong cách Harvard)
 export function renderTagFilterPills() {
   const container = document.getElementById('dynamicTagsList');
   const btnAll = document.getElementById('tagBtn-ALL');
@@ -53,20 +53,20 @@ export function renderTagFilterPills() {
   const isAll = state.currentSelectedTag === "ALL";
   if (btnAll) {
     btnAll.className = isAll 
-      ? "tag-pill-btn active px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-extrabold bg-[#A51C30] text-white shadow-sm transition cursor-pointer"
-      : "tag-pill-btn px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 border border-slate-200 transition cursor-pointer";
+      ? "tag-pill-btn active px-3 py-1 rounded-full text-xs font-bold bg-[#A51C30] text-white shadow-xs transition cursor-pointer"
+      : "tag-pill-btn px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 border border-slate-200 transition cursor-pointer";
   }
 
   container.innerHTML = state.customTags.map((tag, idx) => {
     const isSelected = state.currentSelectedTag === tag;
     const activeClass = isSelected 
-      ? "bg-[#A51C30] text-white font-extrabold shadow-sm border border-[#A51C30]" 
-      : "bg-white text-slate-700 hover:bg-slate-50 border border-slate-300 font-semibold shadow-2xs";
+      ? "bg-[#A51C30] text-white font-bold shadow-xs border border-[#A51C30]" 
+      : "bg-white text-slate-700 hover:bg-slate-50 border border-slate-300 font-medium";
 
     return `
-      <div class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] sm:text-xs transition cursor-pointer ${activeClass}" onclick="window.selectTagFilter('${escapeHtml(tag)}')">
+      <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs transition cursor-pointer ${activeClass}" onclick="window.selectTagFilter('${escapeHtml(tag)}')">
         <span>${escapeHtml(tag)}</span>
-        ${isAdmin() ? `<button type="button" onclick="event.stopPropagation(); window.promptDeleteTag(${idx})" class="w-4 h-4 ml-0.5 flex items-center justify-center rounded-full hover:bg-black/20 text-[10px] font-bold leading-none cursor-pointer" title="Xóa thẻ">&times;</button>` : ''}
+        ${isAdmin() ? `<button type="button" onclick="event.stopPropagation(); window.promptDeleteTag(${idx})" class="w-3.5 h-3.5 flex items-center justify-center rounded-full hover:bg-black/20 text-[10px] font-bold leading-none cursor-pointer" title="Xóa thẻ">&times;</button>` : ''}
       </div>`;
   }).join('');
 }
@@ -165,31 +165,16 @@ window.clearSearchBox = (boxNum) => {
   performSearch(); 
 };
 
-// 6. Định dạng nhãn khoảng cách rõ ràng
-export function formatProximityBadgeLabel(bestMatch, totalTerms) {
-  if (!bestMatch || !bestMatch.cluster) return `🎯 Trang 1`;
-  const c = bestMatch.cluster;
-  const exactTag = c.hasExact ? "★ Chính xác" : "✨ Linh động";
+// 6. Định dạng nhãn vị trí trang ngắn gọn, tinh tế
+export function formatProximityBadgeLabel(bestMatch) {
+  if (!bestMatch) return `Trang 1`;
   const pageObj = bestMatch.pageObj;
-  const shortLoc = pageObj?.sheetName 
-    ? `Sheet: ${pageObj.sheetName}` 
-    : (pageObj?.isNote ? `Ghi chú` : `Trang ${bestMatch.pageNum || 1}`);
-
-  if (totalTerms <= 1) return `${exactTag} • ${shortLoc}`;
-
+  if (pageObj?.sheetName) return `Sheet: ${pageObj.sheetName}`;
+  if (pageObj?.isNote) return `Ghi chú`;
   if (bestMatch.isCrossPage) {
-    const pairLabel = `Trang ${bestMatch.pageNum}-${bestMatch.crossNextPage || (bestMatch.pageNum + 1)}`;
-    return bestMatch.isCloseMatch 
-      ? `🎯 Nối 2 trang (${c.gapWords} từ) • ${pairLabel}` 
-      : `📍 2 trang liền kề (${c.gapWords} từ) • ${pairLabel}`;
+    return `Trang ${bestMatch.pageNum}-${bestMatch.crossNextPage || (bestMatch.pageNum + 1)}`;
   }
-
-  if (c.gapWords === 0 && c.lineBreaks === 0) return `${exactTag} • Liền câu • ${shortLoc}`;
-  if (c.lineBreaks === 0 && c.gapWords <= STRICT_PROXIMITY_WORDS) return `${exactTag} • Cùng dòng (${c.gapWords} từ) • ${shortLoc}`;
-  if (c.sentenceBreaks === 0 && c.gapWords <= 28) return `🎯 Cùng câu (${c.gapWords} từ) • ${shortLoc}`;
-  return bestMatch.isCloseMatch 
-    ? `🎯 Cùng đoạn (${c.gapWords} từ) • ${shortLoc}` 
-    : `📍 Cùng trang (${c.gapWords} từ) • ${shortLoc}`;
+  return `Trang ${bestMatch.pageNum || 1}`;
 }
 
 // 7. Tìm ranh giới dấu chấm câu để lấy trọn vẹn câu ngữ cảnh
@@ -459,9 +444,7 @@ export function performSearch() {
     const totalExact = exactCloseItems.length + exactDistantItems.length;
     const tagNotice = state.currentSelectedTag !== "ALL" ? ` trong thẻ "<strong>${escapeHtml(state.currentSelectedTag)}</strong>"` : "";
     if (resultCount) {
-      resultCount.innerHTML = `Tìm thấy <strong class="text-[#A51C30]">${totalExact}</strong> bài đăng khớp${tagNotice}` +
-        (exactCloseItems.length > 0 && exactDistantItems.length > 0 ? ` (${exactCloseItems.length} cùng đoạn ≤20 từ • ${exactDistantItems.length} cùng trang/2 trang liền kề)` : ``) +
-        (fuzzyOcrMatchedItems.length > 0 ? ` • <strong class="text-purple-700">${fuzzyOcrMatchedItems.length}</strong> OCR mờ` : ``);
+      resultCount.innerHTML = `Tìm thấy <strong class="text-[#A51C30]">${totalExact}</strong> bài đăng khớp${tagNotice}`;
     }
 
     renderFolderTree(); 
@@ -473,11 +456,11 @@ export function performSearch() {
 
 window.performSearch = performSearch;
 
-// 10. Hiển thị thẻ kết quả: Harvard Academic Archive Card
+// 10. THẺ KẾT QUẢ TỐI GIẢN CHUẨN HARVARD LIBRARY (LOẠI BỎ TOÀN BỘ TEXT & NÚT DƯ THỪA)
 export function renderCompactDocRowHtml(itemObj, rankIdx) {
-  const { doc: d, isFuzzyCard, bestMatch, matchedPages, totalTerms } = itemObj;
+  const { doc: d, isFuzzyCard, bestMatch } = itemObj;
   const bestPageNum = bestMatch ? bestMatch.pageNum : 1;
-  const pageCount = matchedPages.length, folderName = d.category || 'Tài liệu chung';
+  const folderName = d.category || 'Tài liệu chung';
   const isClose = bestMatch ? bestMatch.isCloseMatch : true;
   
   const searchInput1 = document.getElementById('searchInput1');
@@ -486,15 +469,11 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
   const kw2Val = searchInput2 ? searchInput2.value.trim() : "";
 
   const snippetHtml = buildProximitySnippetHtml(bestMatch, kw1Val, kw2Val);
-  const proximityLabel = formatProximityBadgeLabel(bestMatch, totalTerms);
+  const pageLabel = formatProximityBadgeLabel(bestMatch);
 
   const cardBorderAccent = isFuzzyCard 
-    ? 'border-purple-200 hover:border-purple-400 bg-purple-50/20' 
-    : (isClose ? 'border-amber-300 hover:border-[#A51C30] bg-white' : 'border-slate-200 hover:border-slate-400 bg-white');
-  
-  const badgeStyle = isFuzzyCard 
-    ? 'text-purple-900 bg-purple-100 border-purple-200' 
-    : (isClose ? 'text-amber-950 bg-amber-100 border-amber-300' : 'text-slate-700 bg-slate-100 border-slate-200');
+    ? 'border-purple-200 hover:border-purple-300 bg-white' 
+    : (isClose ? 'border-slate-200 hover:border-[#A51C30] bg-white' : 'border-slate-200 hover:border-slate-300 bg-white');
 
   const targetFileObj = (d.filesList || []).find(f => f.fileName === bestMatch?.pageObj?.fileName) || (d.filesList ? d.filesList[0] : null);
   const targetFileId = targetFileObj ? targetFileObj.fileId : '';
@@ -504,9 +483,9 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
   if (directNotePage && directNotePage.rawText && directNotePage.rawText.trim()) {
     const highlightedNote = highlightBothKeywordsInPlainText(directNotePage.rawText.trim(), kw1Val, kw2Val, true);
     noteBoxHtml = `
-      <div class="bg-rose-50/50 border border-rose-200 rounded-lg p-2.5 text-xs text-slate-800 space-y-1">
+      <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-xs text-slate-800 space-y-1">
         <div class="flex items-center gap-1.5 font-bold text-[11px] text-[#A51C30]">
-          <span>📝 Ghi chú văn bản trực tiếp / Chỉ đạo:</span>
+          <span>📝 Ghi chú văn bản / Chỉ đạo:</span>
         </div>
         <div class="leading-relaxed line-clamp-4 whitespace-pre-wrap font-sans">${highlightedNote}</div>
       </div>`;
@@ -517,43 +496,39 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
   if (filesList.length > 0) {
     attachedFilesListHtml = `
       <div class="flex items-center gap-1.5 flex-wrap pt-0.5">
-        <span class="text-[11px] font-bold text-slate-500 shrink-0">Tệp bài đăng (${filesList.length}):</span>
+        <span class="text-[11px] font-medium text-slate-400 shrink-0">Tệp:</span>
         ${filesList.map(f => {
           const isMatchedFile = f.fileName === bestMatch?.pageObj?.fileName;
           const fCls = isMatchedFile 
-            ? 'bg-amber-100 border-amber-300 text-amber-950 font-extrabold ring-1 ring-amber-300' 
-            : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700 font-semibold';
+            ? 'bg-rose-50 border-[#A51C30]/40 text-[#A51C30] font-bold' 
+            : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-600 font-medium';
           return `
-            <button type="button" onclick="event.stopPropagation(); if(window.openOriginalAtPage) window.openOriginalAtPage('${d.id}', 1, '${f.fileId}')" class="h-6 px-2 rounded-md border text-[11px] flex items-center gap-1 transition cursor-pointer ${fCls}" title="Mở tệp ${escapeHtml(f.fileName)}">
+            <button type="button" onclick="event.stopPropagation(); if(window.openOriginalAtPage) window.openOriginalAtPage('${d.id}', 1, '${f.fileId}')" class="h-6 px-2 rounded border text-[11px] flex items-center gap-1 transition cursor-pointer ${fCls}" title="Mở tệp ${escapeHtml(f.fileName)}">
               ${getFileBadgeMini(f.fileType)}
-              <span class="truncate max-w-[120px] sm:max-w-[180px]">${escapeHtml(f.fileName)}</span>
-              ${isMatchedFile ? `<span class="text-[9px] bg-amber-400 text-slate-950 px-1 rounded font-bold">Khớp</span>` : ''}
+              <span class="truncate max-w-[140px] sm:max-w-[220px]">${escapeHtml(f.fileName)}</span>
+              ${isMatchedFile ? `<span class="text-[9px] bg-[#A51C30] text-white px-1 rounded font-bold">Khớp</span>` : ''}
             </button>`;
         }).join('')}
       </div>`;
   }
 
   return `
-    <div onclick="if(window.openOriginalAtPage) window.openOriginalAtPage('${d.id}', ${bestPageNum}, '${targetFileId}')" class="harvard-result-card group cursor-pointer rounded-xl border ${cardBorderAccent} px-3.5 sm:px-4 py-3.5 space-y-2.5">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <div class="flex items-center gap-1.5 min-w-0 flex-1 flex-wrap">
-          <span class="text-[11px] sm:text-xs font-extrabold ${isFuzzyCard ? 'bg-purple-200 text-purple-900' : (isClose ? 'bg-amber-200 text-amber-950' : 'bg-slate-200 text-slate-700')} px-1.5 sm:px-2 py-0.5 rounded shrink-0">#${rankIdx + 1}</span>
-          <div class="shrink-0">${renderPostFilesBadgePills(d.filesList)}</div>
+    <div onclick="if(window.openOriginalAtPage) window.openOriginalAtPage('${d.id}', ${bestPageNum}, '${targetFileId}')" class="harvard-result-card group cursor-pointer rounded-xl border ${cardBorderAccent} px-4 py-3.5 space-y-2.5">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2 min-w-0 flex-1 flex-wrap">
+          <span class="text-xs font-bold text-slate-400 shrink-0">#${rankIdx + 1}</span>
           <div class="shrink-0">${getTagBadgeMini(d.tag)}</div>
-          <span class="font-bold text-[#A51C30] bg-rose-50/80 border border-rose-100 px-2 py-0.5 rounded text-[11px] sm:text-xs shrink-0">${escapeHtml(folderName)}</span>
-          <span class="text-slate-400 font-bold shrink-0">/</span>
-          <span class="font-extrabold text-slate-900 group-hover:text-[#A51C30] text-xs sm:text-[15px] break-words transition min-w-[140px] flex-1 tracking-tight">${escapeHtml(d.title)}</span>
+          <span class="font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded text-[11px] sm:text-xs shrink-0">${escapeHtml(folderName)}</span>
+          <span class="text-slate-300 font-bold shrink-0">/</span>
+          <span class="font-bold text-slate-900 group-hover:text-[#A51C30] text-sm sm:text-base break-words transition min-w-[140px] flex-1 tracking-tight">${escapeHtml(d.title)}</span>
         </div>
-        <div class="flex items-center justify-end gap-1.5 shrink-0 self-end sm:self-auto flex-wrap">
-          <span class="text-[11px] font-bold ${badgeStyle} border px-2.5 py-0.5 rounded-full whitespace-nowrap shadow-2xs">${proximityLabel}</span>
-          <span class="text-[11px] font-semibold text-slate-600 bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-full whitespace-nowrap">${pageCount} vị trí</span>
-          ${isAdmin() ? `<button type="button" onclick="event.stopPropagation(); if(window.openEditPostModal) window.openEditPostModal('${d.id}')" class="h-6 px-2 rounded bg-rose-50 hover:bg-rose-100 text-[#A51C30] border border-rose-200 text-[11px] font-bold transition cursor-pointer">✏️ Sửa bài</button>` : ''}
-          ${(d.filesList && d.filesList.length > 0) ? `<button type="button" id="btn-download-${d.id}" onclick="event.stopPropagation(); if(window.downloadOrOpenFile) window.downloadOrOpenFile('${d.id}', 'download')" class="h-6 px-2 rounded bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-[11px] font-semibold transition cursor-pointer" title="Tải tệp đính kèm">📥</button>` : ''}
+        <div class="shrink-0">
+          <span class="text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 px-2.5 py-1 rounded-md transition shadow-2xs">${escapeHtml(pageLabel)}</span>
         </div>
       </div>
       ${attachedFilesListHtml}
       ${noteBoxHtml}
-      ${snippetHtml ? `<div class="text-xs text-slate-700 bg-slate-50/90 border-l-4 border-[#A51C30] border-t border-r border-b border-slate-200/80 rounded-r-lg px-3.5 py-2.5 leading-relaxed line-clamp-3 sm:line-clamp-4 font-normal shadow-2xs">${snippetHtml}</div>` : ''}
+      ${snippetHtml ? `<div class="text-xs text-slate-700 bg-slate-50 border-l-3 border-[#A51C30] border-t border-r border-b border-slate-200/80 rounded-r-lg px-3.5 py-2.5 leading-relaxed line-clamp-3 sm:line-clamp-4 font-normal">${snippetHtml}</div>` : ''}
     </div>`;
 }
 
@@ -568,13 +543,13 @@ export function renderResults(closeItems, distantItems, fuzzyItems) {
 
   let html = "";
   if (closeItems.length > 0) {
-    html += `<div class="space-y-2.5"><div class="text-[11px] sm:text-xs font-extrabold text-[#A51C30] uppercase tracking-wider px-1">🎯 Kết quả ưu tiên 1: Xuất hiện gần nhau trong cùng câu / cùng đoạn (≤ 20 từ):</div>${closeItems.map((it, i) => renderCompactDocRowHtml(it, i)).join('')}</div>`;
+    html += `<div class="space-y-2.5"><div class="text-xs font-extrabold text-[#A51C30] uppercase tracking-wider px-1">Kết quả khớp gần nhau (≤ 20 từ):</div>${closeItems.map((it, i) => renderCompactDocRowHtml(it, i)).join('')}</div>`;
   }
   if (distantItems.length > 0) {
-    html += `<div class="pt-3 space-y-2.5"><div class="text-[11px] sm:text-xs font-bold text-slate-600 uppercase tracking-wider px-1">📍 Kết quả ưu tiên 2: Xuất hiện cách xa (> 20 từ) nhưng trong Cùng 1 trang hoặc 2 trang liền kề:</div>${distantItems.map((it, i) => renderCompactDocRowHtml(it, i)).join('')}</div>`;
+    html += `<div class="pt-3 space-y-2.5"><div class="text-xs font-bold text-slate-500 uppercase tracking-wider px-1">Kết quả cùng trang / 2 trang liền kề:</div>${distantItems.map((it, i) => renderCompactDocRowHtml(it, i)).join('')}</div>`;
   }
   if (fuzzyItems.length > 0) {
-    html += `<div class="pt-3 space-y-2.5"><div class="text-[11px] sm:text-xs font-bold text-purple-800 uppercase tracking-wider px-1">✨ Gợi ý khớp gần đúng trên bản Scan / OCR mờ:</div>${fuzzyItems.map((it, i) => renderCompactDocRowHtml(it, i)).join('')}</div>`;
+    html += `<div class="pt-3 space-y-2.5"><div class="text-xs font-bold text-slate-500 uppercase tracking-wider px-1">Gợi ý khớp trên bản Scan mờ:</div>${fuzzyItems.map((it, i) => renderCompactDocRowHtml(it, i)).join('')}</div>`;
   }
   resultsList.innerHTML = html;
 }
