@@ -11,9 +11,10 @@
 //    - "tai_lieu_settings" (lưu danh mục folders_list và tags_list)
 // 3. KHÔNG BAO GIỜ XÓA BẢNG "tai_lieu_file_chunks" KHI CHỈNH SỬA BÀI ĐĂNG.
 //    Phải luôn giữ nguyên mã liên kết `docGroupId` và `fileId` của tệp cũ.
-// 4. NÂNG CẤP MỚI: CHỌN NHIỀU THẺ NGHIỆP VỤ (MULTI-TAG SELECTION 1 CHẠM):
-//    - Người dùng có thể chọn 1 hoặc nhiều thẻ cùng lúc cho 1 bài đăng.
-//    - Tương thích ngược 100% với tài liệu cũ có 1 thẻ (lưu cả `tag` và `tags`).
+// 4. GỘP THỐNG NHẤT THẺ & THƯ MỤC:
+//    - Toàn bộ danh mục phân loại hoạt động theo Thẻ (Tags).
+//    - Các tài liệu cũ (PHM, GOM, IFE...) tự động chuyển thành Thẻ tương ứng.
+//    - Các bài chưa gắn thẻ tự động vào "Tài liệu chung".
 // 5. KHI CẬP NHẬT BÀI ĐĂNG: PHẢI GHI DỮ LIỆU MỚI THÀNH CÔNG 100% TRƯỚC,
 //    SAU ĐÓ MỚI ĐƯỢC XÓA BẢN GHI CŨ (WRITE-FIRST, DELETE-OLD-AFTER-SUCCESS).
 // ============================================================================
@@ -36,7 +37,7 @@ import {
 
 import { 
   renderFolderTree, getFileBadgeMini, renderPostFilesBadgePills,
-  updateMoveFolderDropdown 
+  updateMoveFolderDropdown, getDocEffectiveTags, getUnifiedCategoriesList 
 } from "./folder-tree.js";
 
 import { 
@@ -61,7 +62,7 @@ import {
 let userManualFullTextOverride = null;
 
 // Tập hợp lưu trữ các thẻ nghiệp vụ đang được chọn cho bài đăng trong uploadModal
-let selectedUploadTags = new Set(["Thông báo nghiệp vụ"]);
+let selectedUploadTags = new Set(["Tài liệu chung"]);
 
 // 1. Tham chiếu các phần tử giao diện
 const fileInput = document.getElementById('fileInput');
@@ -110,7 +111,7 @@ function applyRolePermissionsUI() {
     if (headerUploadBtn) { headerUploadBtn.classList.remove('hidden'); headerUploadBtn.classList.add('flex'); }
     if (btnCreateFolderMain) btnCreateFolderMain.classList.remove('hidden');
     if (btnCreateTagMain) btnCreateTagMain.classList.remove('hidden');
-    if (treeFooterHint) treeFooterHint.textContent = "Kéo thả tên bài đăng vào thư mục để di chuyển";
+    if (treeFooterHint) treeFooterHint.textContent = "Kéo thả tên bài đăng vào thẻ để phân loại";
     if (switchModeBtn) switchModeBtn.classList.remove('hidden');
   } else {
     if (roleBadge) {
@@ -120,7 +121,7 @@ function applyRolePermissionsUI() {
     if (headerUploadBtn) { headerUploadBtn.classList.add('hidden'); headerUploadBtn.classList.remove('flex'); }
     if (btnCreateFolderMain) btnCreateFolderMain.classList.add('hidden');
     if (btnCreateTagMain) btnCreateTagMain.classList.add('hidden');
-    if (treeFooterHint) treeFooterHint.textContent = "Chọn thư mục hoặc nhấn vào bài đăng để xem";
+    if (treeFooterHint) treeFooterHint.textContent = "Chọn thẻ hoặc nhấn vào bài đăng để xem";
     if (switchModeBtn) switchModeBtn.classList.add('hidden');
   }
   renderFolderTree(); 
@@ -328,28 +329,21 @@ export function runStartupDataHealthCheck() {
     </div>`;
 }
 
-// 6. Đồng bộ toàn bộ dữ liệu từ Firestore (HỖ TRỢ ĐA THẺ - MULTI-TAGS)
+// 6. Đồng bộ toàn bộ dữ liệu từ Firestore (TỰ ĐỘNG CHUYỂN TOÀN BỘ DANH MỤC CŨ THÀNH THẺ)
 export async function loadDocuments() {
   if (!auth.currentUser) return;
   if (statusBadge) statusBadge.textContent = "Đang đồng bộ..."; 
   if (errorBox) errorBox.classList.add('hidden');
 
   try {
-    const [snapshotRes, folderSnapRes, tagSnapRes] = await Promise.allSettled([
+    const [snapshotRes, tagSnapRes] = await Promise.allSettled([
       getDocs(colRef), 
-      getDoc(folderConfigDocRef),
       getDoc(tagConfigDocRef)
     ]);
 
     if (snapshotRes.status === 'rejected') throw snapshotRes.reason;
-    
-    if (folderSnapRes.status === 'fulfilled' && folderSnapRes.value.exists()) {
-      const cloudFolders = folderSnapRes.value.data()?.folders;
-      if (Array.isArray(cloudFolders) && cloudFolders.length > 0) {
-        updateCustomFolders(cloudFolders);
-      }
-    }
 
+    // ĐỒNG BỘ THỐNG NHẤT DANH MỤC THẺ TỪ FIREBASE
     if (tagSnapRes.status === 'fulfilled' && tagSnapRes.value.exists()) {
       const cloudTags = tagSnapRes.value.data()?.tags;
       if (Array.isArray(cloudTags) && cloudTags.length > 0) {
@@ -364,10 +358,11 @@ export async function loadDocuments() {
       const inferredPartIdx = item.partIndex !== undefined ? item.partIndex : (partMatch ? parseInt(partMatch[1], 10) - 1 : 0);
       const groupKey = item.docGroupId || `${cleanTitle}__${item.fileName || ''}__${item.createdAt || ''}`;
       
-      // HỖ TRỢ ĐA THẺ: Nhận diện mảng tags[] hoặc trường đơn tag
+      // BẢO VỆ DỮ LIỆU CŨ 100%: Lấy thẻ từ tags[], tag hoặc tự động chuyển category cũ (PHM, GOM, IFE...) thành Thẻ!
+      const rawCategory = item.category || "Tài liệu chung";
       const docTags = Array.isArray(item.tags) && item.tags.length > 0
         ? item.tags
-        : (item.tag ? [item.tag] : ["Thông báo nghiệp vụ"]);
+        : (item.tag ? [item.tag] : (rawCategory !== "Tài liệu chung" ? [rawCategory] : ["Tài liệu chung"]));
 
       if (!groupedMap.has(groupKey)) {
         let filesList = Array.isArray(item.filesList) ? item.filesList : [];
@@ -380,8 +375,8 @@ export async function loadDocuments() {
         groupedMap.set(groupKey, {
           ...item, 
           title: cleanTitle, 
-          category: item.category || "Tài liệu chung",
-          tag: docTags[0] || "Thông báo nghiệp vụ",
+          category: docTags[0] || "Tài liệu chung",
+          tag: docTags[0] || "Tài liệu chung",
           tags: docTags,
           textReviewed: Boolean(item.textReviewed), 
           textReviewedAt: item.textReviewedAt || null,
@@ -417,15 +412,13 @@ export async function loadDocuments() {
       group.asciiTitle = removeAccents(group.title);
       group.indexedPages = buildPreIndexedPages(group.content);
       group.indexedPages.forEach(p => { sumLengths += p.length; countPages++; });
-      if (group.category && !state.customFolders.includes(group.category)) {
-        state.customFolders.push(group.category);
-      }
+
+      // Tự động gom toàn bộ các thẻ của bài đăng vào danh mục thẻ dùng chung
       (group.tags || [group.tag]).forEach(t => {
-        if (t && !state.customTags.includes(t)) {
+        if (t && t !== "Tài liệu chung" && !state.customTags.includes(t)) {
           state.customTags.push(t);
         }
       });
-      state.openFoldersState.add(group.category);
       return group;
     });
 
@@ -434,10 +427,8 @@ export async function loadDocuments() {
     loadedDocs.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
     setAllDocuments(loadedDocs);
 
-    if (state.customFolders.length === 0) state.customFolders = ["Tài liệu chung"];
-    state.customFolders.forEach(f => state.openFoldersState.add(f));
-    safeSetLocal('my_custom_folders_v42', JSON.stringify(state.customFolders));
-    safeSetLocal('my_custom_tags_v42', JSON.stringify(state.customTags));
+    // Lưu danh mục thẻ đã được đồng bộ vào bộ nhớ máy
+    updateCustomTags(state.customTags);
 
     if (totalDocsCountBadge) totalDocsCountBadge.textContent = `${state.allDocuments.length}`;
     if (statusBadge) {
@@ -884,17 +875,19 @@ if (editAllTaEl) {
   });
 }
 
-// 10. NÂNG CẤP MỚI: BỘ CHỌN NHIỀU THẺ NGHIỆP VỤ 1 CHẠM (MULTI-TAG SELECTION)
+// 10. BỘ CHỌN THẺ PHÂN LOẠI 1 CHẠM (NẾU KHÔNG CHỌN SẼ TỰ ĐỘNG VÀO "Tài liệu chung")
 export function renderUploadTagsSelector() {
   const container = document.getElementById('uploadTagsSelectorList');
   if (!container) return;
 
-  if (state.customTags.length === 0) {
-    container.innerHTML = `<span class="text-xs text-slate-400 italic">Chưa có thẻ nào. Bấm "+ Tạo thẻ mới" để thêm thẻ.</span>`;
+  const categoriesList = getUnifiedCategoriesList().filter(c => c !== "Tài liệu chung");
+
+  if (categoriesList.length === 0) {
+    container.innerHTML = `<span class="text-xs text-slate-400 italic">Chưa có thẻ riêng nào. Bài đăng sẽ tự động vào "Tài liệu chung". Bấm "+ Tạo thẻ mới" để thêm thẻ.</span>`;
     return;
   }
 
-  container.innerHTML = state.customTags.map(tag => {
+  container.innerHTML = categoriesList.map(tag => {
     const isSelected = selectedUploadTags.has(tag);
     const activeCls = isSelected
       ? "bg-[#A51C30] text-white font-bold border border-[#A51C30] shadow-xs"
@@ -911,17 +904,20 @@ window.renderUploadTagsSelector = renderUploadTagsSelector;
 
 window.toggleUploadTagSelection = (tagName) => {
   if (selectedUploadTags.has(tagName)) {
-    // Không cho phép bỏ chọn nếu chỉ còn 1 thẻ duy nhất
-    if (selectedUploadTags.size > 1) {
-      selectedUploadTags.delete(tagName);
-    }
+    selectedUploadTags.delete(tagName);
   } else {
+    // Nếu trước đó đang chọn "Tài liệu chung" thì bỏ chọn để thêm thẻ cụ thể
+    selectedUploadTags.delete("Tài liệu chung");
     selectedUploadTags.add(tagName);
+  }
+  // Nếu người dùng bỏ chọn hết các thẻ -> Tự động quay về "Tài liệu chung"
+  if (selectedUploadTags.size === 0) {
+    selectedUploadTags.add("Tài liệu chung");
   }
   renderUploadTagsSelector();
 };
 
-// 11. Mở cửa sổ Sửa bài đăng (TỰ ĐỘNG ĐIỀN CẢ DANH SÁCH NHIỀU THẺ)
+// 11. Mở cửa sổ Sửa bài đăng (TỰ ĐỘNG NẠP CÁC THẺ CỦA BÀI ĐĂNG)
 window.openEditPostModal = async (docId) => {
   if (!isAdmin() || !docId) return;
   const item = state.allDocuments.find(x => x.id === docId);
@@ -935,17 +931,14 @@ window.openEditPostModal = async (docId) => {
   const mainHeading = document.getElementById('uploadModalMainHeading');
   const subHeading = document.getElementById('uploadModalSubHeading');
   if (mainHeading) mainHeading.textContent = `✏️ Chỉnh sửa Bài đăng: "${item.title}"`;
-  if (subHeading) subHeading.textContent = "Thêm/bớt tệp đính kèm, gắn nhiều thẻ nghiệp vụ hoặc cập nhật văn bản bài đăng";
+  if (subHeading) subHeading.textContent = "Thêm/bớt tệp đính kèm, gắn nhiều thẻ phân loại hoặc cập nhật văn bản bài đăng";
   if (saveBtn) saveBtn.textContent = "Lưu thay đổi bài đăng";
 
   if (docTitle) docTitle.value = item.title;
-  window.updateUploadFolderDropdown(item.category || "Tài liệu chung");
 
-  // NẠP ĐẦY ĐỦ CÁC THẺ CŨ VÀO BỘ CHỌN ĐA THẺ
-  const existingTags = Array.isArray(item.tags) && item.tags.length > 0
-    ? item.tags
-    : (item.tag ? [item.tag] : ["Thông báo nghiệp vụ"]);
-  selectedUploadTags = new Set(existingTags);
+  // Lấy các thẻ của bài đăng
+  const effectiveTags = getDocEffectiveTags(item);
+  selectedUploadTags = new Set(effectiveTags);
   renderUploadTagsSelector();
 
   const notePage = (item.indexedPages || []).find(p => p.isNote);
@@ -1017,8 +1010,8 @@ function resetUploadFormFields() {
   const editAllTa = document.getElementById('editAllTextarea');
   if (editAllTa) editAllTa.value = "";
 
-  // Khởi tạo thẻ mặc định
-  const defaultTag = state.currentSelectedTag !== 'ALL' ? state.currentSelectedTag : "Thông báo nghiệp vụ";
+  // Mặc định chọn thẻ đang lọc hoặc "Tài liệu chung"
+  const defaultTag = (state.currentSelectedTag && state.currentSelectedTag !== 'ALL') ? state.currentSelectedTag : "Tài liệu chung";
   selectedUploadTags = new Set([defaultTag]);
   renderUploadTagsSelector();
 
@@ -1032,7 +1025,6 @@ window.openUploadModal = async () => {
   state.activeUploadSessionId = state.uploadSessionCounter; 
   state.saveAbortRequested = true;
   resetUploadFormFields(); 
-  window.updateUploadFolderDropdown();
   renderUploadTagsSelector();
   const m = document.getElementById('uploadModal'); 
   if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
@@ -1047,14 +1039,10 @@ window.closeUploadModal = async () => {
   resetUploadFormFields();
 };
 
-window.updateUploadFolderDropdown = (selectedVal) => {
-  if (!docCategorySelect) return;
-  docCategorySelect.innerHTML = state.customFolders.map(f => `<option value="${escapeHtml(f)}">${escapeHtml(f)}</option>`).join('');
-  if (selectedVal && state.customFolders.includes(selectedVal)) docCategorySelect.value = selectedVal;
-  else if (state.currentSelectedFolder !== 'ALL' && state.customFolders.includes(state.currentSelectedFolder)) docCategorySelect.value = state.currentSelectedFolder;
+window.updateUploadFolderDropdown = () => {
+  renderUploadTagsSelector();
 };
 
-// Đồng bộ danh mục thẻ vào bộ chọn nhiều thẻ
 window.updateUploadTagDropdown = () => {
   renderUploadTagsSelector();
 };
@@ -1080,7 +1068,7 @@ function verifyDataSafetyBeforeSave(existingDoc, newCombinedContent) {
       `• Bài đăng "${existingDoc.title}" trên đám mây đang có: ${oldLen.toLocaleString()} ký tự.\n` +
       `• Dữ liệu mới chuẩn bị lưu chỉ có: ${newLen.toLocaleString()} ký tự.\n\n` +
       `Hãy nhập số (1, 2 hoặc 3) để chọn giải pháp xử lý:\n` +
-      `👉 Nhập 1 (Mặc định - An toàn nhất): Giữ nguyên 100% văn bản cũ (${oldLen.toLocaleString()} ký tự), chỉ cập nhật Tên bài / Thư mục / Thẻ.\n` +
+      `👉 Nhập 1 (Mặc định - An toàn nhất): Giữ nguyên 100% văn bản cũ (${oldLen.toLocaleString()} ký tự), chỉ cập nhật Tên bài / Thẻ.\n` +
       `👉 Nhập 2: Dừng lưu ngay để tôi bấm nút "🔄 Quét lại chữ" từ đám mây.\n` +
       `👉 Nhập 3: Tôi chủ động muốn thay thế bằng nội dung mới (${newLen.toLocaleString()} ký tự).`,
       "1"
@@ -1098,17 +1086,16 @@ function verifyDataSafetyBeforeSave(existingDoc, newCombinedContent) {
   return { action: 'PROCEED', finalContent: newCombinedContent };
 }
 
-// 13. Lưu bài đăng lên Firestore đám mây (LƯU CẢ DANH SÁCH NHIỀU THẺ - TAGS ARRAY)
+// 13. Lưu bài đăng lên Firestore đám mây (GỘP THẺ & THƯ MỤC THỐNG NHẤT)
 if (saveBtn) {
   saveBtn.addEventListener('click', async () => {
     if (!isAdmin()) return;
     let title = docTitle ? docTitle.value.trim() : "";
     const directNote = cleanAndNormalizeVietnameseText(docContent ? docContent.value.trim() : "");
-    const category = docCategorySelect ? (docCategorySelect.value || "Tài liệu chung") : "Tài liệu chung";
     
-    // LẤY DANH SÁCH TẤT CẢ CÁC THẺ ĐƯỢC CHỌN
-    const tagsArray = Array.from(selectedUploadTags);
-    if (tagsArray.length === 0) tagsArray.push("Thông báo nghiệp vụ");
+    // GỘP THỐNG NHẤT: Lấy danh sách thẻ đã chọn (Nếu không chọn thẻ nào -> Tự động gán vào "Tài liệu chung")
+    let tagsArray = Array.from(selectedUploadTags).filter(t => t && t.trim());
+    if (tagsArray.length === 0) tagsArray = ["Tài liệu chung"];
     const primaryTag = tagsArray[0];
 
     const isReviewed = Boolean(document.getElementById('uploadMarkReviewedCheckbox')?.checked);
@@ -1208,12 +1195,13 @@ if (saveBtn) {
       }
       if (textChunks.length === 0) textChunks.push("");
 
-      // GHI BẢN GHI MỚI LÊN ĐÁM MÂY (LƯU CẢ `tag` VÀ MẢNG ĐA THẺ `tags`)
+      // GHI BẢN GHI MỚI LÊN ĐÁM MÂY (GỘP THƯ MỤC VÀ THẺ LÀM MỘT)
       for (let tIdx = 0; tIdx < textChunks.length; tIdx++) {
         if (state.saveAbortRequested || mySaveSessionId !== state.activeUploadSessionId) throw new Error('UPLOAD_CANCELED');
         saveBtn.textContent = `Lưu bài đăng (${tIdx + 1}/${textChunks.length})...`;
         const newDocRef = await addDoc(colRef, {
-          docGroupId, partIndex: tIdx, totalParts: textChunks.length, title, category, 
+          docGroupId, partIndex: tIdx, totalParts: textChunks.length, title, 
+          category: primaryTag, 
           tag: primaryTag,
           tags: tagsArray,
           fileType: savedFilesMetaList.length > 0 ? savedFilesMetaList[0].fileType : "TEXT",
@@ -1240,7 +1228,7 @@ if (saveBtn) {
       }
 
       userManualFullTextOverride = null;
-      state.openFoldersState.add(category);
+      tagsArray.forEach(t => state.openFoldersState.add(t));
       if (mySaveSessionId === state.activeUploadSessionId) await window.closeUploadModal();
       await loadDocuments();
     } catch (err) {
