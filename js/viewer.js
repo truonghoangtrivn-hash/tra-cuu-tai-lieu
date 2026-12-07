@@ -1,9 +1,10 @@
 // ========================================================
 // FILE: js/viewer.js
-// BƯỚC 3: KẾT NỐI ĐỒNG BỘ THANH GHI CHÚ TRANG BÊN TRÁI THEO THỜI GIAN THỰC
-// 1. Khi mở tài liệu hoặc chuyển tệp: Tự động nạp danh sách ghi chú theo thứ tự trang
-// 2. Khi lăn chuột cuộn trang hoặc nhảy trang: Tự động cập nhật "Tự động gắn vào: Trang X"
-// 3. Làm sáng thẻ ghi chú ở thanh bên trái ngay khi cuộn đọc tới trang có ghi chú đó
+// GIẢI PHÁP 2: HỘP ĐỐI CHIẾU VĂN BẢN NỔI THÔNG MINH CHO TÀI LIỆU SCAN
+// 1. Đối với tài liệu Scan nhập tay: Khi mở Trang Gốc, tự động bật Hộp văn bản nổi ở góc
+// 2. Tự động bôi vàng/xanh từ khóa tìm kiếm trên văn bản chuẩn do người dùng nhập
+// 3. Tự động cuộn hộp nổi đến đúng câu văn chứa từ khóa, giúp vừa xem bản scan gốc
+//    có con dấu chữ ký, vừa đọc được chính xác câu chỉ đạo nghiệp vụ có bôi màu (0 giây)
 // ========================================================
 
 import { 
@@ -201,7 +202,7 @@ window.switchViewerAttachedFile = async (fileId) => {
   await loadAndDisplayViewerFile(fileObj, 1);
 };
 
-// 5. Hộp Ghi chú nhỏ trong suốt ở góc màn hình
+// 5. Hộp Ghi chú nhỏ trong suốt ở góc màn hình (Bật / Tắt)
 window.toggleFloatingNote = (show) => {
   const noteBox = document.getElementById('floatingNoteBox');
   const noteBtn = document.getElementById('floatingNoteBtn');
@@ -217,7 +218,77 @@ window.toggleFloatingNote = (show) => {
   }
 };
 
-// 6. Xử lý tải và dựng nội dung tài liệu lên toàn màn hình
+// 6. TÍNH NĂNG NÂNG CẤP (GIẢI PHÁP 2): ĐỒNG BỘ HỘP VĂN BẢN NỔI CHO TÀI LIỆU SCAN
+function syncFloatingNoteBoxForScannedDoc(targetPageNum) {
+  const noteBox = document.getElementById('floatingNoteBox');
+  const noteBtn = document.getElementById('floatingNoteBtn');
+  const noteContent = document.getElementById('floatingNoteContent');
+  if (!noteBox || !noteContent) return;
+
+  const currentDoc = state.activeViewerDoc;
+  if (!currentDoc) {
+    noteBox.classList.add('hidden');
+    if (noteBtn) noteBtn.classList.add('hidden');
+    return;
+  }
+
+  const kw1 = pdfState.activeKw1 || "";
+  const kw2 = pdfState.activeKw2 || "";
+
+  // Lấy văn bản nhập tay chuẩn của trang này hoặc toàn bài
+  const pages = currentDoc.indexedPages || [];
+  let targetText = "";
+
+  const curPageObj = pages.find(p => p.pageNum === targetPageNum && (!state.activeViewerFileItem || p.fileName === state.activeViewerFileItem.fileName))
+    || pages[targetPageNum - 1]
+    || pages.find(p => p.isNote);
+
+  if (curPageObj && curPageObj.rawText && curPageObj.rawText.trim()) {
+    targetText = curPageObj.rawText.trim();
+  } else if (currentDoc.content && currentDoc.content.trim()) {
+    targetText = currentDoc.content.trim();
+  }
+
+  if (!targetText) {
+    noteBox.classList.add('hidden');
+    if (noteBtn) noteBtn.classList.add('hidden');
+    return;
+  }
+
+  // Tô màu từ khóa tìm kiếm trên chính đoạn văn bản sạch nhập tay
+  const highlightedHtml = highlightBothKeywordsInPlainText(targetText, kw1, kw2, true);
+  const hasKeywordMatch = highlightedHtml.includes('<mark');
+
+  // Đổi tiêu đề hộp nổi thông minh
+  const titleSpan = noteBox.querySelector('.border-b span');
+  if (titleSpan) {
+    titleSpan.innerHTML = hasKeywordMatch 
+      ? `<span>🎯 Văn bản nhập tay • Khớp từ khóa tìm kiếm (Trang ${targetPageNum})</span>` 
+      : `<span>📝 Văn bản nhập tay chuẩn hóa (Trang ${targetPageNum})</span>`;
+  }
+
+  noteContent.innerHTML = highlightedHtml;
+
+  // Nếu có từ khóa tìm kiếm hoặc bài đăng có văn bản nhập tay, tự động mở hộp nổi ngay trên bản scan gốc
+  const isMinimized = safeGetLocal('floating_note_minimized') === 'true';
+  if (isMinimized && !hasKeywordMatch) {
+    noteBox.classList.add('hidden');
+    if (noteBtn) noteBtn.classList.remove('hidden');
+  } else {
+    noteBox.classList.remove('hidden');
+    if (noteBtn) noteBtn.classList.add('hidden');
+  }
+
+  // Tự động cuộn hộp nổi đến đúng câu văn chứa từ khóa được bôi vàng
+  setTimeout(() => {
+    const firstMark = noteContent.querySelector('mark');
+    if (firstMark) {
+      firstMark.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, 160);
+}
+
+// 7. Xử lý tải và dựng nội dung tài liệu lên toàn màn hình
 export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
   cleanupContinuousPdfObserver();
   revokeViewerBlobUrls();
@@ -229,7 +300,6 @@ export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
   state.activeDocZoom = 1.0;
   state.isRawTextMode = false;
 
-  // Đồng bộ ngay Thanh Ghi chú theo trang bên trái
   if (window.renderLeftPageNotesSidebar) window.renderLeftPageNotesSidebar();
   if (window.updateLeftSidebarCurrentPageIndicator) window.updateLeftSidebarCurrentPageIndicator(targetPageNum || 1);
 
@@ -260,27 +330,8 @@ export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
     activeFileMetaBadge.textContent = fileObj ? `${fileObj.fileName} (${(fileObj.fileSize / 1024).toFixed(0)} KB)` : "Văn bản trực tiếp";
   }
 
-  // Tự động kiểm tra và bật Ghi chú nổi ở góc nếu có văn bản trực tiếp
-  const noteBox = document.getElementById('floatingNoteBox');
-  const noteBtn = document.getElementById('floatingNoteBtn');
-  const noteContent = document.getElementById('floatingNoteContent');
-  const directNotePage = (state.activeViewerDoc?.indexedPages || []).find(p => p.isNote);
-
-  if (directNotePage && directNotePage.rawText && directNotePage.rawText.trim()) {
-    const highlightedNote = highlightBothKeywordsInPlainText(directNotePage.rawText.trim(), pdfState.activeKw1, pdfState.activeKw2, true);
-    if (noteContent) noteContent.innerHTML = highlightedNote;
-    const isMinimized = safeGetLocal('floating_note_minimized') === 'true';
-    if (isMinimized) {
-      if (noteBox) noteBox.classList.add('hidden');
-      if (noteBtn) noteBtn.classList.remove('hidden');
-    } else {
-      if (noteBox) noteBox.classList.remove('hidden');
-      if (noteBtn) noteBtn.classList.add('hidden');
-    }
-  } else {
-    if (noteBox) noteBox.classList.add('hidden');
-    if (noteBtn) noteBtn.classList.add('hidden');
-  }
+  // KÍCH HOẠT GIẢI PHÁP 2: Bật Hộp văn bản nổi đối chiếu cho bản scan
+  syncFloatingNoteBoxForScannedDoc(targetPageNum);
 
   if (pdfControls) { pdfControls.classList.remove('hidden'); pdfControls.classList.add('flex'); }
   if (matchedPagesBar) matchedPagesBar.classList.add('hidden'); 
@@ -380,7 +431,7 @@ export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
   }
 }
 
-// 7. Đồng bộ vị trí trang đang xem lên cả Thanh trên cùng VÀ Thanh Ghi chú bên trái
+// 8. Đồng bộ vị trí trang đang xem lên cả Thanh trên cùng, Cột Ghi chú bên trái & Hộp nổi
 pdfState.onPageChangeCallback = (newPageNum) => {
   document.querySelectorAll('.page-chip-btn').forEach(btn => {
     const isCurrent = parseInt(btn.dataset.page, 10) === newPageNum && (!btn.dataset.filename || btn.dataset.filename === state.activeViewerFileItem?.fileName);
@@ -389,6 +440,7 @@ pdfState.onPageChangeCallback = (newPageNum) => {
       ? "page-chip-btn bg-amber-400 text-slate-950 font-extrabold px-2.5 py-0.5 rounded text-[11px] sm:text-xs shadow shrink-0 cursor-pointer" 
       : `page-chip-btn ${isDistant ? 'bg-slate-900 text-slate-400 border-slate-800' : 'bg-slate-800 text-slate-200 border-slate-700'} hover:bg-slate-700 border px-2.5 py-0.5 rounded text-[11px] sm:text-xs shrink-0 cursor-pointer`;
   });
+
   const slotEl = document.getElementById(`pdf-page-slot-${newPageNum}`);
   const countBadge = document.getElementById('pageHighlightCountBadge');
   if (countBadge) {
@@ -401,10 +453,12 @@ pdfState.onPageChangeCallback = (newPageNum) => {
     }
   }
 
-  // Tự động cập nhật số trang hiện tại cho Thanh Ghi chú bên trái
   if (window.updateLeftSidebarCurrentPageIndicator) {
     window.updateLeftSidebarCurrentPageIndicator(newPageNum);
   }
+
+  // Tự động đồng bộ Hộp văn bản nổi đối chiếu khi người dùng cuộn sang trang khác
+  syncFloatingNoteBoxForScannedDoc(newPageNum);
 };
 
 export function renderViewerMatchedPageChips(item, activePage) {
@@ -506,7 +560,7 @@ export function scrollToRawPageAnchor(pageNum) {
   }, 60);
 }
 
-// 8. Chuyển trang PDF tức thì (Instant Jump 0 giây) & Phóng to/Thu nhỏ
+// 9. Chuyển trang PDF tức thì (Instant Jump 0 giây) & Phóng to/Thu nhỏ
 window.goToPdfPage = async (val) => {
   const p = parseInt(val, 10); 
   if (isNaN(p)) return;
