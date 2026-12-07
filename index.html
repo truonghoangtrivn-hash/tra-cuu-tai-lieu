@@ -67,9 +67,10 @@
         <span id="userRoleBadge" class="inline-flex items-center text-[11px] sm:text-xs bg-slate-900/80 text-amber-300 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full font-bold border border-slate-700">👤 User</span>
         <button type="button" id="reloadBtn" class="h-8 sm:h-9 px-2.5 sm:px-3 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] sm:text-xs font-semibold transition flex items-center gap-1 cursor-pointer">Làm mới</button>
         
-        <!-- NÚT MỞ TỪ ĐIỂN ĐỒNG NGHĨA DÀNH RIÊNG CHO ADMIN -->
-        <button type="button" id="headerSynonymsBtn" onclick="window.openSynonymsModal()" class="hidden h-8 sm:h-9 px-2.5 sm:px-3 rounded-lg bg-slate-800/80 hover:bg-[#801424] text-slate-200 hover:text-white border border-slate-700 text-[11px] sm:text-xs font-semibold transition items-center gap-1.5 cursor-pointer" title="Quản lý từ điển đồng nghĩa chuyên ngành">
+        <!-- NÚT MỞ TỪ ĐIỂN ĐỒNG NGHĨA DÀNH RIÊNG CHO ADMIN (CÓ HUY HIỆU BÁO SỐ GỢI Ý MỚI) -->
+        <button type="button" id="headerSynonymsBtn" onclick="window.openSynonymsModal()" class="hidden h-8 sm:h-9 px-2.5 sm:px-3 rounded-lg bg-slate-800/80 hover:bg-[#801424] text-slate-200 hover:text-white border border-slate-700 text-[11px] sm:text-xs font-semibold transition items-center gap-1.5 cursor-pointer" title="Quản lý & duyệt gợi ý từ điển đồng nghĩa">
           <span>📖 <span class="hidden sm:inline">Từ điển</span> đồng nghĩa</span>
+          <span id="pendingSynonymsBadge" class="hidden bg-amber-400 text-slate-950 font-extrabold px-1.5 py-0.2 rounded-full text-[10px] shadow-xs">0</span>
         </button>
 
         <button type="button" id="headerUploadBtn" onclick="window.openUploadModal()" class="h-8 sm:h-9 px-2.5 sm:px-4 rounded-lg bg-[#A51C30] hover:bg-[#801424] text-white font-bold text-[11px] sm:text-sm shadow-sm transition flex items-center gap-1 cursor-pointer">
@@ -170,46 +171,57 @@
     </section>
   </main>
 
-  <!-- MODAL: QUẢN LÝ TỪ ĐIỂN ĐỒNG NGHĨA CHUYÊN NGÀNH (DÀNH RIÊNG CHO ADMIN) -->
-  <div id="synonymsModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-[3px] hidden items-center justify-center p-3 sm:p-4 z-50">
-    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden border border-slate-200">
+  <!-- MODAL: QUẢN LÝ TỪ ĐIỂN ĐỒNG NGHĨA & DUYỆT GỢI Ý TỰ ĐỘNG (DÀNH RIÊNG CHO ADMIN) -->
+  <div id="synonymsModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-[3px] hidden items-center justify-center p-2.5 sm:p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-4xl w-full max-h-[94vh] flex flex-col shadow-2xl overflow-hidden border border-slate-200">
       
       <!-- HEADER TỪ ĐIỂN -->
       <div class="bg-gradient-to-r from-slate-900 to-[#7F1424] text-white px-4 sm:px-6 py-3.5 flex justify-between items-center shrink-0 border-b border-[#A51C30]">
         <div>
           <h3 class="font-extrabold text-sm sm:text-base tracking-tight flex items-center gap-2">
-            <span>📖 Từ điển Đồng nghĩa Nghiệp vụ Hàng không</span>
+            <span>📖 Từ điển Đồng nghĩa & Trợ lý Gợi ý Tự động</span>
           </h3>
-          <p class="text-[11px] text-slate-300">Tự động xem các từ trong nhóm là một khi tra cứu & bôi màu highlight</p>
+          <p class="text-[11px] text-slate-300">Tự động phát hiện từ đồng nghĩa mới khi tra cứu/đăng bài • Chỉnh sửa trước khi duyệt</p>
         </div>
         <button type="button" onclick="window.closeSynonymsModal()" class="text-slate-300 hover:text-white text-2xl font-bold leading-none cursor-pointer">&times;</button>
       </div>
 
-      <!-- KHUNG THÊM MỚI NHÓM TỪ & TÌM KIẾM TỪ ĐIỂN -->
+      <!-- KHU VỰC 1: DANH SÁCH GỢI Ý TỰ ĐỘNG CHỜ ADMIN DUYỆT & CHỈNH SỬA -->
       <div class="p-3.5 sm:p-4 bg-slate-50 border-b border-slate-200 space-y-3 shrink-0">
-        <!-- Khung thêm nhóm từ mới -->
-        <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs space-y-2">
-          <label class="block text-xs font-bold text-slate-800">
-            <span>+ Thêm nhóm từ đồng nghĩa mới (Các từ cách nhau bằng dấu phẩy):</span>
-          </label>
-          <div class="flex gap-2">
-            <input type="text" id="synonymInputWords" placeholder="Ví dụ: delay, chậm chuyến, trễ chuyến, hoãn chuyến..." class="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-xs sm:text-sm focus:outline-none focus:border-[#A51C30] focus:ring-2 focus:ring-rose-100">
-            <button type="button" onclick="window.addSynonymGroupSubmit()" class="h-9 px-4 rounded-lg bg-[#A51C30] hover:bg-[#801424] text-white text-xs font-bold shadow-sm transition shrink-0 cursor-pointer">
-              + Thêm nhóm từ
+        <div class="bg-amber-50/90 border border-amber-300 rounded-xl p-3 space-y-2 shadow-2xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs font-extrabold text-amber-950">✨ Gợi ý từ đồng nghĩa phát hiện tự động (Chờ Admin duyệt)</span>
+              <span id="modalPendingSynonymsCount" class="bg-amber-400 text-slate-950 font-extrabold px-2 py-0.5 rounded-full text-[10px]">0</span>
+            </div>
+            <button type="button" onclick="window.scanAllDocsForSynonymSuggestions(true)" class="h-7 px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[11px] shadow-2xs transition cursor-pointer flex items-center gap-1" title="Quét toàn bộ tài liệu đã đăng và lịch sử tra cứu để tìm các cặp từ đồng nghĩa mới">
+              <span>🔍 Quét tìm gợi ý mới từ tài liệu</span>
             </button>
           </div>
+          <p class="text-[11px] text-amber-900/90 leading-relaxed">
+            💡 Bạn có thể <strong>chỉnh sửa trực tiếp các từ trong ô</strong> (cách nhau bằng dấu phẩy) trước khi bấm <strong>"✅ Duyệt & Lưu"</strong>.
+          </p>
+          <div id="pendingSynonymsListContainer" class="space-y-2 max-h-44 overflow-y-auto pr-1"></div>
         </div>
 
-        <!-- Thanh tìm nhanh từ trong từ điển -->
-        <div class="flex items-center justify-between gap-2 flex-wrap">
-          <input type="text" id="synonymSearchInput" oninput="window.renderSynonymsListModal()" placeholder="Lọc nhanh từ trong từ điển (vd: upgrade, vaeco...)..." class="w-full sm:w-80 border border-slate-300 rounded-lg px-3 py-1.5 text-xs bg-white focus:outline-none focus:border-[#A51C30]">
+        <!-- Khung thêm nhóm từ thủ công -->
+        <div class="bg-white p-2.5 sm:p-3 rounded-xl border border-slate-200 shadow-2xs flex flex-col sm:flex-row sm:items-center gap-2">
+          <input type="text" id="synonymInputWords" placeholder="Nhập thêm nhóm từ đồng nghĩa mới (cách nhau bằng dấu phẩy, vd: delay, chậm chuyến)..." class="flex-1 border border-slate-300 rounded-lg px-3 py-1.5 text-xs sm:text-sm focus:outline-none focus:border-[#A51C30] focus:ring-2 focus:ring-rose-100">
+          <button type="button" onclick="window.addSynonymGroupSubmit()" class="h-8.5 px-4 rounded-lg bg-[#A51C30] hover:bg-[#801424] text-white text-xs font-bold shadow-sm transition shrink-0 cursor-pointer">
+            + Thêm trực tiếp
+          </button>
+        </div>
+
+        <!-- Thanh lọc nhanh từ trong từ điển chính thức -->
+        <div class="flex items-center justify-between gap-2 flex-wrap pt-0.5">
+          <input type="text" id="synonymSearchInput" oninput="window.renderSynonymsListModal()" placeholder="Lọc nhanh trong từ điển đã duyệt (vd: upgrade, vaeco...)..." class="w-full sm:w-80 border border-slate-300 rounded-lg px-3 py-1.5 text-xs bg-white focus:outline-none focus:border-[#A51C30]">
           <button type="button" onclick="window.resetToDefaultSynonyms()" class="text-[11px] font-bold text-slate-600 hover:text-[#A51C30] bg-white border border-slate-300 hover:border-slate-400 px-2.5 py-1.5 rounded-lg transition cursor-pointer" title="Khôi phục lại 80 nhóm từ điển mẫu ban đầu">
             🔄 Khôi phục 80 nhóm mẫu
           </button>
         </div>
       </div>
 
-      <!-- DANH SÁCH CÁC NHÓM TỪ ĐIỂN (SCROLLABLE) -->
+      <!-- KHU VỰC 2: DANH SÁCH CÁC NHÓM TỪ ĐIỂN CHÍNH THỨC ĐÃ DUYỆT -->
       <div id="synonymsListContainer" class="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-2 bg-slate-50/50">
         <div class="text-xs text-slate-400 italic text-center py-10">Đang tải từ điển...</div>
       </div>
