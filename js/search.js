@@ -1,19 +1,23 @@
 // ========================================================
 // FILE: js/search.js
-// BƯỚC 3: HỖ TRỢ HIỂN THỊ ĐA THẺ (MULTI-TAGS) TRÊN KẾT QUẢ & LỌC CHUẨN XÁC
-// 1. Hiển thị tất cả các Thẻ nghiệp vụ được gắn trên mỗi bài đăng (xếp hàng ngang tinh tế)
-// 2. Thuật toán lọc thông minh: Bấm vào bất kỳ thẻ nào thì các bài đăng có chứa thẻ đó đều hiện ra
-// 3. Giữ trọn vẹn phong cách tối giản Harvard Library & trích đoạn trọn câu (Smart Snippet)
+// BƯỚC 2: NÂNG CẤP LỌC ĐA THẺ, TỰ ĐỘNG BẬT THẺ THEO TỪ KHÓA & SỬA TÊN THẺ
+// 1. Cho phép bấm chọn NHIỀU THẺ cùng lúc khi tra cứu (Multi-tag Filter)
+// 2. Tự động nhận diện từ khóa: Gõ "vaeco" tự động bật sáng thẻ [✓ VAECO]
+// 3. Cho phép Admin sửa tên Thẻ (nút ✏️) đồng bộ lên toàn bộ bài đăng & Firebase
 // ========================================================
 
 import { 
-  auth, db, tagConfigDocRef, setDoc, BM25_K1, BM25_B, 
+  auth, db, tagConfigDocRef, setDoc, updateDoc, doc, BM25_K1, BM25_B, 
   safeGetLocal, safeSetLocal, toVietnameseLowerNFC, 
   removeAccents, escapeHtml 
 } from "./firebase-config.js";
 
-import { state, isAdmin, setSelectedTag, updateCustomTags } from "./state.js";
-import { renderFolderTree, getFileBadgeMini } from "./folder-tree.js";
+import { 
+  state, isAdmin, isTagSelected, toggleSelectedTag, 
+  setSelectedTags, updateCustomTags 
+} from "./state.js";
+
+import { renderFolderTree, renderPostFilesBadgePills, getFileBadgeMini } from "./folder-tree.js";
 
 import { 
   STRICT_PROXIMITY_WORDS, buildPhraseMatcher, parseSearchBoxQuery, 
@@ -21,6 +25,9 @@ import {
   findBestProximityCluster, computeProximityPageScore, 
   highlightBothKeywordsInPlainText, debounce 
 } from "./search-engine.js";
+
+// Biến ghi nhớ các thẻ do hệ thống tự động kích hoạt theo từ khóa
+let autoDetectedTagsFromKeywords = new Set();
 
 // 1. Huy hiệu Thẻ nghiệp vụ tối giản chuẩn học thuật Harvard
 export function getTagBadgeMini(tagName) {
@@ -38,7 +45,7 @@ export function getTagBadgeMini(tagName) {
   return `<span class="text-[10px] font-bold text-slate-600 bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-md shrink-0">${escapeHtml(tagName)}</span>`;
 }
 
-// 2. Dựng hàng nút bấm Lọc thẻ 1 chạm (Harvard Facet Pills)
+// 2. Dựng hàng nút bấm Lọc đa thẻ 1 chạm (HỖ TRỢ CHỌN NHIỀU THẺ, NÚT SỬA ✏️ VÀ NÚT XÓA ✕)
 export function renderTagFilterPills() {
   const container = document.getElementById('dynamicTagsList');
   const btnAll = document.getElementById('tagBtn-ALL');
@@ -50,7 +57,7 @@ export function renderTagFilterPills() {
     else btnCreateTagMain.classList.add('hidden');
   }
 
-  const isAll = state.currentSelectedTag === "ALL";
+  const isAll = isTagSelected("ALL");
   if (btnAll) {
     btnAll.className = isAll 
       ? "tag-pill-btn active px-3 py-1 rounded-full text-xs font-bold bg-[#A51C30] text-white shadow-xs transition cursor-pointer"
@@ -58,30 +65,33 @@ export function renderTagFilterPills() {
   }
 
   container.innerHTML = state.customTags.map((tag, idx) => {
-    const isSelected = state.currentSelectedTag === tag;
+    const isSelected = isTagSelected(tag);
     const activeClass = isSelected 
       ? "bg-[#A51C30] text-white font-bold shadow-xs border border-[#A51C30]" 
       : "bg-white text-slate-700 hover:bg-slate-50 border border-slate-300 font-medium";
 
     return `
-      <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs transition cursor-pointer ${activeClass}" onclick="window.selectTagFilter('${escapeHtml(tag)}')">
-        <span>${escapeHtml(tag)}</span>
-        ${isAdmin() ? `<button type="button" onclick="event.stopPropagation(); window.promptDeleteTag(${idx})" class="w-3.5 h-3.5 flex items-center justify-center rounded-full hover:bg-black/20 text-[10px] font-bold leading-none cursor-pointer" title="Xóa thẻ">&times;</button>` : ''}
+      <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs transition cursor-pointer select-none ${activeClass}" onclick="window.selectTagFilter('${escapeHtml(tag)}')">
+        <span>${isSelected ? '✓ ' : ''}${escapeHtml(tag)}</span>
+        ${isAdmin() ? `
+          <button type="button" onclick="event.stopPropagation(); window.promptRenameTag(${idx})" class="w-3.5 h-3.5 ml-0.5 flex items-center justify-center rounded-full hover:bg-black/20 text-[10px] font-bold leading-none cursor-pointer" title="Đổi tên thẻ">✏️</button>
+          <button type="button" onclick="event.stopPropagation(); window.promptDeleteTag(${idx})" class="w-3.5 h-3.5 flex items-center justify-center rounded-full hover:bg-black/20 text-[10px] font-bold leading-none cursor-pointer" title="Xóa thẻ">&times;</button>
+        ` : ''}
       </div>`;
   }).join('');
 }
 
-// 3. Chọn Thẻ lọc tra cứu 1 chạm
+// 3. Chọn / Bỏ chọn Thẻ lọc tra cứu (Cho phép chọn nhiều thẻ cùng lúc)
 window.selectTagFilter = (tagName) => {
-  setSelectedTag(tagName);
+  toggleSelectedTag(tagName);
   renderTagFilterPills();
   performSearch();
 };
 
-// 4. Tạo & Xóa Thẻ nghiệp vụ (Đồng bộ Firebase)
+// 4. Tạo, Sửa tên & Xóa Thẻ nghiệp vụ (Đồng bộ Firebase đám mây)
 window.promptCreateTag = async (fromUploadModal = false) => {
   if (!isAdmin()) return;
-  const name = prompt("Nhập tên Thẻ nghiệp vụ mới (vd: Chỉ đạo khẩn, Quy trình SOP, Checklist...):");
+  const name = prompt("Nhập tên Thẻ nghiệp vụ mới (vd: VAECO, Chỉ đạo khẩn, SOP...):");
   if (!name || !name.trim()) return;
   const cleanName = name.trim();
 
@@ -102,6 +112,57 @@ window.promptCreateTag = async (fromUploadModal = false) => {
   }
 };
 
+// SỬA TÊN THẺ (EDIT TAG): Tự động đổi tên thẻ trên Firebase và cập nhật lại tất cả bài đăng đang gắn thẻ đó
+window.promptRenameTag = async (tagIdx) => {
+  if (!isAdmin()) return;
+  const oldName = state.customTags[tagIdx];
+  if (!oldName) return;
+
+  const newNameRaw = prompt(`✏️ Đổi tên thẻ "${oldName}" thành:`, oldName);
+  if (!newNameRaw || !newNameRaw.trim() || newNameRaw.trim() === oldName) return;
+  const newName = newNameRaw.trim();
+
+  if (state.customTags.includes(newName)) {
+    alert(`Thẻ "${newName}" đã tồn tại!`);
+    return;
+  }
+
+  state.customTags[tagIdx] = newName;
+  updateCustomTags(state.customTags);
+
+  // Cập nhật lại bộ nhớ thẻ đang chọn nếu thẻ cũ đang được lọc
+  if (state.currentSelectedTags.has(oldName)) {
+    state.currentSelectedTags.delete(oldName);
+    state.currentSelectedTags.add(newName);
+  }
+
+  try {
+    // 1. Cập nhật bảng danh mục tags_list trên Firebase
+    await setDoc(tagConfigDocRef, { tags: state.customTags, updatedAt: Date.now() }, { merge: true });
+
+    // 2. Cập nhật tự động trên tất cả bài đăng đang mang thẻ cũ
+    for (const d of state.allDocuments) {
+      const docTags = Array.isArray(d.tags) && d.tags.length > 0 ? d.tags : (d.tag ? [d.tag] : []);
+      if (docTags.includes(oldName)) {
+        const updatedTags = docTags.map(t => (t === oldName ? newName : t));
+        for (const docId of (d.allDocIds || [d.id])) {
+          await updateDoc(doc(db, "tai_lieu_trien_khai", docId), {
+            tag: updatedTags[0] || "Thông báo nghiệp vụ",
+            tags: updatedTags,
+            category: updatedTags[0] || "Tài liệu chung"
+          });
+        }
+      }
+    }
+
+    if (window.loadDocuments) await window.loadDocuments();
+    renderTagFilterPills();
+    performSearch();
+  } catch (e) {
+    alert("Lỗi khi cập nhật tên thẻ: " + e.message);
+  }
+};
+
 window.promptDeleteTag = async (tagIdx) => {
   if (!isAdmin()) return;
   const tagName = state.customTags[tagIdx];
@@ -116,6 +177,10 @@ window.promptDeleteTag = async (tagIdx) => {
 
   state.customTags.splice(tagIdx, 1);
   updateCustomTags(state.customTags);
+  state.currentSelectedTags.delete(tagName);
+  if (state.currentSelectedTags.size === 0) {
+    state.currentSelectedTags.add("ALL");
+  }
 
   try {
     await setDoc(tagConfigDocRef, { tags: state.customTags, updatedAt: Date.now() }, { merge: true });
@@ -123,16 +188,56 @@ window.promptDeleteTag = async (tagIdx) => {
     console.error("Lỗi xóa thẻ trên Firebase:", e);
   }
 
-  if (state.currentSelectedTag === tagName) {
-    setSelectedTag("ALL");
-  }
-
   renderTagFilterPills();
   if (window.updateUploadTagDropdown) window.updateUploadTagDropdown();
   performSearch();
 };
 
-// 5. Quản lý Lịch sử tìm kiếm & Gợi ý tự động
+// 5. TỰ ĐỘNG NHẬN DIỆN & BẬT SÁNG THẺ KHI TỪ KHÓA TRÙNG VỚI TÊN THẺ
+function autoDetectAndActivateTagsFromKeywords(kw1, kw2) {
+  const combinedRaw = `${kw1 || ""} ${kw2 || ""}`.trim();
+  if (!combinedRaw) {
+    // Nếu người dùng xóa sạch từ khóa và trước đó có thẻ được tự động bật -> Trả về mặc định
+    if (autoDetectedTagsFromKeywords.size > 0) {
+      autoDetectedTagsFromKeywords.forEach(tag => state.currentSelectedTags.delete(tag));
+      autoDetectedTagsFromKeywords.clear();
+      if (state.currentSelectedTags.size === 0) {
+        state.currentSelectedTags.add("ALL");
+      }
+      renderTagFilterPills();
+    }
+    return;
+  }
+
+  const nfcQuery = toVietnameseLowerNFC(combinedRaw);
+  const asciiQuery = removeAccents(combinedRaw);
+  let foundAnyTag = false;
+
+  state.customTags.forEach(tag => {
+    if (!tag || tag === "Tài liệu chung") return;
+    const tagNfc = toVietnameseLowerNFC(tag);
+    const tagAscii = removeAccents(tag);
+
+    // Kiểm tra nếu từ khóa có chứa trọn vẹn tên thẻ (ví dụ gõ "vaeco" hoặc "block ghe")
+    const regexPattern = new RegExp(`(^|\\s)${escapeRegExp(tagNfc)}($|\\s)`, 'i');
+    const asciiRegexPattern = new RegExp(`(^|\\s)${escapeRegExp(tagAscii)}($|\\s)`, 'i');
+
+    if (regexPattern.test(nfcQuery) || asciiRegexPattern.test(asciiQuery) || nfcQuery === tagNfc || asciiQuery === tagAscii) {
+      foundAnyTag = true;
+      if (!state.currentSelectedTags.has(tag)) {
+        state.currentSelectedTags.delete("ALL");
+        state.currentSelectedTags.add(tag);
+        autoDetectedTagsFromKeywords.add(tag);
+      }
+    }
+  });
+
+  if (foundAnyTag) {
+    renderTagFilterPills();
+  }
+}
+
+// 6. Quản lý Lịch sử tìm kiếm & Gợi ý tự động
 export function renderSearchHistoryDatalists() {
   try {
     const h1 = JSON.parse(safeGetLocal('search_history_kw1') || '[]');
@@ -164,7 +269,7 @@ window.clearSearchBox = (boxNum) => {
   performSearch(); 
 };
 
-// 6. Định dạng nhãn vị trí trang ngắn gọn, tinh tế
+// 7. Định dạng nhãn vị trí trang ngắn gọn
 export function formatProximityBadgeLabel(bestMatch) {
   if (!bestMatch) return `Trang 1`;
   const pageObj = bestMatch.pageObj;
@@ -176,7 +281,7 @@ export function formatProximityBadgeLabel(bestMatch) {
   return `Trang ${bestMatch.pageNum || 1}`;
 }
 
-// 7. Tìm ranh giới dấu chấm câu để lấy trọn vẹn câu ngữ cảnh
+// 8. Tìm ranh giới dấu chấm câu để lấy trọn vẹn câu ngữ cảnh
 function findSentenceBoundaries(text, startChar, endChar, maxLookback = 180, maxLookahead = 220) {
   let s = Math.max(0, startChar - maxLookback);
   if (s > 0) {
@@ -206,7 +311,7 @@ function findSentenceBoundaries(text, startChar, endChar, maxLookback = 180, max
   return { s, e };
 }
 
-// 8. Trích đoạn ngữ cảnh trọn câu (Smart Snippet)
+// 9. Trích đoạn ngữ cảnh trọn câu (Smart Snippet)
 export function buildProximitySnippetHtml(bestMatch, kw1, kw2) {
   const text = bestMatch?.snippetSourceText || "", c = bestMatch?.cluster;
   if (!text || !c) return "";
@@ -227,7 +332,7 @@ export function buildProximitySnippetHtml(bestMatch, kw1, kw2) {
   return highlightBothKeywordsInPlainText(rawSnippet, kw1, kw2, true);
 }
 
-// 9. Thuật toán tra cứu 2 từ khóa kết hợp (HỖ TRỢ ĐA THẺ - MULTI-TAGS FILTER)
+// 10. Thuật toán tra cứu 2 từ khóa kết hợp (LỌC ĐA THẺ - TÌM THEO BẤT KỲ THẺ NÀO ĐƯỢC CHỌN)
 export function performSearch() {
   if (!auth.currentUser) return;
   const searchInput1 = document.getElementById('searchInput1');
@@ -248,6 +353,9 @@ export function performSearch() {
     if (kw1) saveSearchTermToHistory(1, kw1);
     if (kw2) saveSearchTermToHistory(2, kw2);
 
+    // KÍCH HOẠT TÍNH NĂNG TỰ ĐỘNG BẬT THẺ KHI TỪ KHÓA TRÙNG TÊN THẺ
+    autoDetectAndActivateTagsFromKeywords(kw1, kw2);
+
     const q1 = parseSearchBoxQuery(kw1), q2 = parseSearchBoxQuery(kw2);
     state.currentSearchMatchedDocsMap.clear();
 
@@ -263,14 +371,16 @@ export function performSearch() {
       return; 
     }
 
-    // BỘ LỌC ĐA THẺ THÔNG MINH: Bất kỳ bài nào có chứa Thẻ đang chọn trong danh sách tags[] đều được giữ lại
+    // THUẬT TOÁN LỌC ĐA THẺ: Nếu chọn nhiều thẻ (vd: VAECO + Chỉ đạo khẩn), tìm bài mang BẤT KỲ thẻ nào trong số đó
+    const isSearchAllTags = isTagSelected("ALL");
     const filteredDocs = state.allDocuments.filter(d => {
-      const matchFolder = (state.currentSelectedFolder === "ALL" || (d.category || "Tài liệu chung") === state.currentSelectedFolder);
       const docTagsList = Array.isArray(d.tags) && d.tags.length > 0 
         ? d.tags 
-        : (d.tag ? [d.tag] : ["Thông báo nghiệp vụ"]);
-      const matchTag = (state.currentSelectedTag === "ALL" || docTagsList.includes(state.currentSelectedTag));
-      return matchFolder && matchTag;
+        : (d.tag ? [d.tag] : (d.category ? [d.category] : ["Tài liệu chung"]));
+
+      if (isSearchAllTags) return true;
+      // Khớp nếu bài đăng có chứa ít nhất 1 thẻ đang được chọn
+      return docTagsList.some(t => state.currentSelectedTags.has(t));
     });
 
     const termDocFreqs = new Array(K).fill(0), docPageTermCache = new Map();
@@ -445,7 +555,8 @@ export function performSearch() {
     fuzzyOcrMatchedItems.sort((a, b) => b.docScore - a.docScore);
 
     const totalExact = exactCloseItems.length + exactDistantItems.length;
-    const tagNotice = state.currentSelectedTag !== "ALL" ? ` trong thẻ "<strong>${escapeHtml(state.currentSelectedTag)}</strong>"` : "";
+    const selectedTagsListStr = isSearchAllTags ? "" : Array.from(state.currentSelectedTags).join(", ");
+    const tagNotice = selectedTagsListStr ? ` trong thẻ "<strong>${escapeHtml(selectedTagsListStr)}</strong>"` : "";
     if (resultCount) {
       resultCount.innerHTML = `Tìm thấy <strong class="text-[#A51C30]">${totalExact}</strong> bài đăng khớp${tagNotice}`;
     }
@@ -459,7 +570,7 @@ export function performSearch() {
 
 window.performSearch = performSearch;
 
-// 10. THẺ KẾT QUẢ TỐI GIẢN CHUẨN HARVARD (HIỂN THỊ ĐẦY ĐỦ CÁC THẺ NGHIỆP VỤ ĐƯỢC GẮN)
+// 11. THẺ KẾT QUẢ TỐI GIẢN CHUẨN HARVARD
 export function renderCompactDocRowHtml(itemObj, rankIdx) {
   const { doc: d, isFuzzyCard, bestMatch } = itemObj;
   const bestPageNum = bestMatch ? bestMatch.pageNum : 1;
@@ -481,7 +592,6 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
   const targetFileObj = (d.filesList || []).find(f => f.fileName === bestMatch?.pageObj?.fileName) || (d.filesList ? d.filesList[0] : null);
   const targetFileId = targetFileObj ? targetFileObj.fileId : '';
 
-  // HIỂN THỊ TẤT CẢ CÁC THẺ NGHIỆP VỤ ĐƯỢC GẮN TRÊN BÀI ĐĂNG (NẾU CÓ NHIỀU THẺ THÌ HIỂN THỊ ĐỦ)
   const docTags = Array.isArray(d.tags) && d.tags.length > 0 
     ? d.tags 
     : (d.tag ? [d.tag] : ["Thông báo nghiệp vụ"]);
@@ -563,7 +673,7 @@ export function renderResults(closeItems, distantItems, fuzzyItems) {
   resultsList.innerHTML = html;
 }
 
-// 11. Gắn bộ lắng nghe sự kiện gõ từ khóa & Dựng giao diện Thẻ ban đầu
+// 12. Gắn bộ lắng nghe sự kiện gõ từ khóa & Dựng giao diện Thẻ ban đầu
 const debouncedSearch = debounce(performSearch, 140);
 const sInp1 = document.getElementById('searchInput1');
 const sInp2 = document.getElementById('searchInput2');
