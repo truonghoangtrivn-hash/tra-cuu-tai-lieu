@@ -1,7 +1,7 @@
 // ========================================================
 // FILE: js/firebase-config.js
-// BƯỚC A2.1: KHỞI TẠO BẢNG ĐỒNG BỘ THẺ NGHIỆP VỤ (TAGS) TRÊN FIREBASE
-// Thêm tham chiếu lưu trữ tags_list đồng bộ tự động đám mây
+// BƯỚC 1: KHỞI TẠO BẢNG ĐỒNG BỘ TỪ ĐIỂN ĐỒNG NGHĨA TRÊN FIREBASE
+// Bổ sung tham chiếu `synonymConfigDocRef` (tai_lieu_settings/synonyms_list)
 // ========================================================
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -46,10 +46,12 @@ export const db = initializeFirestore(app, { experimentalForceLongPolling: true 
 export const colRef = collection(db, "tai_lieu_trien_khai");
 export const fileChunksColRef = collection(db, "tai_lieu_file_chunks");
 export const folderConfigDocRef = doc(db, "tai_lieu_settings", "folders_list");
-// ĐỒNG BỘ THẺ NGHIỆP VỤ (TAGS) TẬP TRUNG TRÊN ĐÁM MÂY
 export const tagConfigDocRef = doc(db, "tai_lieu_settings", "tags_list");
 
-// 3. Cài đặt thư viện PDF.js Worker (cho phép đọc tài liệu nền)
+// BẢNG ĐỒNG BỘ TỪ ĐIỂN ĐỒNG NGHĨA TẬP TRUNG (SYNONYM DICTIONARY)
+export const synonymConfigDocRef = doc(db, "tai_lieu_settings", "synonyms_list");
+
+// 3. Cài đặt thư viện PDF.js Worker
 if (window.pdfjsLib) {
   window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
 }
@@ -61,11 +63,11 @@ export const BM25_K1 = 1.5;
 export const BM25_B = 0.75;
 export const PROXIMITY_CLOSE_WORDS = 35;
 
-// 5. Bộ nhớ đệm tệp (RAM Cache giúp mở tức thì khi xem lại)
+// 5. Bộ nhớ đệm tệp (RAM Cache)
 export const binaryCache = new Map();
 export const pdfDocumentCache = new Map();
 
-// 6. Các hàm tiện ích lưu trữ cục bộ trên máy người dùng
+// 6. Các hàm tiện ích lưu trữ cục bộ
 export function safeGetLocal(k) { 
   try { return localStorage.getItem(k); } catch (e) { return null; } 
 }
@@ -189,7 +191,7 @@ export function extractCleanTextFromExcelWorkbook(workbook) {
   return fullExcel.trim();
 }
 
-// Xuất các phương thức Firebase để các module khác tái sử dụng trực tiếp
+// Xuất các phương thức Firebase
 export { 
   signInWithEmailAndPassword, 
   signOut, 
