@@ -1,7 +1,9 @@
 // ========================================================
 // FILE: js/state.js
-// BƯỚC A2.2: BỔ SUNG TRẠNG THÁI THẺ NGHIỆP VỤ (TAGS) TẬP TRUNG
-// Quản lý danh mục thẻ, bộ lọc thẻ đang chọn & tự động lưu cục bộ
+// BƯỚC 1: NÂNG CẤP BỘ NHỚ HỖ TRỢ CHỌN NHIỀU THẺ KHI TRA CỨU
+// 1. Quản lý tập hợp đa thẻ `currentSelectedTags` (Set)
+// 2. Các hàm kiểm tra, chọn/bỏ chọn thẻ (toggleSelectedTag, isTagSelected)
+// 3. Tương thích ngược 100% với `currentSelectedTag` cũ để không sinh lỗi
 // ========================================================
 
 import { auth, safeGetLocal, safeSetLocal } from "./firebase-config.js";
@@ -21,9 +23,10 @@ export const state = {
   docIdPendingMove: null,
   isMobileTreeCollapsed: false,
 
-  // Danh mục Thẻ nghiệp vụ (Tags) & Thẻ đang được chọn để lọc
+  // Danh mục Thẻ nghiệp vụ (Tags) & Tập hợp các Thẻ đang được chọn để lọc
   customTags: ["Chỉ đạo khẩn", "Quy trình SOP", "Checklist tra nhanh", "Thông báo nghiệp vụ"],
-  currentSelectedTag: "ALL",
+  currentSelectedTags: new Set(["ALL"]),
+  currentSelectedTag: "ALL", // Giữ tương thích ngược với code cũ
 
   // Phân quyền tài khoản
   currentUserRole: null, // 'admin' | 'user' | null
@@ -55,21 +58,72 @@ export function isAdmin() {
   return Boolean(auth.currentUser && state.currentUserRole === 'admin');
 }
 
-// 3. Các hàm cập nhật trạng thái an toàn
-export function setCurrentUserRole(role) {
-  state.currentUserRole = role;
+// 3. Các hàm quản lý Đa Thẻ lọc (Multi-tag Filter)
+export function isTagSelected(tagName) {
+  if (tagName === "ALL" || tagName === "Tất cả") {
+    return state.currentSelectedTags.has("ALL") || state.currentSelectedTags.size === 0;
+  }
+  return state.currentSelectedTags.has(tagName);
 }
 
-export function setAllDocuments(docs) {
-  state.allDocuments = docs;
+export function toggleSelectedTag(tagName) {
+  if (tagName === "ALL" || tagName === "Tất cả") {
+    state.currentSelectedTags.clear();
+    state.currentSelectedTags.add("ALL");
+    state.currentSelectedTag = "ALL";
+    state.currentSelectedFolder = "ALL";
+    return;
+  }
+
+  // Khi chọn một thẻ cụ thể, bỏ chọn chế độ "Tất cả thẻ"
+  state.currentSelectedTags.delete("ALL");
+
+  if (state.currentSelectedTags.has(tagName)) {
+    state.currentSelectedTags.delete(tagName);
+  } else {
+    state.currentSelectedTags.add(tagName);
+  }
+
+  // Nếu người dùng bỏ chọn hết các thẻ lẻ -> tự động quay về "Tất cả thẻ"
+  if (state.currentSelectedTags.size === 0) {
+    state.currentSelectedTags.add("ALL");
+    state.currentSelectedTag = "ALL";
+    state.currentSelectedFolder = "ALL";
+  } else {
+    state.currentSelectedTag = Array.from(state.currentSelectedTags)[0];
+    state.currentSelectedFolder = state.currentSelectedTag;
+  }
+}
+
+export function setSelectedTags(tagsList) {
+  state.currentSelectedTags.clear();
+  if (!tagsList || tagsList.length === 0 || tagsList.includes("ALL") || tagsList.includes("Tất cả")) {
+    state.currentSelectedTags.add("ALL");
+    state.currentSelectedTag = "ALL";
+    state.currentSelectedFolder = "ALL";
+  } else {
+    tagsList.forEach(t => state.currentSelectedTags.add(t));
+    state.currentSelectedTag = tagsList[0];
+    state.currentSelectedFolder = tagsList[0];
+  }
+}
+
+// Giữ hàm cũ để tương thích với các lệnh gọi cũ
+export function setSelectedTag(tagName) {
+  toggleSelectedTag(tagName);
 }
 
 export function setSelectedFolder(folderName) {
   state.currentSelectedFolder = folderName;
 }
 
-export function setSelectedTag(tagName) {
-  state.currentSelectedTag = tagName;
+// 4. Các hàm cập nhật danh mục Thư mục & Thẻ nghiệp vụ
+export function setCurrentUserRole(role) {
+  state.currentUserRole = role;
+}
+
+export function setAllDocuments(docs) {
+  state.allDocuments = docs;
 }
 
 export function updateCustomFolders(foldersList) {
@@ -86,7 +140,7 @@ export function updateCustomTags(tagsList) {
   }
 }
 
-// 4. Giải phóng bộ nhớ Blob URLs tạm thời để tránh tràn RAM trình duyệt
+// 5. Giải phóng bộ nhớ Blob URLs tạm thời để tránh tràn RAM trình duyệt
 export function revokeViewerBlobUrls() {
   while (state.activeViewerBlobUrls.length > 0) {
     try {
@@ -96,7 +150,7 @@ export function revokeViewerBlobUrls() {
   }
 }
 
-// 5. Khôi phục danh mục Thư mục & Thẻ nghiệp vụ từ bộ nhớ máy người dùng
+// 6. Khôi phục danh mục Thư mục & Thẻ nghiệp vụ từ bộ nhớ máy người dùng
 try {
   const localSavedFolders = safeGetLocal('my_custom_folders_v42');
   if (localSavedFolders) {
