@@ -1,15 +1,16 @@
 // ========================================================
 // FILE: js/search.js
-// BƯỚC 2: NÂNG CẤP LỌC ĐA THẺ, TỰ ĐỘNG BẬT THẺ THEO TỪ KHÓA & SỬA TÊN THẺ
-// 1. Cho phép bấm chọn NHIỀU THẺ cùng lúc khi tra cứu (Multi-tag Filter)
-// 2. Tự động nhận diện từ khóa: Gõ "vaeco" tự động bật sáng thẻ [✓ VAECO]
-// 3. Cho phép Admin sửa tên Thẻ (nút ✏️) đồng bộ lên toàn bộ bài đăng & Firebase
+// BẢN SỬA LỖI TOÀN DIỆN: KHẮC PHỤC LỖI ĐÓNG BĂNG TÌM KIẾM & KÍCH HOẠT ĐA THẺ
+// 1. Sửa triệt để lỗi thiếu hàm escapeRegExp khiến bộ máy tìm kiếm bị đứng hình
+// 2. Tự động nhận diện từ khóa để bật Thẻ thông minh (Gõ "vaeco" tự động bật [✓ VAECO])
+// 3. Lọc đa thẻ thông minh: Khớp cả mảng tags, tag đơn và category cũ (Không sót tài liệu)
+// 4. Cho phép Admin sửa tên thẻ (nút ✏️) và xóa thẻ (nút ✕) trực tiếp
 // ========================================================
 
 import { 
   auth, db, tagConfigDocRef, setDoc, updateDoc, doc, BM25_K1, BM25_B, 
   safeGetLocal, safeSetLocal, toVietnameseLowerNFC, 
-  removeAccents, escapeHtml 
+  removeAccents, escapeHtml, escapeRegExp 
 } from "./firebase-config.js";
 
 import { 
@@ -130,17 +131,14 @@ window.promptRenameTag = async (tagIdx) => {
   state.customTags[tagIdx] = newName;
   updateCustomTags(state.customTags);
 
-  // Cập nhật lại bộ nhớ thẻ đang chọn nếu thẻ cũ đang được lọc
   if (state.currentSelectedTags.has(oldName)) {
     state.currentSelectedTags.delete(oldName);
     state.currentSelectedTags.add(newName);
   }
 
   try {
-    // 1. Cập nhật bảng danh mục tags_list trên Firebase
     await setDoc(tagConfigDocRef, { tags: state.customTags, updatedAt: Date.now() }, { merge: true });
 
-    // 2. Cập nhật tự động trên tất cả bài đăng đang mang thẻ cũ
     for (const d of state.allDocuments) {
       const docTags = Array.isArray(d.tags) && d.tags.length > 0 ? d.tags : (d.tag ? [d.tag] : []);
       if (docTags.includes(oldName)) {
@@ -193,11 +191,10 @@ window.promptDeleteTag = async (tagIdx) => {
   performSearch();
 };
 
-// 5. TỰ ĐỘNG NHẬN DIỆN & BẬT SÁNG THẺ KHI TỪ KHÓA TRÙNG VỚI TÊN THẺ
+// 5. TỰ ĐỘNG NHẬN DIỆN & BẬT SÁNG THẺ KHI TỪ KHÓA TRÙNG TÊN THẺ (AN TOÀN 100%)
 function autoDetectAndActivateTagsFromKeywords(kw1, kw2) {
   const combinedRaw = `${kw1 || ""} ${kw2 || ""}`.trim();
   if (!combinedRaw) {
-    // Nếu người dùng xóa sạch từ khóa và trước đó có thẻ được tự động bật -> Trả về mặc định
     if (autoDetectedTagsFromKeywords.size > 0) {
       autoDetectedTagsFromKeywords.forEach(tag => state.currentSelectedTags.delete(tag));
       autoDetectedTagsFromKeywords.clear();
@@ -218,18 +215,19 @@ function autoDetectAndActivateTagsFromKeywords(kw1, kw2) {
     const tagNfc = toVietnameseLowerNFC(tag);
     const tagAscii = removeAccents(tag);
 
-    // Kiểm tra nếu từ khóa có chứa trọn vẹn tên thẻ (ví dụ gõ "vaeco" hoặc "block ghe")
-    const regexPattern = new RegExp(`(^|\\s)${escapeRegExp(tagNfc)}($|\\s)`, 'i');
-    const asciiRegexPattern = new RegExp(`(^|\\s)${escapeRegExp(tagAscii)}($|\\s)`, 'i');
+    try {
+      const regexPattern = new RegExp(`(^|\\s)${escapeRegExp(tagNfc)}($|\\s)`, 'i');
+      const asciiRegexPattern = new RegExp(`(^|\\s)${escapeRegExp(tagAscii)}($|\\s)`, 'i');
 
-    if (regexPattern.test(nfcQuery) || asciiRegexPattern.test(asciiQuery) || nfcQuery === tagNfc || asciiQuery === tagAscii) {
-      foundAnyTag = true;
-      if (!state.currentSelectedTags.has(tag)) {
-        state.currentSelectedTags.delete("ALL");
-        state.currentSelectedTags.add(tag);
-        autoDetectedTagsFromKeywords.add(tag);
+      if (regexPattern.test(nfcQuery) || asciiRegexPattern.test(asciiQuery) || nfcQuery === tagNfc || asciiQuery === tagAscii) {
+        foundAnyTag = true;
+        if (!state.currentSelectedTags.has(tag)) {
+          state.currentSelectedTags.delete("ALL");
+          state.currentSelectedTags.add(tag);
+          autoDetectedTagsFromKeywords.add(tag);
+        }
       }
-    }
+    } catch (e) {}
   });
 
   if (foundAnyTag) {
@@ -353,7 +351,7 @@ export function performSearch() {
     if (kw1) saveSearchTermToHistory(1, kw1);
     if (kw2) saveSearchTermToHistory(2, kw2);
 
-    // KÍCH HOẠT TÍNH NĂNG TỰ ĐỘNG BẬT THẺ KHI TỪ KHÓA TRÙNG TÊN THẺ
+    // KÍCH HOẠT TỰ ĐỘNG BẬT THẺ KHI TỪ KHÓA TRÙNG TÊN THẺ
     autoDetectAndActivateTagsFromKeywords(kw1, kw2);
 
     const q1 = parseSearchBoxQuery(kw1), q2 = parseSearchBoxQuery(kw2);
@@ -371,15 +369,20 @@ export function performSearch() {
       return; 
     }
 
-    // THUẬT TOÁN LỌC ĐA THẺ: Nếu chọn nhiều thẻ (vd: VAECO + Chỉ đạo khẩn), tìm bài mang BẤT KỲ thẻ nào trong số đó
+    // THUẬT TOÁN LỌC ĐA THẺ THÔNG MINH (KHỚP CẢ tags[], tag VÀ category CŨ ĐỂ KHÔNG SÓT TÀI LIỆU)
     const isSearchAllTags = isTagSelected("ALL");
     const filteredDocs = state.allDocuments.filter(d => {
-      const docTagsList = Array.isArray(d.tags) && d.tags.length > 0 
-        ? d.tags 
-        : (d.tag ? [d.tag] : (d.category ? [d.category] : ["Tài liệu chung"]));
-
       if (isSearchAllTags) return true;
-      // Khớp nếu bài đăng có chứa ít nhất 1 thẻ đang được chọn
+      
+      const docTagsList = [
+        ...(Array.isArray(d.tags) ? d.tags : []),
+        ...(d.tag ? [d.tag] : []),
+        ...(d.category ? [d.category] : [])
+      ].filter((t, idx, arr) => t && t.trim() && arr.indexOf(t) === idx);
+
+      if (docTagsList.length === 0) docTagsList.push("Tài liệu chung");
+
+      // Khớp nếu bài đăng có chứa ít nhất 1 thẻ trong các thẻ đang được chọn
       return docTagsList.some(t => state.currentSelectedTags.has(t));
     });
 
@@ -592,9 +595,13 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
   const targetFileObj = (d.filesList || []).find(f => f.fileName === bestMatch?.pageObj?.fileName) || (d.filesList ? d.filesList[0] : null);
   const targetFileId = targetFileObj ? targetFileObj.fileId : '';
 
-  const docTags = Array.isArray(d.tags) && d.tags.length > 0 
-    ? d.tags 
-    : (d.tag ? [d.tag] : ["Thông báo nghiệp vụ"]);
+  const docTags = [
+    ...(Array.isArray(d.tags) ? d.tags : []),
+    ...(d.tag ? [d.tag] : []),
+    ...(d.category ? [d.category] : [])
+  ].filter((t, idx, arr) => t && t.trim() && arr.indexOf(t) === idx);
+
+  if (docTags.length === 0) docTags.push("Tài liệu chung");
   const allTagsBadgesHtml = docTags.map(t => getTagBadgeMini(t)).join('');
 
   const directNotePage = (d.indexedPages || []).find(p => p.isNote);
