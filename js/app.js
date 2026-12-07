@@ -1,6 +1,6 @@
 // ============================================================================
 // FILE: js/app.js
-// NHẠC TRƯỞNG TRUNG TÂM & LÁ CHẮN BẢO VỆ DỮ LIỆU TỰ ĐỘNG (DATA PROTECTION SHIELD)
+// BƯỚC 4.2: NHẠC TRƯỞNG TRUNG TÂM, QUẢN LÝ TỪ ĐIỂN ĐỒNG NGHĨA & BẢO VỆ DỮ LIỆU
 // ============================================================================
 // [CHỈ THỊ BẢO VỆ DỮ LIỆU BẤT KHẢ XÂM PHẠM - CRITICAL DATA PROTECTION POLICY]
 // LƯU Ý DÀNH CHO MỌI LẬP TRÌNH VIÊN VÀ AI KHI VIẾT LẠI HOẶC NÂNG CẤP CODE:
@@ -8,19 +8,18 @@
 // 2. KHÔNG ĐƯỢC ĐỔI TÊN CÁC BẢNG FIRESTORE:
 //    - "tai_lieu_trien_khai" (lưu bài đăng & văn bản trích xuất)
 //    - "tai_lieu_file_chunks" (lưu dữ liệu gốc PDF/Word/Excel/Ảnh)
-//    - "tai_lieu_settings" (lưu danh mục folders_list và tags_list)
+//    - "tai_lieu_settings" (lưu danh mục folders_list, tags_list, synonyms_list)
 // 3. KHÔNG BAO GIỜ XÓA BẢNG "tai_lieu_file_chunks" KHI CHỈNH SỬA BÀI ĐĂNG.
 //    Phải luôn giữ nguyên mã liên kết `docGroupId` và `fileId` của tệp cũ.
-// 4. GỘP THỐNG NHẤT THẺ & THƯ MỤC:
-//    - Toàn bộ danh mục phân loại hoạt động theo Thẻ (Tags).
-//    - Các tài liệu cũ (PHM, GOM, IFE...) tự động chuyển thành Thẻ tương ứng.
-//    - Các bài chưa gắn thẻ tự động vào "Tài liệu chung".
+// 4. QUẢN LÝ TỪ ĐIỂN ĐỒNG NGHĨA (CHỈ DÀNH CHO ADMIN):
+//    - Đồng bộ 80+ nhóm từ điển chuyên ngành hàng không lên Firebase.
+//    - Cho phép Admin thêm mới, sửa (✏️), xóa (✕) nhóm từ đồng nghĩa trực tiếp.
 // 5. KHI CẬP NHẬT BÀI ĐĂNG: PHẢI GHI DỮ LIỆU MỚI THÀNH CÔNG 100% TRƯỚC,
 //    SAU ĐÓ MỚI ĐƯỢC XÓA BẢN GHI CŨ (WRITE-FIRST, DELETE-OLD-AFTER-SUCCESS).
 // ============================================================================
 
 import { 
-  app, auth, db, colRef, fileChunksColRef, folderConfigDocRef, tagConfigDocRef,
+  app, auth, db, colRef, fileChunksColRef, folderConfigDocRef, tagConfigDocRef, synonymConfigDocRef,
   binaryCache, pdfDocumentCache, MAX_TEXT_CHARS, MAX_BASE64_CHARS,
   safeGetLocal, safeSetLocal, cleanAndNormalizeVietnameseText, 
   toVietnameseLowerNFC, removeAccents, escapeHtml, escapeRegExp, 
@@ -32,7 +31,8 @@ import {
 
 import { 
   state, isAdmin, setCurrentUserRole, setAllDocuments, 
-  updateCustomFolders, updateCustomTags 
+  updateCustomFolders, updateCustomTags, updateCustomSynonyms,
+  DEFAULT_AVIATION_SYNONYMS 
 } from "./state.js";
 
 import { 
@@ -86,6 +86,7 @@ function applyRolePermissionsUI() {
   const loginOverlay = document.getElementById('loginOverlay');
   const roleBadge = document.getElementById('userRoleBadge');
   const headerUploadBtn = document.getElementById('headerUploadBtn');
+  const headerSynonymsBtn = document.getElementById('headerSynonymsBtn');
   const btnCreateFolderMain = document.getElementById('btnCreateFolderMain');
   const btnCreateTagMain = document.getElementById('btnCreateTagMain');
   const treeFooterHint = document.getElementById('treeFooterHint');
@@ -109,6 +110,7 @@ function applyRolePermissionsUI() {
       roleBadge.className = "inline-flex items-center text-[11px] sm:text-xs bg-amber-500/20 text-amber-300 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full font-bold border border-amber-500/40";
     }
     if (headerUploadBtn) { headerUploadBtn.classList.remove('hidden'); headerUploadBtn.classList.add('flex'); }
+    if (headerSynonymsBtn) { headerSynonymsBtn.classList.remove('hidden'); headerSynonymsBtn.classList.add('flex'); }
     if (btnCreateFolderMain) btnCreateFolderMain.classList.remove('hidden');
     if (btnCreateTagMain) btnCreateTagMain.classList.remove('hidden');
     if (treeFooterHint) treeFooterHint.textContent = "Kéo thả tên bài đăng vào thẻ để phân loại";
@@ -119,10 +121,12 @@ function applyRolePermissionsUI() {
       roleBadge.className = "inline-flex items-center text-[11px] sm:text-xs bg-slate-800 text-sky-300 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full font-bold border border-slate-700";
     }
     if (headerUploadBtn) { headerUploadBtn.classList.add('hidden'); headerUploadBtn.classList.remove('flex'); }
+    if (headerSynonymsBtn) { headerSynonymsBtn.classList.add('hidden'); headerSynonymsBtn.classList.remove('flex'); }
     if (btnCreateFolderMain) btnCreateFolderMain.classList.add('hidden');
     if (btnCreateTagMain) btnCreateTagMain.classList.add('hidden');
     if (treeFooterHint) treeFooterHint.textContent = "Chọn thẻ hoặc nhấn vào bài đăng để xem";
     if (switchModeBtn) switchModeBtn.classList.add('hidden');
+    if (window.closeSynonymsModal) window.closeSynonymsModal();
   }
   renderFolderTree(); 
   renderTagFilterPills();
@@ -194,6 +198,7 @@ window.handleLoginSubmit = async (e) => {
 
 window.handleLogout = async () => {
   if (window.closeViewerModal) window.closeViewerModal(); 
+  if (window.closeSynonymsModal) window.closeSynonymsModal();
   await window.closeUploadModal(); 
   if (window.closeMoveModal) window.closeMoveModal(); 
   if (window.closeEditAllTextModal) window.closeEditAllTextModal();
@@ -209,7 +214,190 @@ window.handleLogout = async () => {
   try { await signOut(auth); } catch (err) {}
 };
 
-// 4. Phân tích tiêu đề trang và phân giải nội dung tệp
+// ============================================================================
+// 4. QUẢN LÝ TỪ ĐIỂN ĐỒNG NGHĨA CHUYÊN NGÀNH (CHỈ DÀNH CHO ADMIN)
+// ============================================================================
+async function syncSynonymsToCloud() {
+  if (!isAdmin()) return;
+  try {
+    await setDoc(synonymConfigDocRef, {
+      synonyms: state.customSynonyms,
+      updatedAt: Date.now()
+    }, { merge: true });
+  } catch (e) {
+    console.error("Lỗi đồng bộ từ điển lên Firebase:", e);
+  }
+}
+
+window.openSynonymsModal = () => {
+  if (!isAdmin()) return;
+  const modal = document.getElementById('synonymsModal');
+  const searchInp = document.getElementById('synonymSearchInput');
+  const addInp = document.getElementById('synonymInputWords');
+  if (searchInp) searchInp.value = "";
+  if (addInp) addInp.value = "";
+  window.renderSynonymsListModal();
+  if (modal) {
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+  }
+};
+
+window.closeSynonymsModal = () => {
+  const modal = document.getElementById('synonymsModal');
+  if (modal) {
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  }
+};
+
+window.renderSynonymsListModal = () => {
+  const container = document.getElementById('synonymsListContainer');
+  const searchInp = document.getElementById('synonymSearchInput');
+  const footerCount = document.getElementById('synonymsFooterCount');
+  if (!container) return;
+
+  const list = Array.isArray(state.customSynonyms) ? state.customSynonyms : [];
+  if (footerCount) {
+    footerCount.textContent = `Tổng cộng: ${list.length} nhóm từ đồng nghĩa chuyên ngành`;
+  }
+
+  const filterRaw = (searchInp?.value || "").trim();
+  const filterNfc = toVietnameseLowerNFC(filterRaw);
+  const filterAscii = removeAccents(filterRaw);
+
+  const filteredList = list.filter(group => {
+    if (!filterRaw) return true;
+    const words = Array.isArray(group.words) ? group.words : [];
+    return words.some(w => toVietnameseLowerNFC(w).includes(filterNfc) || removeAccents(w).includes(filterAscii));
+  });
+
+  if (filteredList.length === 0) {
+    container.innerHTML = `<div class="text-xs text-slate-400 italic text-center py-10 bg-white rounded-xl border border-slate-200">Không tìm thấy nhóm từ đồng nghĩa nào phù hợp.</div>`;
+    return;
+  }
+
+  container.innerHTML = filteredList.map((group, idx) => {
+    const words = Array.isArray(group.words) ? group.words : [];
+    const pillsHtml = words.map((w, wIdx) => {
+      const isPrimary = (wIdx === 0);
+      const pillCls = isPrimary
+        ? "bg-rose-50 text-[#A51C30] border-rose-200 font-extrabold"
+        : "bg-slate-100 text-slate-700 border-slate-200 font-semibold";
+      return `<span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs border ${pillCls}">${escapeHtml(w)}</span>`;
+    }).join(`<span class="text-slate-300 font-bold text-xs select-none">⟷</span>`);
+
+    return `
+      <div class="bg-white border border-slate-200 hover:border-[#A51C30]/50 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-2xs transition">
+        <div class="flex items-center gap-2 flex-wrap min-w-0 flex-1">
+          <span class="text-[11px] font-extrabold text-slate-400 w-7 shrink-0">#${idx + 1}</span>
+          <div class="flex items-center gap-1.5 flex-wrap flex-1">${pillsHtml}</div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+          <button type="button" onclick="window.editSynonymGroup('${group.id}')" class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-amber-50 text-slate-700 hover:text-amber-800 border border-slate-200 text-xs font-bold transition cursor-pointer" title="Chỉnh sửa nhóm từ này">✏️ Sửa</button>
+          <button type="button" onclick="window.deleteSynonymGroup('${group.id}')" class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-700 border border-slate-200 text-xs font-bold transition cursor-pointer" title="Xóa nhóm từ này">✕</button>
+        </div>
+      </div>`;
+  }).join('');
+};
+
+window.addSynonymGroupSubmit = async () => {
+  if (!isAdmin()) return;
+  const inp = document.getElementById('synonymInputWords');
+  if (!inp) return;
+
+  const raw = inp.value.trim();
+  if (!raw) {
+    alert("Vui lòng nhập các từ đồng nghĩa cách nhau bằng dấu phẩy (ví dụ: upgrade, nâng hạng)!");
+    inp.focus();
+    return;
+  }
+
+  const words = raw.split(/[,;]+/).map(w => cleanAndNormalizeVietnameseText(w.trim())).filter(Boolean);
+  const uniqueWords = [...new Set(words)];
+
+  if (uniqueWords.length < 2) {
+    alert("Một nhóm từ đồng nghĩa cần có ít nhất 2 từ trở lên (cách nhau bằng dấu phẩy)!");
+    inp.focus();
+    return;
+  }
+
+  const newGroup = {
+    id: "syn_" + Date.now() + "_" + Math.random().toString(36).substring(2, 6),
+    words: uniqueWords
+  };
+
+  state.customSynonyms.unshift(newGroup);
+  updateCustomSynonyms(state.customSynonyms);
+  inp.value = "";
+
+  window.renderSynonymsListModal();
+  await syncSynonymsToCloud();
+  performSearch();
+};
+
+const synInputEl = document.getElementById('synonymInputWords');
+if (synInputEl) {
+  synInputEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      window.addSynonymGroupSubmit();
+    }
+  });
+}
+
+window.editSynonymGroup = async (groupId) => {
+  if (!isAdmin()) return;
+  const group = (state.customSynonyms || []).find(g => g.id === groupId);
+  if (!group) return;
+
+  const currentStr = (group.words || []).join(", ");
+  const editedRaw = prompt("✏️ Chỉnh sửa các từ đồng nghĩa trong nhóm (cách nhau bằng dấu phẩy):", currentStr);
+  if (editedRaw === null) return;
+
+  const words = editedRaw.split(/[,;]+/).map(w => cleanAndNormalizeVietnameseText(w.trim())).filter(Boolean);
+  const uniqueWords = [...new Set(words)];
+
+  if (uniqueWords.length < 2) {
+    alert("Một nhóm từ đồng nghĩa cần có ít nhất 2 từ trở lên!");
+    return;
+  }
+
+  group.words = uniqueWords;
+  updateCustomSynonyms(state.customSynonyms);
+  window.renderSynonymsListModal();
+  await syncSynonymsToCloud();
+  performSearch();
+};
+
+window.deleteSynonymGroup = async (groupId) => {
+  if (!isAdmin()) return;
+  const group = (state.customSynonyms || []).find(g => g.id === groupId);
+  if (!group) return;
+
+  if (!confirm(`Bạn có chắc muốn xóa nhóm từ đồng nghĩa: "${(group.words || []).join(' ⟷ ')}" không?`)) return;
+
+  state.customSynonyms = state.customSynonyms.filter(g => g.id !== groupId);
+  updateCustomSynonyms(state.customSynonyms);
+  window.renderSynonymsListModal();
+  await syncSynonymsToCloud();
+  performSearch();
+};
+
+window.resetToDefaultSynonyms = async () => {
+  if (!isAdmin()) return;
+  if (!confirm("Bạn có muốn khôi phục đầy đủ 80 nhóm từ điển chuẩn ngành Hàng không (và giữ lại các nhóm từ bạn đã tự thêm) không?")) return;
+
+  const existingCustomGroups = (state.customSynonyms || []).filter(g => !String(g.id).startsWith("syn_") || parseInt(String(g.id).replace("syn_", ""), 10) > 100);
+  const merged = [...existingCustomGroups, ...JSON.parse(JSON.stringify(DEFAULT_AVIATION_SYNONYMS))];
+
+  updateCustomSynonyms(merged);
+  window.renderSynonymsListModal();
+  await syncSynonymsToCloud();
+  performSearch();
+};
+
+// 5. Phân tích tiêu đề trang và phân giải nội dung tệp
 function parsePageOrFileHeader(headerLine) {
   const line = (headerLine || "").trim();
   if (/^\[Ghi chú văn bản\]/i.test(line)) {
@@ -280,7 +468,7 @@ export function buildPreIndexedPages(fullText) {
   return pageBlocks;
 }
 
-// 5. Bộ kiểm tra sức khỏe dữ liệu tự động khi khởi động (Startup Health Check)
+// 6. Bộ kiểm tra sức khỏe dữ liệu tự động khi khởi động (Startup Health Check)
 export function runStartupDataHealthCheck() {
   if (!isAdmin() || !errorBox) return;
 
@@ -329,26 +517,37 @@ export function runStartupDataHealthCheck() {
     </div>`;
 }
 
-// 6. Đồng bộ toàn bộ dữ liệu từ Firestore (TỰ ĐỘNG CHUYỂN TOÀN BỘ DANH MỤC CŨ THÀNH THẺ)
+// 7. Đồng bộ toàn bộ dữ liệu từ Firestore (Bài đăng, Thẻ & Từ điển đồng nghĩa)
 export async function loadDocuments() {
   if (!auth.currentUser) return;
   if (statusBadge) statusBadge.textContent = "Đang đồng bộ..."; 
   if (errorBox) errorBox.classList.add('hidden');
 
   try {
-    const [snapshotRes, tagSnapRes] = await Promise.allSettled([
+    const [snapshotRes, tagSnapRes, synSnapRes] = await Promise.allSettled([
       getDocs(colRef), 
-      getDoc(tagConfigDocRef)
+      getDoc(tagConfigDocRef),
+      getDoc(synonymConfigDocRef)
     ]);
 
     if (snapshotRes.status === 'rejected') throw snapshotRes.reason;
 
-    // ĐỒNG BỘ THỐNG NHẤT DANH MỤC THẺ TỪ FIREBASE
     if (tagSnapRes.status === 'fulfilled' && tagSnapRes.value.exists()) {
       const cloudTags = tagSnapRes.value.data()?.tags;
       if (Array.isArray(cloudTags) && cloudTags.length > 0) {
         updateCustomTags(cloudTags);
       }
+    }
+
+    // Đồng bộ Từ điển đồng nghĩa từ Firebase đám mây
+    if (synSnapRes.status === 'fulfilled' && synSnapRes.value.exists()) {
+      const cloudSyns = synSnapRes.value.data()?.synonyms;
+      if (Array.isArray(cloudSyns) && cloudSyns.length > 0) {
+        updateCustomSynonyms(cloudSyns);
+      }
+    } else if (isAdmin()) {
+      // Nếu trên Firebase chưa có bảng từ điển, tự động khởi tạo 80 nhóm từ chuẩn lên đám mây
+      syncSynonymsToCloud();
     }
 
     const rawDocs = snapshotRes.value.docs.map(d => ({ id: d.id, ...d.data() })), groupedMap = new Map();
@@ -358,7 +557,6 @@ export async function loadDocuments() {
       const inferredPartIdx = item.partIndex !== undefined ? item.partIndex : (partMatch ? parseInt(partMatch[1], 10) - 1 : 0);
       const groupKey = item.docGroupId || `${cleanTitle}__${item.fileName || ''}__${item.createdAt || ''}`;
       
-      // BẢO VỆ DỮ LIỆU CŨ 100%: Lấy thẻ từ tags[], tag hoặc tự động chuyển category cũ (PHM, GOM, IFE...) thành Thẻ!
       const rawCategory = item.category || "Tài liệu chung";
       const docTags = Array.isArray(item.tags) && item.tags.length > 0
         ? item.tags
@@ -413,7 +611,6 @@ export async function loadDocuments() {
       group.indexedPages = buildPreIndexedPages(group.content);
       group.indexedPages.forEach(p => { sumLengths += p.length; countPages++; });
 
-      // Tự động gom toàn bộ các thẻ của bài đăng vào danh mục thẻ dùng chung
       (group.tags || [group.tag]).forEach(t => {
         if (t && t !== "Tài liệu chung" && !state.customTags.includes(t)) {
           state.customTags.push(t);
@@ -427,7 +624,6 @@ export async function loadDocuments() {
     loadedDocs.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
     setAllDocuments(loadedDocs);
 
-    // Lưu danh mục thẻ đã được đồng bộ vào bộ nhớ máy
     updateCustomTags(state.customTags);
 
     if (totalDocsCountBadge) totalDocsCountBadge.textContent = `${state.allDocuments.length}`;
@@ -486,7 +682,7 @@ function restoreViewerPositionOnRefresh() {
   } catch (e) {}
 }
 
-// 7. Xử lý Đăng bài đa tệp & Hàng đợi tải lên
+// 8. Xử lý Đăng bài đa tệp & Hàng đợi tải lên
 export function renderUploadQueueUI() {
   const sec = document.getElementById('selectedFilesSection');
   const listEl = document.getElementById('selectedFilesList');
@@ -578,7 +774,7 @@ if (skipFileOcrCheckbox) {
   });
 }
 
-// 8. Quét lại chữ trực tiếp từ tệp gốc đang nằm trên đám mây
+// 9. Quét lại chữ trực tiếp từ tệp gốc đang nằm trên đám mây
 window.reExtractExistingFileFromCloud = async (idx) => {
   if (!isAdmin() || !state.editingPostDocId) return;
   const itemObj = state.uploadFilesQueue[idx];
@@ -808,7 +1004,7 @@ function buildMergedQueueText() {
   return combined.trim();
 }
 
-// 9. Cửa sổ sửa toàn bộ text tổng hợp
+// 10. Cửa sổ sửa toàn bộ text tổng hợp
 window.openEditAllExtractedTextModal = () => {
   if (!isAdmin()) return;
   const m = document.getElementById('editAllTextModal');
@@ -875,7 +1071,7 @@ if (editAllTaEl) {
   });
 }
 
-// 10. BỘ CHỌN THẺ PHÂN LOẠI 1 CHẠM (NẾU KHÔNG CHỌN SẼ TỰ ĐỘNG VÀO "Tài liệu chung")
+// 11. BỘ CHỌN THẺ PHÂN LOẠI 1 CHẠM
 export function renderUploadTagsSelector() {
   const container = document.getElementById('uploadTagsSelectorList');
   if (!container) return;
@@ -906,18 +1102,16 @@ window.toggleUploadTagSelection = (tagName) => {
   if (selectedUploadTags.has(tagName)) {
     selectedUploadTags.delete(tagName);
   } else {
-    // Nếu trước đó đang chọn "Tài liệu chung" thì bỏ chọn để thêm thẻ cụ thể
     selectedUploadTags.delete("Tài liệu chung");
     selectedUploadTags.add(tagName);
   }
-  // Nếu người dùng bỏ chọn hết các thẻ -> Tự động quay về "Tài liệu chung"
   if (selectedUploadTags.size === 0) {
     selectedUploadTags.add("Tài liệu chung");
   }
   renderUploadTagsSelector();
 };
 
-// 11. Mở cửa sổ Sửa bài đăng (TỰ ĐỘNG NẠP CÁC THẺ CỦA BÀI ĐĂNG)
+// 12. Mở cửa sổ Sửa bài đăng
 window.openEditPostModal = async (docId) => {
   if (!isAdmin() || !docId) return;
   const item = state.allDocuments.find(x => x.id === docId);
@@ -936,7 +1130,6 @@ window.openEditPostModal = async (docId) => {
 
   if (docTitle) docTitle.value = item.title;
 
-  // Lấy các thẻ của bài đăng
   const effectiveTags = getDocEffectiveTags(item);
   selectedUploadTags = new Set(effectiveTags);
   renderUploadTagsSelector();
@@ -1010,7 +1203,6 @@ function resetUploadFormFields() {
   const editAllTa = document.getElementById('editAllTextarea');
   if (editAllTa) editAllTa.value = "";
 
-  // Mặc định chọn thẻ đang lọc hoặc "Tài liệu chung"
   const defaultTag = (state.currentSelectedTag && state.currentSelectedTag !== 'ALL') ? state.currentSelectedTag : "Tài liệu chung";
   selectedUploadTags = new Set([defaultTag]);
   renderUploadTagsSelector();
@@ -1047,7 +1239,7 @@ window.updateUploadTagDropdown = () => {
   renderUploadTagsSelector();
 };
 
-// 12. BỘ CẢM BIẾN PHÁT HIỆN NGUY CƠ MẤT DỮ LIỆU TRƯỚC KHI LƯU (PRE-SAVE SHIELD)
+// 13. BỘ CẢM BIẾN PHÁT HIỆN NGUY CƠ MẤT DỮ LIỆU TRƯỚC KHI LƯU (PRE-SAVE SHIELD)
 function verifyDataSafetyBeforeSave(existingDoc, newCombinedContent) {
   if (!existingDoc) {
     return { action: 'PROCEED', finalContent: newCombinedContent };
@@ -1086,14 +1278,13 @@ function verifyDataSafetyBeforeSave(existingDoc, newCombinedContent) {
   return { action: 'PROCEED', finalContent: newCombinedContent };
 }
 
-// 13. Lưu bài đăng lên Firestore đám mây (GỘP THẺ & THƯ MỤC THỐNG NHẤT)
+// 14. Lưu bài đăng lên Firestore đám mây
 if (saveBtn) {
   saveBtn.addEventListener('click', async () => {
     if (!isAdmin()) return;
     let title = docTitle ? docTitle.value.trim() : "";
     const directNote = cleanAndNormalizeVietnameseText(docContent ? docContent.value.trim() : "");
     
-    // GỘP THỐNG NHẤT: Lấy danh sách thẻ đã chọn (Nếu không chọn thẻ nào -> Tự động gán vào "Tài liệu chung")
     let tagsArray = Array.from(selectedUploadTags).filter(t => t && t.trim());
     if (tagsArray.length === 0) tagsArray = ["Tài liệu chung"];
     const primaryTag = tagsArray[0];
@@ -1195,7 +1386,6 @@ if (saveBtn) {
       }
       if (textChunks.length === 0) textChunks.push("");
 
-      // GHI BẢN GHI MỚI LÊN ĐÁM MÂY (GỘP THƯ MỤC VÀ THẺ LÀM MỘT)
       for (let tIdx = 0; tIdx < textChunks.length; tIdx++) {
         if (state.saveAbortRequested || mySaveSessionId !== state.activeUploadSessionId) throw new Error('UPLOAD_CANCELED');
         saveBtn.textContent = `Lưu bài đăng (${tIdx + 1}/${textChunks.length})...`;
@@ -1248,7 +1438,7 @@ if (saveBtn) {
   });
 }
 
-// 14. Xóa bài đăng vĩnh viễn
+// 15. Xóa bài đăng vĩnh viễn
 window.deleteDocument = async (id) => {
   if (!isAdmin()) return;
   const item = state.allDocuments.find(x => x.id === id); 
