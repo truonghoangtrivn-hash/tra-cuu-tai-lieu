@@ -12,8 +12,9 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="css/style.css">
 
-  <!-- Thư viện đọc tài liệu (PDF, Word, Excel, OCR) -->
+  <!-- Thư viện đọc & cắt tài liệu (PDF.js, PDF-Lib cắt trang PDF, Word, Excel, OCR) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
@@ -67,7 +68,6 @@
         <span id="userRoleBadge" class="inline-flex items-center text-[11px] sm:text-xs bg-slate-900/80 text-amber-300 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full font-bold border border-slate-700">👤 User</span>
         <button type="button" id="reloadBtn" class="h-8 sm:h-9 px-2.5 sm:px-3 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] sm:text-xs font-semibold transition flex items-center gap-1 cursor-pointer">Làm mới</button>
         
-        <!-- NÚT MỞ TỪ ĐIỂN ĐỒNG NGHĨA DÀNH RIÊNG CHO ADMIN (CÓ HUY HIỆU BÁO SỐ GỢI Ý MỚI) -->
         <button type="button" id="headerSynonymsBtn" onclick="window.openSynonymsModal()" class="hidden h-8 sm:h-9 px-2.5 sm:px-3 rounded-lg bg-slate-800/80 hover:bg-[#801424] text-slate-200 hover:text-white border border-slate-700 text-[11px] sm:text-xs font-semibold transition items-center gap-1.5 cursor-pointer" title="Quản lý & duyệt gợi ý từ điển đồng nghĩa">
           <span>📖 <span class="hidden sm:inline">Từ điển</span> đồng nghĩa</span>
           <span id="pendingSynonymsBadge" class="hidden bg-amber-400 text-slate-950 font-extrabold px-1.5 py-0.2 rounded-full text-[10px] shadow-xs">0</span>
@@ -81,7 +81,7 @@
     </div>
   </header>
 
-  <!-- BỐ CỤC CHÍNH (TRÀN RỘNG TOÀN DIỆN MÀN HÌNH) -->
+  <!-- BỐ CỤC CHÍNH -->
   <main class="w-full max-w-[1680px] mx-auto px-3 sm:px-8 py-4 sm:py-6 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 flex-1">
     
     <!-- CỘT DANH MỤC THẺ / THƯ MỤC THỐNG NHẤT -->
@@ -175,7 +175,6 @@
   <div id="synonymsModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-[3px] hidden items-center justify-center p-2.5 sm:p-4 z-50">
     <div class="bg-white rounded-2xl max-w-4xl w-full max-h-[94vh] flex flex-col shadow-2xl overflow-hidden border border-slate-200">
       
-      <!-- HEADER TỪ ĐIỂN -->
       <div class="bg-gradient-to-r from-slate-900 to-[#7F1424] text-white px-4 sm:px-6 py-3.5 flex justify-between items-center shrink-0 border-b border-[#A51C30]">
         <div>
           <h3 class="font-extrabold text-sm sm:text-base tracking-tight flex items-center gap-2">
@@ -186,7 +185,6 @@
         <button type="button" onclick="window.closeSynonymsModal()" class="text-slate-300 hover:text-white text-2xl font-bold leading-none cursor-pointer">&times;</button>
       </div>
 
-      <!-- KHU VỰC 1: DANH SÁCH GỢI Ý TỰ ĐỘNG CHỜ ADMIN DUYỆT & CHỈNH SỬA -->
       <div class="p-3.5 sm:p-4 bg-slate-50 border-b border-slate-200 space-y-3 shrink-0">
         <div class="bg-amber-50/90 border border-amber-300 rounded-xl p-3 space-y-2 shadow-2xs">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -204,7 +202,6 @@
           <div id="pendingSynonymsListContainer" class="space-y-2 max-h-44 overflow-y-auto pr-1"></div>
         </div>
 
-        <!-- Khung thêm nhóm từ thủ công -->
         <div class="bg-white p-2.5 sm:p-3 rounded-xl border border-slate-200 shadow-2xs flex flex-col sm:flex-row sm:items-center gap-2">
           <input type="text" id="synonymInputWords" placeholder="Nhập thêm nhóm từ đồng nghĩa mới (cách nhau bằng dấu phẩy, vd: delay, chậm chuyến)..." class="flex-1 border border-slate-300 rounded-lg px-3 py-1.5 text-xs sm:text-sm focus:outline-none focus:border-[#A51C30] focus:ring-2 focus:ring-rose-100">
           <button type="button" onclick="window.addSynonymGroupSubmit()" class="h-8.5 px-4 rounded-lg bg-[#A51C30] hover:bg-[#801424] text-white text-xs font-bold shadow-sm transition shrink-0 cursor-pointer">
@@ -212,7 +209,6 @@
           </button>
         </div>
 
-        <!-- Thanh lọc nhanh từ trong từ điển chính thức -->
         <div class="flex items-center justify-between gap-2 flex-wrap pt-0.5">
           <input type="text" id="synonymSearchInput" oninput="window.renderSynonymsListModal()" placeholder="Lọc nhanh trong từ điển đã duyệt (vd: upgrade, vaeco...)..." class="w-full sm:w-80 border border-slate-300 rounded-lg px-3 py-1.5 text-xs bg-white focus:outline-none focus:border-[#A51C30]">
           <button type="button" onclick="window.resetToDefaultSynonyms()" class="text-[11px] font-bold text-slate-600 hover:text-[#A51C30] bg-white border border-slate-300 hover:border-slate-400 px-2.5 py-1.5 rounded-lg transition cursor-pointer" title="Khôi phục lại 80 nhóm từ điển mẫu ban đầu">
@@ -221,12 +217,10 @@
         </div>
       </div>
 
-      <!-- KHU VỰC 2: DANH SÁCH CÁC NHÓM TỪ ĐIỂN CHÍNH THỨC ĐÃ DUYỆT -->
       <div id="synonymsListContainer" class="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-2 bg-slate-50/50">
         <div class="text-xs text-slate-400 italic text-center py-10">Đang tải từ điển...</div>
       </div>
 
-      <!-- FOOTER TỪ ĐIỂN -->
       <div class="px-4 sm:px-6 py-3 bg-white border-t border-slate-200 flex justify-between items-center shrink-0">
         <span id="synonymsFooterCount" class="text-xs text-slate-500 font-medium italic">Tổng cộng: 80 nhóm từ</span>
         <button type="button" onclick="window.closeSynonymsModal()" class="h-8.5 px-5 rounded-lg bg-[#A51C30] hover:bg-[#801424] text-white text-xs font-bold shadow-sm transition cursor-pointer">
@@ -237,8 +231,8 @@
     </div>
   </div>
 
-  <!-- MODAL 1: ĐĂNG TẢI & CHỈNH SỬA BÀI ĐĂNG -->
-  <div id="uploadModal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-[2px] hidden items-center justify-center p-3 sm:p-4 z-40">
+  <!-- MODAL 1: ĐĂNG TẢI, CHỈNH SỬA & TẠO BẢN TRÍCH TÀI LIỆU (z-[60] ĐỂ NỔI LÊN TRÊN VIEWER KHI TRÍCH TRANG) -->
+  <div id="uploadModal" class="fixed inset-0 bg-slate-950/75 backdrop-blur-[2px] hidden items-center justify-center p-3 sm:p-4 z-[60]">
     <div class="bg-white rounded-xl max-w-2xl w-full max-h-[94vh] flex flex-col shadow-2xl overflow-hidden border border-slate-200">
       <div class="bg-gradient-to-r from-slate-900 to-[#7F1424] text-white px-4 sm:px-5 py-3.5 flex justify-between items-center shrink-0 border-b border-[#A51C30]">
         <div>
@@ -249,12 +243,51 @@
       </div>
 
       <div class="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1">
+
+        <!-- KHUNG ĐẶC BIỆT DÀNH CHO CHẾ ĐỘ "✂️ TẠO BẢN TRÍCH" (CHỌN TRANG TRƯỚC/SAU & TIÊU ĐỀ 2 PHẦN) -->
+        <div id="extractModeSection" class="hidden space-y-3.5 bg-amber-50/70 border-2 border-amber-300 rounded-xl p-3.5">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200/80 pb-2">
+            <div class="flex items-center gap-1.5 text-xs font-extrabold text-[#A51C30]">
+              <span>✂️ TRÍCH XUẤT TRANG PDF THÀNH TÀI LIỆU ĐỘC LẬP</span>
+            </div>
+            <span id="extractSourceDocBadge" class="text-[11px] font-bold bg-white text-slate-700 border border-amber-300 px-2.5 py-0.5 rounded-full">Tài liệu gốc: PHM</span>
+          </div>
+
+          <!-- Chọn trang cần trích (Mặc định lấy trang đang xem + nút chọn nhanh trang trước/sau) -->
+          <div class="space-y-2">
+            <label class="block text-xs font-bold text-slate-800">
+              <span>1. Chọn trang cần trích xuất (Bấm chọn nhanh trang trước / trang sau hoặc gõ số trang):</span>
+            </label>
+            <div id="extractQuickPagesPills" class="flex items-center gap-1.5 flex-wrap"></div>
+            <div class="flex items-center gap-2 pt-0.5">
+              <input type="text" id="extractPagesInput" placeholder="Ví dụ: 71, 72, 73 hoặc 71-73..." class="flex-1 border border-slate-300 bg-white rounded-lg px-3 py-1.5 text-xs sm:text-sm font-bold text-[#A51C30] focus:outline-none focus:border-[#A51C30] focus:ring-2 focus:ring-rose-100">
+              <button type="button" onclick="window.applyCustomExtractPagesInput()" class="h-8 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs shadow-2xs transition cursor-pointer shrink-0">
+                🔄 Áp dụng trang
+              </button>
+            </div>
+          </div>
+
+          <!-- Tựa đề 2 phần: (1) Tựa đề chính "Trích + Tên bài gốc" và (2) Tựa đề phụ bắt buộc nhập -->
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-1 border-t border-amber-200/80">
+            <div class="sm:col-span-5">
+              <label class="block text-xs font-bold text-slate-700 mb-1">2. Tựa đề chính (Tự động)</label>
+              <input type="text" id="extractMainTitleInput" class="w-full border border-slate-300 bg-slate-100/90 rounded-lg px-3 py-2 text-xs sm:text-sm font-extrabold text-slate-800 focus:border-[#A51C30] outline-none">
+            </div>
+            <div class="sm:col-span-7">
+              <label class="block text-xs font-extrabold text-[#A51C30] mb-1">3. Tựa đề phụ (Bắt buộc nhập *)</label>
+              <input type="text" id="extractSubTitleInput" placeholder="Nhập tên nội dung trích (vd: Ghế lối thoát hiểm)..." class="w-full border-2 border-[#A51C30] bg-white rounded-lg px-3 py-2 text-xs sm:text-sm font-bold text-slate-900 placeholder:font-normal placeholder:italic focus:ring-2 focus:ring-rose-100 outline-none">
+            </div>
+          </div>
+        </div>
+
         <div class="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
-          <div class="sm:col-span-12">
+          <!-- TIÊU ĐỀ BÀI ĐĂNG THÔNG THƯỜNG (ẨN KHI ĐANG Ở CHẾ ĐỘ TẠO BẢN TRÍCH) -->
+          <div id="normalTitleSection" class="sm:col-span-12">
             <label class="block text-xs font-bold text-slate-700 mb-1">Tiêu đề bài đăng / hồ sơ <span class="font-normal italic text-slate-400">(Tùy chọn)</span></label>
             <input type="text" id="docTitle" placeholder="Để trống sẽ tự động lấy tên tệp chính..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-base sm:text-sm placeholder:italic focus:ring-2 focus:ring-rose-100 focus:border-[#A51C30] outline-none transition">
           </div>
 
+          <!-- KHUNG CHỌN THẺ PHÂN LOẠI -->
           <div class="sm:col-span-12">
             <div class="flex items-center justify-between gap-2 mb-1.5">
               <label class="block text-xs font-bold text-slate-700 flex items-center gap-1.5">
@@ -344,8 +377,8 @@
     </div>
   </div>
 
-  <!-- MODAL 5: SỬA TOÀN BỘ TEXT TỔNG HỢP -->
-  <div id="editAllTextModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-[3px] hidden items-center justify-center p-2 sm:p-4 z-50">
+  <!-- MODAL 5: SỬA TOÀN BỘ TEXT TỔNG HỢP (z-[70]) -->
+  <div id="editAllTextModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-[3px] hidden items-center justify-center p-2 sm:p-4 z-[70]">
     <div class="bg-white rounded-2xl max-w-5xl w-full h-[92vh] sm:h-[90vh] flex flex-col shadow-2xl overflow-hidden border border-slate-200">
       
       <div class="bg-gradient-to-r from-slate-900 to-[#7F1424] text-white px-4 sm:px-6 py-3.5 flex justify-between items-center shrink-0 border-b border-[#A51C30]">
@@ -402,7 +435,7 @@
   <div id="originalViewerModal" class="fixed inset-0 bg-slate-950/95 backdrop-blur-[3px] hidden items-center justify-center p-0 sm:p-3 z-50">
     <div class="bg-slate-900 sm:rounded-xl max-w-[1440px] w-full h-full sm:h-[96vh] flex flex-col shadow-2xl overflow-hidden border-0 sm:border sm:border-slate-700 relative">
       
-      <!-- HEADER VIEWER -->
+      <!-- HEADER VIEWER (CÓ NÚT "✂️ TẠO BẢN TRÍCH" CHO ADMIN) -->
       <div class="viewer-fixed-bar bg-slate-950 text-white px-2.5 sm:px-4 py-2 lg:py-0 lg:h-14 flex flex-col sm:flex-row lg:grid lg:grid-cols-12 sm:items-center justify-between gap-2 border-b border-slate-800 shrink-0 z-20">
         <div class="lg:col-span-4 flex items-center gap-2 min-w-0 w-full sm:w-auto sm:flex-1 pr-1 overflow-hidden">
           <span id="viewerBadge" class="text-[10px] font-extrabold bg-[#A51C30] text-white px-2 py-0.5 rounded shadow-sm shrink-0">BÀI ĐĂNG</span>
@@ -415,6 +448,10 @@
             <button type="button" onclick="window.zoomPdf(0.15)" class="w-7 h-7 bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-slate-200 rounded font-bold flex items-center justify-center cursor-pointer select-none">+</button>
           </div>
           <div class="flex items-center justify-end gap-1 sm:gap-1.5 shrink-0 ml-auto lg:ml-0 flex-wrap">
+            <!-- NÚT MỚI: TẠO BẢN TRÍCH TỪ TRANG ĐANG XEM -->
+            <button type="button" id="viewerCreateExtractBtn" onclick="window.openCreateExtractModalFromViewer()" class="hidden h-7 sm:h-8 px-2.5 sm:px-3 rounded-lg bg-[#A51C30] hover:bg-[#801424] text-white border border-rose-500/50 text-[11px] sm:text-xs font-extrabold shadow-sm transition whitespace-nowrap cursor-pointer" title="Trích xuất trang đang xem (hoặc các trang liền kề) thành tài liệu PDF mới độc lập">
+              <span>✂️ Tạo bản trích</span>
+            </button>
             <button type="button" id="viewerToggleDrawingBtn" onclick="window.toggleDrawingMode()" class="h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-emerald-600/30 hover:bg-emerald-600 text-emerald-200 hover:text-white border border-emerald-500/50 text-[11px] sm:text-xs font-bold transition whitespace-nowrap cursor-pointer">
               <span>🎨 Vẽ & Đánh dấu</span>
             </button>
