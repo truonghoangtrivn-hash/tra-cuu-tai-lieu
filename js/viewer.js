@@ -1,10 +1,12 @@
 // ========================================================
 // FILE: js/viewer.js
-// BƯỚC 2: THUẬT TOÁN NEO CỨNG TRANG ĐANG ĐỌC (PAGE-ANCHOR LOCKING) & ĐÓNG BĂNG CẢM BIẾN
-// 1. Neo cứng 100% dòng và trang bạn đang đọc: Dù tài liệu có 73 trang hay 600 trang,
-//    khi nhấc ngón tay ra, đúng dòng đó sẽ đứng im phắc ở giữa màn hình (độ lệch = 0px)
-// 2. Đóng băng toàn bộ các cảm biến cuộn trong 350ms khi nhấc tay, loại bỏ 100% mọi xung đột
-// 3. Giữ nguyên tính năng Xoay 90°, Tìm trong tệp căn giữa màn hình và Tự lưu nét vẽ đám mây
+// NÂNG CẤP TRIỆT ĐỂ: CÔNG THỨC KHÓA TỌA ĐỘ THUẦN (PURE RELATIVE SCALE)
+// 1. Khóa cứng 100% CẢ CHIỀU DỌC LẪN CHIỀU NGANG: Dùng công thức tỉ lệ tuyệt đối,
+//    không phụ thuộc số trang, không phụ thuộc độ trễ layout của trình duyệt
+// 2. Điểm nằm giữa 2 ngón tay ở cả trục dọc (Y) và trục ngang (X) sẽ đứng im phắc
+//    tại đúng vị trí đó trên màn hình điện thoại khi nhấc tay ra (độ lệch = 0px)
+// 3. Khóa chống trượt quán tính (Touch Fling Shield 300ms) triệt tiêu hoàn toàn cú quẹt nhầm
+// 4. Giữ nguyên tính năng Xoay 90°, Tìm trong tệp căn giữa và Ghi nhớ dòng ghi chú chính xác
 // ========================================================
 
 import { 
@@ -39,13 +41,19 @@ let inDocCurrentMatchIndex = -1;
 // Cờ theo dõi: Người dùng đã chủ động bấm đóng popup ghi chú nổi trong tài liệu này chưa
 let userExplicitlyClosedFloatingNote = false;
 
-// BIẾN ĐIỀU KHIỂN NEO CỨNG VỊ TRÍ ĐANG ĐỌC (PAGE-ANCHOR LOCKING) CHO CỬ CHỈ 2 NGÓN TAY
+// BIẾN ĐIỀU KHIỂN CÔNG THỨC KHÓA TỌA ĐỘ THUẦN (PURE RELATIVE SCALE)
 let isPinchingNow = false;
 let isTouchFlingLocked = false;
 let pinchLockTimer = null;
 let initialPinchDistance = 0;
 let initialScaleOnPinch = 1.0;
 let lastPinchRatio = 1.0;
+
+// Tọa độ điểm neo thuần túy (Độc lập 100% với số trang và DOM reflow)
+let pinchTouchOriginScrollTop = 0;
+let pinchTouchOriginScrollLeft = 0;
+let pinchFocalOffsetY = 0;
+let pinchFocalOffsetX = 0;
 
 // 1. Tải dữ liệu nhị phân của tệp đính kèm từ bộ nhớ đệm hoặc đám mây
 export async function fetchAttachedFileBinary(docItem, fileId, onProgress) {
@@ -158,7 +166,6 @@ window.openOriginalAtPage = async (docId, targetPageNum = 1, targetFileId = null
     modal.classList.add('flex');
   }
 
-  // Khởi tạo bộ cảm biến neo cứng vị trí trên điện thoại
   setupMobilePinchToZoomGesture();
 
   if (window.toggleLeftPageNotesPanel) {
@@ -508,7 +515,8 @@ if (inDocSearchInputEl) {
   });
 }
 
-// 9. BỘ CẢM BIẾN NEO CỨNG TRANG ĐANG ĐỌC (PAGE-ANCHOR LOCKING) TRIỆT TIÊU GIẬT/TRÔI KHI NHẤC TAY
+// 9. CẢM BIẾN TĂNG TỐC GPU KÈM CÔNG THỨC KHÓA TỌA ĐỘ THUẦN (PURE RELATIVE SCALE)
+// Triệt tiêu 100% hiện tượng giật nảy theo cả trục dọc (Y) lẫn trục ngang (X)
 export function setupMobilePinchToZoomGesture() {
   const container = document.getElementById('viewerScrollContainer');
   if (!container || container.dataset.pinchBound === 'true') return;
@@ -517,7 +525,6 @@ export function setupMobilePinchToZoomGesture() {
   container.addEventListener('touchstart', (e) => {
     if (pdfState.isDrawingMode) return;
 
-    // Trong thời gian lá chắn chống trượt (350ms), bỏ qua các chạm vô tình
     if (isTouchFlingLocked && e.touches.length < 2) {
       return;
     }
@@ -537,9 +544,22 @@ export function setupMobilePinchToZoomGesture() {
       const wrapper = isPdf ? document.getElementById('pdfCanvasWrapper') : document.getElementById('otherOriginalWrapper');
       if (!wrapper) return;
 
+      const cRect = container.getBoundingClientRect();
+
+      // 1. GHI NHỚ VỊ TRÍ CUỘN GỐC CỦA KHUNG HIỂN THỊ TRƯỚC KHI BẮT ĐẦU ZOOM
+      pinchTouchOriginScrollTop = container.scrollTop;
+      pinchTouchOriginScrollLeft = container.scrollLeft;
+
+      // 2. TỌA ĐỘ TÂM ĐIỂM NGÓN TAY SO VỚI MÀN HÌNH ĐIỆN THOẠI (TRỤC DỌC VÀ TRỤC NGANG)
+      const focalClientX = (t1.clientX + t2.clientX) / 2;
+      const focalClientY = (t1.clientY + t2.clientY) / 2;
+
+      pinchFocalOffsetX = focalClientX - cRect.left;
+      pinchFocalOffsetY = focalClientY - cRect.top;
+
       const wRect = wrapper.getBoundingClientRect();
-      const originX = (t1.clientX + t2.clientX) / 2 - wRect.left;
-      const originY = (t1.clientY + t2.clientY) / 2 - wRect.top;
+      const originX = focalClientX - wRect.left;
+      const originY = focalClientY - wRect.top;
 
       wrapper.style.transformOrigin = `${originX}px ${originY}px`;
       wrapper.style.willChange = 'transform';
@@ -567,6 +587,12 @@ export function setupMobilePinchToZoomGesture() {
       if (projectedScale < 0.4) lastPinchRatio = 0.4 / initialScaleOnPinch;
       if (projectedScale > 3.5) lastPinchRatio = 3.5 / initialScaleOnPinch;
 
+      const cRect = container.getBoundingClientRect();
+      const focalClientX = (t1.clientX + t2.clientX) / 2;
+      const focalClientY = (t1.clientY + t2.clientY) / 2;
+      pinchFocalOffsetX = focalClientX - cRect.left;
+      pinchFocalOffsetY = focalClientY - cRect.top;
+
       const wrapper = isPdf ? document.getElementById('pdfCanvasWrapper') : document.getElementById('otherOriginalWrapper');
       if (wrapper) {
         wrapper.style.transform = `scale3d(${lastPinchRatio}, ${lastPinchRatio}, 1)`;
@@ -579,61 +605,50 @@ export function setupMobilePinchToZoomGesture() {
       isPinchingNow = false;
       initialPinchDistance = 0;
 
-      // 1. KÍCH HOẠT LÁ CHẮN ĐÓNG BĂNG MỌI CỬ CHỈ TRONG 350ms
+      // KÍCH HOẠT LÁ CHẮN CHỐNG TRƯỢT TRONG 300ms
       isTouchFlingLocked = true;
       clearTimeout(pinchLockTimer);
       pinchLockTimer = setTimeout(() => {
         isTouchFlingLocked = false;
-      }, 350);
+      }, 300);
 
       const isPdf = ((state.activeViewerFileItem?.fileType || 'PDF').toUpperCase() === 'PDF') && !state.isRawTextMode;
       const wrapper = isPdf ? document.getElementById('pdfCanvasWrapper') : document.getElementById('otherOriginalWrapper');
 
       if (wrapper && lastPinchRatio > 0 && Math.abs(lastPinchRatio - 1.0) > 0.02) {
         const finalScale = Math.max(0.4, Math.min(3.5, Number((initialScaleOnPinch * lastPinchRatio).toFixed(2))));
+        const actualRatio = finalScale / initialScaleOnPinch;
 
-        // 2. THUẬT TOÁN PAGE-ANCHOR: CHỤP ĐÚNG TRANG VÀ DÒNG BẠN ĐANG NHÌN
-        const curPage = Math.max(1, pdfState.activePdfPage || 1);
-        const slotEl = isPdf ? document.getElementById(`pdf-page-slot-${curPage}`) : null;
+        // CÔNG THỨC KHÓA TỌA ĐỘ THUẦN (PURE RELATIVE SCALE):
+        // Tính toán vị trí cuộn mới độc lập 100% với số trang và DOM reflow
+        const newScrollTop = (pinchTouchOriginScrollTop + pinchFocalOffsetY) * actualRatio - pinchFocalOffsetY;
+        const newScrollLeft = (pinchTouchOriginScrollLeft + pinchFocalOffsetX) * actualRatio - pinchFocalOffsetX;
 
-        let ratioInPage = 0.5;
-        if (slotEl) {
-          const slotTop = slotEl.offsetTop;
-          const slotH = Math.max(1, slotEl.offsetHeight);
-          const currentCenterY = container.scrollTop + (container.clientHeight / 2);
-          ratioInPage = Math.max(0, Math.min(1, (currentCenterY - slotTop) / slotH));
-        }
-
-        // 3. KHÓA CỜ CUỘN HỆ THỐNG ĐỂ TRIỆT TIÊU TOÀN BỘ RÀNG BUỘC GÂY NHẢY CHỖ
         pdfState.isProgrammaticScrolling = true;
         container.style.scrollBehavior = 'auto';
 
-        // 4. Áp dụng tỷ lệ mới cho trang
+        // Áp dụng tỷ lệ mới cho trang
         if (isPdf && pdfState.activePdfInstance) {
           pdfState.activePdfScale = finalScale;
           applyLivePdfSlotsScale(finalScale);
-
-          // 5. NEO CỨNG: CUỘN ĐÚNG DÒNG ĐÓ VÀO NGAY TÂM MÀN HÌNH (ĐỘ LỆCH = 0 PIXEL)
-          if (slotEl) {
-            const targetTop = slotEl.offsetTop + (slotEl.offsetHeight * ratioInPage) - (container.clientHeight / 2);
-            container.scrollTop = Math.max(0, targetTop);
-          }
         } else {
           state.activeDocZoom = finalScale;
           applyNonPdfZoomAndRotation();
         }
 
-        // 6. Gỡ bỏ GPU transform nhẹ nhàng
+        // KHÓA CỨNG TỌA ĐỘ DỌC VÀ NGANG NGAY LẬP TỨC (ĐỘ LỆCH = 0 PIXEL)
+        container.scrollTop = Math.max(0, newScrollTop);
+        container.scrollLeft = Math.max(0, newScrollLeft);
+
         wrapper.style.transform = '';
         wrapper.style.willChange = '';
 
-        // 7. Duy trì đóng băng cảm biến trong 350ms trước khi làm nét lại trang chuẩn HiDPI
         setTimeout(() => {
           pdfState.isProgrammaticScrolling = false;
           if (isPdf && pdfState.activePdfInstance) {
             scheduleSharpPdfReRenderAtCurrentScale();
           }
-        }, 350);
+        }, 300);
       } else if (wrapper) {
         wrapper.style.transform = '';
         wrapper.style.willChange = '';
