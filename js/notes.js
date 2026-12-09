@@ -1,9 +1,9 @@
 // ========================================================
 // FILE: js/notes.js
-// ĐIỀU KHIỂN ĐỘC LẬP THANH GHI CHÚ THEO TRANG BÊN TRÁI
-// 1. Đã gỡ bỏ hoàn toàn thanh nổi khi bôi đen chữ (Tô màu / Ghim Note) để đọc và copy chữ thoải mái
-// 2. Giữ nguyên 100% Thanh Ghi chú theo trang bên trái (tách biệt riêng cho từng tài liệu & từng tệp)
-// 3. Tự động sắp xếp theo thứ tự số trang tăng dần & bấm vào là nhảy thẳng tới trang đó
+// BƯỚC 1: GHI NHỚ VỊ TRÍ CUỘN CHÍNH XÁC CỦA DÒNG ĐANG XEM KHI LƯU GHI CHÚ
+// 1. Khi tạo ghi chú: Tự động đo đạc vị trí chiều dọc (% độ cao trên trang) mà mắt bạn đang nhìn
+// 2. Khi bấm xem ghi chú: Nhảy thẳng đến đúng dòng/đoạn văn đó và căn ngay giữa màn hình
+// 3. Khóa tách biệt 100% theo từng bài đăng, từng tệp đính kèm và sắp xếp theo số trang tăng dần
 // ========================================================
 
 import { 
@@ -112,7 +112,7 @@ export function updateLeftSidebarCurrentPageIndicator(pageNum) {
 
 window.updateLeftSidebarCurrentPageIndicator = updateLeftSidebarCurrentPageIndicator;
 
-// 6. Hiển thị danh sách ghi chú của RIÊNG TÀI LIỆU / TỆP ĐANG MỞ (Sắp xếp theo thứ tự trang tăng dần)
+// 6. Hiển thị danh sách ghi chú (Sắp xếp theo thứ tự trang tăng dần)
 export function renderLeftPageNotesSidebar() {
   const listEl = document.getElementById('leftPageNotesList');
   const countBadge = document.getElementById('leftNotesCountBadge');
@@ -142,7 +142,7 @@ export function renderLeftPageNotesSidebar() {
     const fileTitleHint = identity.fileName ? `<strong class="text-slate-300">${escapeHtml(identity.fileName)}</strong>` : "tài liệu này";
     listEl.innerHTML = `
       <div class="text-[11px] text-slate-400 italic text-center py-8 px-2.5 bg-slate-950/40 rounded-xl border border-dashed border-slate-800 leading-relaxed">
-        Chưa có ghi chú nào cho ${fileTitleHint}.<br><br>Khi bạn tạo ghi chú ở ô phía trên, ghi chú sẽ được lưu riêng cho tệp này theo đúng thứ tự trang.
+        Chưa có ghi chú nào cho ${fileTitleHint}.<br><br>Khi bạn tạo ghi chú ở ô phía trên, ghi chú sẽ lưu vị trí chính xác của đoạn văn bạn đang xem.
       </div>`;
     return;
   }
@@ -150,7 +150,8 @@ export function renderLeftPageNotesSidebar() {
   const sortedNotes = [...notesList].sort((a, b) => {
     const pageA = parseInt(a.pageNum || 1, 10);
     const pageB = parseInt(b.pageNum || 1, 10);
-    return pageA - pageB;
+    if (pageA !== pageB) return pageA - pageB;
+    return (a.scrollRatioInPage || 0) - (b.scrollRatioInPage || 0);
   });
 
   listEl.innerHTML = sortedNotes.map(item => {
@@ -160,8 +161,10 @@ export function renderLeftPageNotesSidebar() {
       ? "left-page-note-card group rounded-xl p-2.5 border-2 border-amber-400 bg-amber-500/15 shadow-md transition cursor-pointer space-y-1.5"
       : "left-page-note-card group rounded-xl p-2.5 border border-slate-700/90 bg-slate-800/75 hover:bg-slate-800 hover:border-sky-400 transition cursor-pointer space-y-1.5";
 
+    const ratio = item.scrollRatioInPage !== undefined ? item.scrollRatioInPage : 0.35;
+
     return `
-      <div class="${cardCls}" data-page="${pNum}" data-file-id="${escapeHtml(item.fileId || '')}" onclick="window.jumpToLeftPageNote(${pNum}, '${escapeHtml(item.fileId || '')}')">
+      <div class="${cardCls}" data-page="${pNum}" data-file-id="${escapeHtml(item.fileId || '')}" onclick="window.jumpToLeftPageNote(${pNum}, '${escapeHtml(item.fileId || '')}', ${ratio})">
         <div class="flex items-center justify-between gap-1.5">
           <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-extrabold ${isCurrentPage ? 'bg-amber-400 text-slate-950' : 'bg-sky-500/20 text-sky-300 border border-sky-500/30'}">
             <span>📌 Trang ${pNum}</span>
@@ -174,7 +177,7 @@ export function renderLeftPageNotesSidebar() {
         <div class="text-xs text-slate-100 font-medium leading-relaxed whitespace-pre-wrap break-words">${escapeHtml(item.note || '')}</div>
         <div class="text-[9px] text-slate-400 flex justify-between items-center pt-0.5">
           <span>${escapeHtml(item.createdAt || '')}</span>
-          <span class="text-amber-300/90 font-bold group-hover:underline">Nhảy tới trang ➔</span>
+          <span class="text-amber-300/90 font-bold group-hover:underline">Nhảy đúng vị trí ➔</span>
         </div>
       </div>`;
   }).join('');
@@ -182,7 +185,7 @@ export function renderLeftPageNotesSidebar() {
 
 window.renderLeftPageNotesSidebar = renderLeftPageNotesSidebar;
 
-// 7. Tạo ghi chú mới gắn chặt vào đúng Tài liệu, đúng Tệp và đúng Trang đang mở
+// 7. Tạo ghi chú mới: ĐO CHÍNH XÁC VỊ TRÍ CHIỀU DỌC (% ĐỘ CAO TRÊN TRANG)
 window.addQuickPageNoteFromSidebar = async () => {
   const identity = getCurrentActiveDocAndFileIdentity();
   if (!identity.curDoc) return;
@@ -198,6 +201,19 @@ window.addQuickPageNoteFromSidebar = async () => {
   }
 
   const curPage = parseInt(pdfState.activePdfPage || 1, 10);
+  const container = document.getElementById('viewerScrollContainer');
+  const slotEl = document.getElementById(`pdf-page-slot-${curPage}`);
+
+  // TÍNH TOÁN VỊ TRÍ CHIỀU DỌC ĐANG XEM TRÊN TRANG NÀY (0.0 = đầu trang, 0.5 = giữa trang, 1.0 = cuối trang)
+  let scrollRatioInPage = 0.35;
+  if (slotEl && container) {
+    const slotTop = slotEl.offsetTop;
+    const slotHeight = Math.max(1, slotEl.offsetHeight);
+    const viewCenterY = container.scrollTop + (container.clientHeight / 2);
+    const relativeY = viewCenterY - slotTop;
+    scrollRatioInPage = Math.max(0, Math.min(1, relativeY / slotHeight));
+  }
+
   const newAnnot = {
     id: "pnote_" + Date.now() + "_" + Math.random().toString(36).substring(2, 6),
     type: "page_note",
@@ -207,6 +223,7 @@ window.addQuickPageNoteFromSidebar = async () => {
     color: "yellow",
     note: rawNote,
     pageNum: curPage,
+    scrollRatioInPage: Number(scrollRatioInPage.toFixed(4)), // Ghi nhớ tọa độ chính xác
     fileId: identity.fileId,
     fileName: identity.fileName,
     createdAt: new Date().toLocaleString('vi-VN'),
@@ -232,17 +249,33 @@ if (leftNoteInpEl) {
   });
 }
 
-// 8. Bấm vào ghi chú -> Tự động nhảy tức thì đến đúng trang đó
-window.jumpToLeftPageNote = async (pageNum, fileId) => {
+// 8. BẤM VÀO GHI CHÚ -> NHẢY TỨC THÌ ĐẾN ĐÚNG DÒNG/ĐOẠN VĂN ĐÃ LƯU
+window.jumpToLeftPageNote = async (pageNum, fileId, scrollRatio = 0.35) => {
   const targetPage = parseInt(pageNum || 1, 10);
   if (fileId && state.activeViewerFileItem?.fileId && state.activeViewerFileItem.fileId !== fileId) {
     if (window.switchViewerAttachedFile) {
       await window.switchViewerAttachedFile(fileId);
     }
   }
-  if (window.goToPdfPage) {
+
+  // Nếu viewer.js đã hỗ trợ hàm nhảy đúng tọa độ
+  if (window.goToPdfPageWithOffset) {
+    await window.goToPdfPageWithOffset(targetPage, scrollRatio);
+  } else if (window.goToPdfPage) {
     await window.goToPdfPage(targetPage);
+    
+    // Tự động cuộn căn đúng dòng đã lưu
+    setTimeout(() => {
+      const slotEl = document.getElementById(`pdf-page-slot-${targetPage}`);
+      const container = document.getElementById('viewerScrollContainer');
+      if (slotEl && container) {
+        const targetTop = slotEl.offsetTop + (slotEl.offsetHeight * scrollRatio) - (container.clientHeight / 2);
+        container.style.scrollBehavior = 'auto';
+        container.scrollTop = Math.max(0, targetTop);
+      }
+    }, 150);
   }
+  
   updateLeftSidebarCurrentPageIndicator(targetPage);
 };
 
@@ -276,7 +309,7 @@ window.deleteLeftPageNote = async (annId) => {
   await saveDocAnnotationsToCloud(identity.curDoc);
 };
 
-// 10. Bộ tự động đồng bộ khi mở tài liệu mới, đổi tab file hoặc cuộn trang
+// 10. Bộ tự động đồng bộ khi mở tài liệu mới hoặc cuộn trang
 function setupAutomaticLeftSidebarSync() {
   setInterval(() => {
     const modal = document.getElementById('originalViewerModal');
@@ -298,25 +331,13 @@ function setupAutomaticLeftSidebarSync() {
 
 setupAutomaticLeftSidebarSync();
 
-// 11. ĐÃ GỠ BỎ HOÀN TOÀN THANH NỔI KHI BÔI ĐEN CHỮ (Giữ hàm rỗng an toàn để không xung đột với app.js)
+// 11. Giữ hàm rỗng an toàn
 export function setupTextSelectionListener() {
   const tb = document.getElementById('selectionToolbar');
   if (tb) tb.classList.add('hidden');
-  const addModal = document.getElementById('addNoteQuickModal');
-  if (addModal) {
-    addModal.classList.add('hidden');
-    addModal.classList.remove('flex');
-  }
 }
 
 window.closeSelectionToolbar = () => {
   const tb = document.getElementById('selectionToolbar');
   if (tb) tb.classList.add('hidden');
-};
-window.closeAddNoteModal = () => {
-  const modal = document.getElementById('addNoteQuickModal');
-  if (modal) {
-    modal.classList.add('hidden');
-    modal.classList.remove('flex');
-  }
 };
