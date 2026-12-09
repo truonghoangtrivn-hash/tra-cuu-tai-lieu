@@ -1,10 +1,9 @@
 // ========================================================
 // FILE: js/viewer.js
-// NÂNG CẤP: BỘ CẢM BIẾN VUỐT 2 NGÓN TAY PHÓNG TO / THU NHỎ TRÊN ĐIỆN THOẠI (PINCH-TO-ZOOM)
-// 1. Dùng 2 ngón tay kéo dãn (Pinch Out) để phóng to, chụm lại (Pinch In) để thu nhỏ tự nhiên
-// 2. Tự động làm nét chữ HiDPI sau khi buông tay (không bị mờ hay vỡ hạt)
-// 3. Thanh công cụ và nút Thoát ✕ luôn đứng yên cố định ở trên cùng, không bị méo mó
-// 4. Giữ nguyên 100% tính năng Xoay 90°, Tìm kiếm căn giữa màn hình và Tự động lưu nét vẽ
+// BƯỚC 2: KHÓA TÂM ĐIỂM GIỮA 2 ĐẦU NGÓN TAY KHI PHÓNG TO & NHẢY ĐÚNG VỊ TRÍ GHI CHÚ
+// 1. Phóng to/thu nhỏ trên điện thoại luôn giữ chặt điểm nằm giữa 2 đầu ngón tay không bị trôi
+// 2. Nhảy chính xác 100% đến đúng dòng/vị trí đã lưu trong ghi chú (không mở ở đầu trang)
+// 3. Giữ nguyên tính năng Xoay 90°, Tìm trong tệp căn giữa và Tự động lưu nét vẽ đám mây
 // ========================================================
 
 import { 
@@ -39,9 +38,11 @@ let inDocCurrentMatchIndex = -1;
 // Cờ theo dõi: Người dùng đã chủ động bấm đóng popup ghi chú nổi trong tài liệu này chưa
 let userExplicitlyClosedFloatingNote = false;
 
-// Biến theo dõi cử chỉ phóng to / thu nhỏ bằng 2 ngón tay trên điện thoại
+// Biến theo dõi cử chỉ phóng to / thu nhỏ khóa tâm điểm 2 ngón tay (Focal-point pinch)
 let initialPinchDistance = 0;
 let initialScaleOnPinch = 1.0;
+let pinchContentOriginX = 0;
+let pinchContentOriginY = 0;
 
 // 1. Tải dữ liệu nhị phân của tệp đính kèm từ bộ nhớ đệm hoặc đám mây
 export async function fetchAttachedFileBinary(docItem, fileId, onProgress) {
@@ -154,7 +155,6 @@ window.openOriginalAtPage = async (docId, targetPageNum = 1, targetFileId = null
     modal.classList.add('flex');
   }
 
-  // Kích hoạt cảm biến cử chỉ vuốt 2 ngón tay trên điện thoại
   setupMobilePinchToZoomGesture();
 
   if (window.toggleLeftPageNotesPanel) {
@@ -504,7 +504,7 @@ if (inDocSearchInputEl) {
   });
 }
 
-// 9. CẢM BIẾN VUỐT 2 NGÓN TAY PHÓNG TO / THU NHỎ TRÊN ĐIỆN THOẠI (PINCH-TO-ZOOM)
+// 9. CẢM BIẾN VUỐT 2 NGÓN TAY PHÓNG TO / THU NHỎ KHÓA TÂM ĐIỂM (FOCAL-POINT PINCH-TO-ZOOM)
 export function setupMobilePinchToZoomGesture() {
   const container = document.getElementById('viewerScrollContainer');
   if (!container || container.dataset.pinchBound === 'true') return;
@@ -519,6 +519,15 @@ export function setupMobilePinchToZoomGesture() {
       initialPinchDistance = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
       const isPdf = ((state.activeViewerFileItem?.fileType || 'PDF').toUpperCase() === 'PDF') && !state.isRawTextMode;
       initialScaleOnPinch = isPdf ? (pdfState.activePdfScale || 1.0) : (state.activeDocZoom || 1.0);
+
+      // Đo tâm điểm giữa 2 đầu ngón tay so với khung hiển thị
+      const containerRect = container.getBoundingClientRect();
+      const focalX = (t1.clientX + t2.clientX) / 2 - containerRect.left;
+      const focalY = (t1.clientY + t2.clientY) / 2 - containerRect.top;
+
+      // Lưu tọa độ nội dung trước khi phóng to/thu nhỏ
+      pinchContentOriginX = container.scrollLeft + focalX;
+      pinchContentOriginY = container.scrollTop + focalY;
     }
   }, { passive: true });
 
@@ -535,8 +544,19 @@ export function setupMobilePinchToZoomGesture() {
       if (isPdf && pdfState.activePdfInstance) {
         const targetScale = Math.max(0.4, Math.min(3.5, Number((initialScaleOnPinch * ratio).toFixed(2))));
         if (targetScale !== pdfState.activePdfScale) {
+          const scaleRatio = targetScale / pdfState.activePdfScale;
           pdfState.activePdfScale = targetScale;
           applyLivePdfSlotsScale(targetScale);
+
+          // Khóa chặt tâm điểm giữa 2 ngón tay không bị trôi lệch
+          const containerRect = container.getBoundingClientRect();
+          const currentFocalX = (t1.clientX + t2.clientX) / 2 - containerRect.left;
+          const currentFocalY = (t1.clientY + t2.clientY) / 2 - containerRect.top;
+
+          container.scrollLeft = (pinchContentOriginX * scaleRatio) - currentFocalX;
+          container.scrollTop = (pinchContentOriginY * scaleRatio) - currentFocalY;
+          pinchContentOriginX = container.scrollLeft + currentFocalX;
+          pinchContentOriginY = container.scrollTop + currentFocalY;
         }
       } else {
         const targetZoom = Math.max(0.5, Math.min(3.0, Number((initialScaleOnPinch * ratio).toFixed(2))));
@@ -556,7 +576,46 @@ export function setupMobilePinchToZoomGesture() {
   }, { passive: true });
 }
 
-// 10. Xử lý tải và dựng nội dung tài liệu lên màn hình
+// 10. NHẢY TỨC THÌ ĐẾN ĐÚNG TRANG VÀ ĐÚNG VỊ TRÍ CHIỀU DỌC (% ĐỘ CAO TRANG) CỦA GHI CHÚ
+window.goToPdfPageWithOffset = async (val, scrollRatio = 0.35) => {
+  const p = parseInt(val, 10);
+  if (isNaN(p)) return;
+  pdfState.activePdfPage = p;
+
+  if (pdfState.onPageChangeCallback) {
+    pdfState.onPageChangeCallback(p);
+  }
+
+  try {
+    if (state.activeViewerDoc) {
+      safeSetLocal('viewer_last_state', JSON.stringify({ docId: state.activeViewerDoc.id, targetPageNum: p, targetFileId: state.activeViewerFileItem?.fileId }));
+      window.location.hash = `#doc=${state.activeViewerDoc.id}&page=${p}&file=${state.activeViewerFileItem?.fileId || ''}`;
+    }
+  } catch (e) {}
+
+  const currentFileType = (state.activeViewerFileItem?.fileType || 'PDF').toUpperCase();
+  const viewerScrollEl = document.getElementById('viewerScrollContainer');
+
+  if (currentFileType === 'PDF' && pdfState.activePdfInstance && !state.isRawTextMode) {
+    const clamped = Math.max(1, Math.min(p, pdfState.activePdfInstance.numPages));
+    const slotEl = document.getElementById(`pdf-page-slot-${clamped}`);
+    if (slotEl && viewerScrollEl) {
+      pdfState.isProgrammaticScrolling = true;
+      viewerScrollEl.style.scrollBehavior = 'auto';
+
+      // Tính toán vị trí chính xác của đoạn văn đã ghi chú và căn giữa màn hình
+      const targetTop = slotEl.offsetTop + (slotEl.offsetHeight * scrollRatio) - (viewerScrollEl.clientHeight / 2);
+      viewerScrollEl.scrollTop = Math.max(0, targetTop);
+
+      await renderSinglePdfPageSlot(clamped, false);
+      setTimeout(() => { pdfState.isProgrammaticScrolling = false; }, 350);
+    }
+  } else {
+    scrollToRawPageAnchor(p);
+  }
+};
+
+// 11. Xử lý tải và dựng nội dung tài liệu lên màn hình
 export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
   cleanupContinuousPdfObserver();
   revokeViewerBlobUrls();
@@ -711,7 +770,7 @@ export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
   }
 }
 
-// 11. Đồng bộ trang đang xem
+// 12. Đồng bộ trang đang xem
 pdfState.onPageChangeCallback = (newPageNum) => {
   document.querySelectorAll('.page-chip-btn').forEach(btn => {
     const isCurrent = parseInt(btn.dataset.page, 10) === newPageNum && (!btn.dataset.filename || btn.dataset.filename === state.activeViewerFileItem?.fileName);
@@ -839,37 +898,9 @@ export function scrollToRawPageAnchor(pageNum) {
   }, 60);
 }
 
-// 12. Chuyển trang PDF
+// 13. Chuyển trang PDF
 window.goToPdfPage = async (val) => {
-  const p = parseInt(val, 10); 
-  if (isNaN(p)) return;
-  pdfState.activePdfPage = p;
-
-  if (pdfState.onPageChangeCallback) {
-    pdfState.onPageChangeCallback(p);
-  }
-
-  try {
-    if (state.activeViewerDoc) {
-      safeSetLocal('viewer_last_state', JSON.stringify({ docId: state.activeViewerDoc.id, targetPageNum: p, targetFileId: state.activeViewerFileItem?.fileId }));
-      window.location.hash = `#doc=${state.activeViewerDoc.id}&page=${p}&file=${state.activeViewerFileItem?.fileId || ''}`;
-    }
-  } catch (e) {}
-
-  if (!state.isRawTextMode && pdfState.activePdfInstance) {
-    const clamped = Math.max(1, Math.min(p, pdfState.activePdfInstance.numPages));
-    const slotEl = document.getElementById(`pdf-page-slot-${clamped}`);
-    const viewerScrollEl = document.getElementById('viewerScrollContainer');
-    if (slotEl && viewerScrollEl) {
-      pdfState.isProgrammaticScrolling = true;
-      viewerScrollEl.style.scrollBehavior = 'auto';
-      viewerScrollEl.scrollTop = Math.max(0, slotEl.offsetTop - 16);
-      await renderSinglePdfPageSlot(clamped, true);
-      setTimeout(() => { pdfState.isProgrammaticScrolling = false; }, 350);
-    }
-  } else {
-    scrollToRawPageAnchor(p);
-  }
+  await window.goToPdfPageWithOffset(val, 0.35);
 };
 
 // Tự động nhận diện trang khi cuộn chuột
@@ -899,7 +930,7 @@ if (viewerScrollContainerEl) {
   }, { passive: true });
 }
 
-// 13. ĐÓNG TRÌNH XEM TÀI LIỆU (TỰ ĐỘNG LƯU NÉT VẼ LÊN FIREBASE ĐÁM MÂY)
+// 14. ĐÓNG TRÌNH XEM TÀI LIỆU (TỰ ĐỘNG LƯU NÉT VẼ LÊN FIREBASE ĐÁM MÂY)
 window.closeViewerModal = async () => {
   if (window.saveCurrentDrawingsToCloud) {
     try {
