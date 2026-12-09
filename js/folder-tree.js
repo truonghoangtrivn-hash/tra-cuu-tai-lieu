@@ -1,10 +1,10 @@
 // ========================================================
 // FILE: js/folder-tree.js
-// NÂNG CẤP BỔ SUNG THEO YÊU CẦU:
-// 1. Màu nền xen kẽ (Zebra-striping): Dòng trắng / dòng xám sáng giúp phân biệt bài đăng cực rõ ràng
-// 2. Cơ chế Accordion 1 chạm: Khi mở rộng thư mục này, tất cả các thư mục khác tự động thu gọn lại
-// 3. Highlight mượt mà khi rê chuột: Đổi nền ửng nhẹ và chữ chuyển sang Đỏ Crimson (#A51C30), triệt tiêu 100% rung giật
-// 4. Giữ nguyên toàn bộ cấu trúc hiển thị trọn vẹn 100% tựa đề và không mở rộng chiều ngang cột
+// BƯỚC 1: SẮP XẾP A-Z, NỀN XEN KẼ ĐẬM RÕ & TỰ ĐỘNG CUỘN ĐẨY THƯ MỤC LÊN ĐẦU
+// 1. Sắp xếp danh mục chuẩn: "Tài liệu chung" ➔ "PHM" ➔ "Bản trích" xếp đầu, toàn bộ thẻ còn lại tự động xếp A-Z
+// 2. Màu nền xen kẽ đậm và dứt khoát hơn (Dòng trắng tinh / Dòng xám rõ nét bg-slate-100)
+// 3. Cơ chế đẩy chiếm trọn màn hình: Khi bấm mở thư mục nào, thư mục đó tự động cuộn lên sát mép trên cùng
+// 4. Cơ chế Accordion: Tự động đóng toàn bộ các thư mục khác để giao diện luôn gọn gàng
 // ========================================================
 
 import { 
@@ -60,13 +60,25 @@ export function getDocEffectiveTags(d) {
   return cleanTags.length > 0 ? cleanTags : ["Tài liệu chung"];
 }
 
-// 3. Lấy danh mục thống nhất (Tài liệu chung luôn đứng đầu bảng)
+// 3. LẤY DANH MỤC THỐNG NHẤT: "Tài liệu chung" ➔ "PHM" ➔ "Bản trích" XẾP ĐẦU, CÁC THẺ CÒN LẠI XẾP A-Z
 export function getUnifiedCategoriesList() {
-  const tagsWithoutDefault = (state.customTags || []).filter(t => t && t !== "Tài liệu chung");
-  return ["Tài liệu chung", ...tagsWithoutDefault];
+  const pinnedTop = ["Tài liệu chung", "PHM", "Bản trích"];
+  const existingTags = state.customTags || [];
+
+  // Lọc ra các thẻ không thuộc nhóm ưu tiên đầu bảng
+  const otherTags = existingTags.filter(t => {
+    if (!t) return false;
+    const lower = t.trim().toLowerCase();
+    return !pinnedTop.some(p => p.toLowerCase() === lower);
+  });
+
+  // Tự động sắp xếp chuẩn tiếng Việt theo thứ tự Bảng chữ cái A -> Z
+  otherTags.sort((a, b) => a.localeCompare(b, 'vi', { sensitivity: 'base' }));
+
+  return [...pinnedTop, ...otherTags];
 }
 
-// 4. Dựng cây danh mục bên trái (NỀN XEN KẼ, TỰ THU GỌN VÀ HIGHLIGHT MƯỢT KHÔNG GIẬT)
+// 4. Dựng cây danh mục bên trái (NỀN XEN KẼ ĐẬM RÕ, TỰ CUỘN ĐẨY LÊN ĐẦU VÀ KHÔNG GIẬT)
 export function renderFolderTree() {
   const folderTreeContainer = document.getElementById('folderTreeContainer');
   const treeFilterInput = document.getElementById('treeFilterInput');
@@ -94,13 +106,15 @@ export function renderFolderTree() {
 
     const matchedDocsInThisFolder = docsInFolder.filter(d => state.currentSearchMatchedDocsMap.has(d.id));
     const hasSearchMatchInFolder = matchedDocsInThisFolder.length > 0;
+    
+    // Mặc định đóng khi không tìm kiếm, chỉ mở khi người dùng chủ động bấm vào
     const isOpen = state.openFoldersState.has(categoryName) || Boolean(filterMatcher) || hasSearchMatchInFolder;
     
     const isSelected = isTagSelected(categoryName);
 
     const folderBorderClass = hasSearchMatchInFolder 
       ? 'border-amber-400 bg-amber-50/25 shadow-sm ring-1 ring-amber-200/70' 
-      : (isSelected ? 'border-[#A51C30] bg-rose-50/40 shadow-sm ring-1 ring-rose-200' : 'border-slate-200 bg-white');
+      : (isSelected ? 'border-[#A51C30] bg-rose-50/40 shadow-sm ring-1 ring-rose-200' : 'border-slate-300 bg-white');
 
     const dragEventsHtml = adminMode 
       ? `ondragover="window.onFolderDragOver(event, this)" ondragleave="window.onFolderDragLeave(event, this)" ondrop="window.onFolderDropByIdx(event, this, ${fIndex})"` 
@@ -109,17 +123,17 @@ export function renderFolderTree() {
     const isDefaultCategory = (categoryName === "Tài liệu chung");
 
     html += `
-      <div class="rounded-lg border ${folderBorderClass} overflow-hidden transition-colors" data-folder-idx="${fIndex}" ${dragEventsHtml}>
-        <div class="flex items-center justify-between px-3 py-2 cursor-pointer hover:bg-slate-50 transition-colors" onclick="window.clickFolderHeaderByIdx(${fIndex})">
+      <div id="treeFolderCard_${fIndex}" class="rounded-lg border ${folderBorderClass} overflow-hidden transition-colors shadow-2xs" data-folder-idx="${fIndex}" ${dragEventsHtml}>
+        <div class="flex items-center justify-between px-3 py-2 cursor-pointer hover:bg-slate-50 transition-colors bg-white select-none" onclick="window.clickFolderHeaderByIdx(${fIndex})">
           <div class="flex items-center gap-2 min-w-0 flex-1">
-            <span class="text-[10px] text-slate-400 w-3">${isOpen ? '▼' : '▶'}</span>
-            <span class="font-bold text-xs sm:text-sm ${hasSearchMatchInFolder ? 'text-amber-900' : (isSelected ? 'text-[#A51C30]' : 'text-slate-800')} truncate">
+            <span class="text-[10px] text-slate-500 w-3 font-bold">${isOpen ? '▼' : '▶'}</span>
+            <span class="font-extrabold text-xs sm:text-sm ${hasSearchMatchInFolder ? 'text-amber-900' : (isSelected ? 'text-[#A51C30]' : 'text-slate-800')} truncate">
               ${isDefaultCategory ? '📁' : '🏷️'} ${escapeHtml(categoryName)}
             </span>
           </div>
           <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
             ${hasSearchMatchInFolder ? `<span class="text-[10px] font-extrabold bg-amber-200/90 text-amber-950 px-2 py-0.5 rounded-full">${matchedDocsInThisFolder.length} khớp</span>` : ''}
-            <span class="text-[11px] font-bold ${docsInFolder.length > 0 ? (isSelected ? 'bg-[#A51C30] text-white' : 'bg-slate-100 text-slate-700') : 'bg-slate-100 text-slate-400'} px-2 py-0.5 rounded-full">${docsInFolder.length}</span>
+            <span class="text-[11px] font-bold ${docsInFolder.length > 0 ? (isSelected ? 'bg-[#A51C30] text-white' : 'bg-slate-200 text-slate-700') : 'bg-slate-100 text-slate-400'} px-2 py-0.5 rounded-full">${docsInFolder.length}</span>
             ${(adminMode && !isDefaultCategory) ? `
               <button type="button" onclick="window.promptRenameCategoryByIdx(${fIndex})" class="text-slate-400 hover:text-[#A51C30] text-xs px-1.5 py-0.5 rounded hover:bg-slate-100 cursor-pointer" title="Đổi tên thẻ">Sửa</button>
               <button type="button" onclick="window.promptDeleteCategoryByIdx(${fIndex})" class="text-slate-400 hover:text-rose-600 text-xs px-1.5 py-0.5 rounded hover:bg-rose-50 cursor-pointer" title="Xóa thẻ">Xóa</button>
@@ -127,23 +141,23 @@ export function renderFolderTree() {
           </div>
         </div>
         ${isOpen ? `
-          <div class="border-t border-slate-100 bg-slate-50/40 divide-y divide-slate-100">
-            ${docsInFolder.length === 0 ? `<div class="text-[11px] text-slate-400 italic py-2 pl-4">Chưa có bài đăng nào trong mục này</div>` : docsInFolder.map((d, docIdx) => {
+          <div class="border-t border-slate-200 divide-y divide-slate-200/90">
+            ${docsInFolder.length === 0 ? `<div class="text-[11px] text-slate-400 italic py-2.5 pl-4 bg-slate-50">Chưa có bài đăng nào trong mục này</div>` : docsInFolder.map((d, docIdx) => {
               const isSelectedDoc = state.selectedDocIdInTree === d.id;
               const matchMeta = state.currentSearchMatchedDocsMap.get(d.id);
               
-              // 1. MÀU NỀN XEN KẼ (ZEBRA STRIPING): Dòng chẵn nền trắng, dòng lẻ nền xám sáng nhẹ
+              // MÀU NỀN XEN KẼ RÕ NÉT VÀ ĐẬM ĐÀ: Dòng chẵn nền trắng, dòng lẻ nền xám xanh rõ ràng
               const isOddRow = (docIdx % 2 !== 0);
-              const zebraBaseBg = isOddRow ? 'bg-slate-50/80' : 'bg-white';
+              const zebraBaseBg = isOddRow ? 'bg-slate-100/90' : 'bg-white';
               
               let docItemStyle = zebraBaseBg;
               
               if (matchMeta) {
                 docItemStyle = matchMeta.isFuzzy 
-                  ? 'bg-purple-50 text-purple-950 font-bold border-l-3 border-purple-500' 
-                  : 'bg-amber-50 text-slate-950 font-bold border-l-3 border-amber-500';
+                  ? 'bg-purple-100 text-purple-950 font-bold border-l-4 border-purple-600' 
+                  : 'bg-amber-100 text-slate-950 font-bold border-l-4 border-amber-500';
               } else if (isSelectedDoc) {
-                docItemStyle = 'bg-rose-50 text-[#A51C30] font-bold border-l-3 border-[#A51C30]';
+                docItemStyle = 'bg-rose-100 text-[#A51C30] font-bold border-l-4 border-[#A51C30]';
               } else if (isSearchingActive) {
                 docItemStyle = `${zebraBaseBg} opacity-50`;
               }
@@ -155,9 +169,9 @@ export function renderFolderTree() {
               return `
                 <div ${dragItemHtml} 
                      onclick="window.clickFileInTree('${d.id}', ${targetOpenPage}, '${targetFileId || ''}')" 
-                     class="group relative flex items-start justify-between gap-1.5 px-3 py-1.5 cursor-pointer transition-colors duration-100 hover:bg-rose-50/70 ${docItemStyle}">
+                     class="group relative flex items-start justify-between gap-1.5 px-3 py-2 cursor-pointer transition-colors duration-100 hover:bg-rose-100/80 ${docItemStyle}">
                   
-                  <!-- TỰA ĐỀ BÀI ĐĂNG: XUỐNG DÒNG ÊM ÁI & HIGHLIGHT ĐỎ CRIMSON KHI RÊ CHUỘT (KHÔNG GIẬT) -->
+                  <!-- TỰA ĐỀ BÀI ĐĂNG: XUỐNG DÒNG ÊM ÁI & HIGHLIGHT ĐỎ CRIMSON KHI RÊ CHUỘT -->
                   <div class="flex-1 min-w-0 pr-0.5">
                     <span class="block text-[11.5px] leading-snug break-words whitespace-normal font-medium tracking-tight text-slate-800 group-hover:text-[#A51C30] transition-colors duration-100">${escapeHtml(d.title)}</span>
                   </div>
@@ -168,9 +182,9 @@ export function renderFolderTree() {
                     
                     ${adminMode ? `
                       <div class="opacity-0 group-hover:opacity-100 transition-opacity duration-150 flex items-center gap-0.5" onclick="event.stopPropagation()">
-                        <button type="button" onclick="window.openEditPostModal('${d.id}')" class="text-[9.5px] text-slate-600 hover:text-[#A51C30] bg-white border border-slate-200 px-1 py-0.2 rounded font-bold cursor-pointer shadow-2xs" title="Chỉnh sửa bài đăng">Sửa</button>
-                        <button type="button" onclick="window.openMoveModal('${d.id}')" class="text-[9.5px] text-slate-600 hover:text-sky-700 bg-white border border-slate-200 px-1 py-0.2 rounded font-bold cursor-pointer shadow-2xs" title="Gán thẻ khác">Thẻ</button>
-                        <button type="button" onclick="window.deleteDocument('${d.id}')" class="text-[9.5px] text-slate-400 hover:text-rose-600 bg-white border border-slate-200 px-1 py-0.2 rounded font-bold cursor-pointer shadow-2xs" title="Xóa bài đăng">✕</button>
+                        <button type="button" onclick="window.openEditPostModal('${d.id}')" class="text-[9.5px] text-slate-600 hover:text-[#A51C30] bg-white border border-slate-300 px-1 py-0.2 rounded font-bold cursor-pointer shadow-2xs" title="Chỉnh sửa bài đăng">Sửa</button>
+                        <button type="button" onclick="window.openMoveModal('${d.id}')" class="text-[9.5px] text-slate-600 hover:text-sky-700 bg-white border border-slate-300 px-1 py-0.2 rounded font-bold cursor-pointer shadow-2xs" title="Gán thẻ khác">Thẻ</button>
+                        <button type="button" onclick="window.deleteDocument('${d.id}')" class="text-[9.5px] text-slate-400 hover:text-rose-600 bg-white border border-slate-300 px-1 py-0.2 rounded font-bold cursor-pointer shadow-2xs" title="Xóa bài đăng">✕</button>
                       </div>
                     ` : ''}
                   </div>
@@ -184,28 +198,39 @@ export function renderFolderTree() {
   folderTreeContainer.innerHTML = html || `<div class="text-[11px] text-slate-400 italic text-center py-8">Không tìm thấy bài đăng phù hợp.</div>`;
 }
 
-// 5. TƯƠNG TÁC ĐÓNG/MỞ THƯ MỤC: CƠ CHẾ ACCORDION TỰ ĐỘNG THU GỌN CÁC THƯ MỤC KHÁC
+// 5. TƯƠNG TÁC ĐÓNG/MỞ THƯ MỤC: TỰ ĐỘNG CUỘN ĐẨY LÊN TRÊN CÙNG CHIẾM TRỌN MÀN HÌNH (ACCORDION)
 window.clickFolderHeaderByIdx = (fIdx) => { 
   const categoriesList = getUnifiedCategoriesList();
   const categoryName = categoriesList[fIdx]; 
   if (!categoryName) return; 
 
-  // Nếu thư mục đang mở thì bấm vào sẽ đóng lại
-  if (state.openFoldersState.has(categoryName) && isTagSelected(categoryName)) {
-    state.openFoldersState.delete(categoryName); 
-  } else {
-    // TỰ ĐỘNG THU GỌN: Xóa sạch các thư mục khác và chỉ mở duy nhất thư mục này
-    state.openFoldersState.clear();
+  const isOpening = !state.openFoldersState.has(categoryName);
+  
+  // Cơ chế Accordion: Đóng toàn bộ các mục khác và chỉ mở mục vừa bấm
+  state.openFoldersState.clear();
+  if (isOpening) {
     state.openFoldersState.add(categoryName); 
   }
+  
   window.selectFolder(categoryName); 
+
+  // TỰ ĐỘNG CUỘN ĐẨY THƯ MỤC LÊN VỊ TRÍ TRÊN CÙNG CHIẾM TRỌN MÀN HÌNH (NHƯ HÌNH 2)
+  if (isOpening) {
+    setTimeout(() => {
+      const folderEl = document.getElementById(`treeFolderCard_${fIdx}`);
+      const containerEl = document.getElementById('folderTreeContainer');
+      if (folderEl && containerEl) {
+        const targetScrollTop = folderEl.offsetTop - containerEl.offsetTop;
+        containerEl.scrollTo({ top: Math.max(0, targetScrollTop), behavior: 'smooth' });
+      }
+    }, 70);
+  }
 };
 
 window.selectFolder = (categoryName) => {
   const targetTag = (categoryName === "ALL" || categoryName === "Tất cả danh mục" || categoryName === "Tất cả") ? "ALL" : categoryName;
   toggleSelectedTag(targetTag);
 
-  // Nếu chọn một thư mục cụ thể, tự động thu gọn các thư mục khác
   if (targetTag !== "ALL") {
     state.openFoldersState.clear();
     state.openFoldersState.add(targetTag);
