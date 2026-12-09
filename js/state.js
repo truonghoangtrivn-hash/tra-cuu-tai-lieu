@@ -1,9 +1,9 @@
 // ========================================================
 // FILE: js/state.js
-// BƯỚC 2: TÍCH HỢP BỘ TỪ ĐIỂN ĐỒNG NGHĨA HÀNG KHÔNG (80 NHÓM TỪ CHUYÊN SÂU)
-// 1. Nạp sẵn 80 nhóm từ điển đồng nghĩa (Phần 1 + Phần 2) bao quát toàn bộ tài liệu điều hành bay
-// 2. Tự động lưu trữ cục bộ (localStorage) & đồng bộ Firebase đám mây (tai_lieu_settings/synonyms_list)
-// 3. Hàm tra cứu biến thể đồng nghĩa: getSynonymVariants(term)
+// BƯỚC 2A: KHẮC PHỤC TRIỆT ĐỂ LỖI TỰ MỞ THƯ MỤC KHI ĐĂNG NHẬP
+// 1. Mặc định toàn bộ thư mục đều ĐÓNG GỌN GÀNG (openFoldersState = new Set() rỗng 100%)
+// 2. Không nạp trạng thái mở thư mục từ bộ nhớ cũ của máy tính để tránh lỗi tự động mở
+// 3. Chuẩn hóa sẵn các thẻ ưu tiên: "PHM" và "Bản trích" luôn có mặt trong hệ thống
 // ========================================================
 
 import { auth, safeGetLocal, safeSetLocal, toVietnameseLowerNFC, removeAccents } from "./firebase-config.js";
@@ -117,29 +117,30 @@ export const DEFAULT_AVIATION_SYNONYMS = [
 
 // 1. Quản lý Tài liệu, Thư mục, Thẻ nghiệp vụ & Từ điển đồng nghĩa
 export const state = {
-  // Danh sách toàn bộ bài đăng đã đồng bộ từ đám mây
   allDocuments: [],
   avgPageLengthGlobal: 1200,
   totalPagesGlobal: 1,
 
   // Danh mục thư mục & Trạng thái cây thư mục
   customFolders: ["Tài liệu chung", "Quy trình nghiệp vụ", "Công văn - Triển khai"],
-  openFoldersState: new Set(["Tài liệu chung", "Quy trình nghiệp vụ", "Công văn - Triển khai"]),
+  
+  // KHẮC PHỤC TRIỆT ĐỂ: Mặc định rỗng hoàn toàn, không mở sẵn bất kỳ thư mục nào khi đăng nhập
+  openFoldersState: new Set(),
   currentSelectedFolder: "ALL",
   selectedDocIdInTree: null,
   docIdPendingMove: null,
   isMobileTreeCollapsed: false,
 
-  // Danh mục Thẻ nghiệp vụ (Tags) & Tập hợp các Thẻ đang được chọn để lọc
-  customTags: ["Chỉ đạo khẩn", "Quy trình SOP", "Checklist tra nhanh", "Thông báo nghiệp vụ"],
+  // Danh mục Thẻ nghiệp vụ (Tags) - "PHM" và "Bản trích" luôn có sẵn trong danh sách
+  customTags: ["PHM", "Bản trích", "Chỉ đạo khẩn", "Quy trình SOP", "Checklist tra nhanh", "Thông báo nghiệp vụ"],
   currentSelectedTags: new Set(["ALL"]),
   currentSelectedTag: "ALL",
 
-  // TỪ ĐIỂN ĐỒNG NGHĨA NGÀNH HÀNG KHÔNG
+  // Từ điển đồng nghĩa
   customSynonyms: JSON.parse(JSON.stringify(DEFAULT_AVIATION_SYNONYMS)),
 
   // Phân quyền tài khoản
-  currentUserRole: null, // 'admin' | 'user' | null
+  currentUserRole: null,
 
   // Tìm kiếm & Khớp dữ liệu
   currentSearchMatchedDocsMap: new Map(),
@@ -159,7 +160,6 @@ export const state = {
   activeDocZoom: 1.0,
   isRawTextMode: false,
 
-  // Bôi đen văn bản để Highlight & Ghim ghi chú
   selectedAnnotationState: null
 };
 
@@ -168,7 +168,7 @@ export function isAdmin() {
   return Boolean(auth.currentUser && state.currentUserRole === 'admin');
 }
 
-// 3. Hàm tra cứu tất cả các từ đồng nghĩa của một từ khóa (Synonym Expansion)
+// 3. Hàm tra cứu tất cả các từ đồng nghĩa của một từ khóa
 export function getSynonymVariants(rawTerm) {
   const clean = (rawTerm || "").trim();
   if (!clean) return [];
@@ -291,14 +291,14 @@ export function revokeViewerBlobUrls() {
   }
 }
 
-// 6. Khôi phục dữ liệu từ bộ nhớ máy người dùng (LocalStorage)
+// 6. Khôi phục dữ liệu từ bộ nhớ máy người dùng (TUYỆT ĐỐI KHÔNG TỰ BẬT MỞ THƯ MỤC CŨ)
 try {
   const localSavedFolders = safeGetLocal('my_custom_folders_v42');
   if (localSavedFolders) {
     const parsed = JSON.parse(localSavedFolders);
     if (Array.isArray(parsed) && parsed.length > 0) {
       state.customFolders = parsed;
-      state.openFoldersState = new Set(parsed);
+      // Không tự động khôi phục openFoldersState để danh mục luôn đóng gọn gàng khi đăng nhập
     }
   }
 
