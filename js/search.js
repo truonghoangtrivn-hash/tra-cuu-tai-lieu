@@ -1,10 +1,10 @@
 // ========================================================
 // FILE: js/search.js
-// BẢN SỬA LỖI TOÀN DIỆN: KHẮC PHỤC LỖI ĐÓNG BĂNG TÌM KIẾM & KÍCH HOẠT ĐA THẺ
-// 1. Sửa triệt để lỗi thiếu hàm escapeRegExp khiến bộ máy tìm kiếm bị đứng hình
-// 2. Tự động nhận diện từ khóa để bật Thẻ thông minh (Gõ "vaeco" tự động bật [✓ VAECO])
-// 3. Lọc đa thẻ thông minh: Khớp cả mảng tags, tag đơn và category cũ (Không sót tài liệu)
-// 4. Cho phép Admin sửa tên thẻ (nút ✏️) và xóa thẻ (nút ✕) trực tiếp
+// BƯỚC 1: XỬ LÝ LỖI LỊCH SỬ TỪ KHÓA DỞ DANG & LỌC ĐA THẺ THÔNG MINH
+// 1. Chỉ lưu từ khóa hoàn chỉnh khi bấm Enter hoặc khi bấm xem kết quả tra cứu
+// 2. Tự động thanh lọc các từ rác dở dang (sk, sky, ư'h...) khỏi danh sách gợi ý
+// 3. Bổ sung hàm xóa sạch lịch sử tra cứu: window.clearSearchHistory()
+// 4. Giữ nguyên 100% cơ chế lọc Đa Thẻ, bôi màu và trích đoạn ngữ cảnh chuẩn Harvard
 // ========================================================
 
 import { 
@@ -46,7 +46,7 @@ export function getTagBadgeMini(tagName) {
   return `<span class="text-[10px] font-bold text-slate-600 bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-md shrink-0">${escapeHtml(tagName)}</span>`;
 }
 
-// 2. Dựng hàng nút bấm Lọc đa thẻ 1 chạm (HỖ TRỢ CHỌN NHIỀU THẺ, NÚT SỬA ✏️ VÀ NÚT XÓA ✕)
+// 2. Dựng hàng nút bấm Lọc đa thẻ 1 chạm (Hỗ trợ chọn nhiều thẻ, nút sửa ✏️ và xóa ✕)
 export function renderTagFilterPills() {
   const container = document.getElementById('dynamicTagsList');
   const btnAll = document.getElementById('tagBtn-ALL');
@@ -82,14 +82,14 @@ export function renderTagFilterPills() {
   }).join('');
 }
 
-// 3. Chọn / Bỏ chọn Thẻ lọc tra cứu (Cho phép chọn nhiều thẻ cùng lúc)
+// 3. Chọn / Bỏ chọn Thẻ lọc tra cứu
 window.selectTagFilter = (tagName) => {
   toggleSelectedTag(tagName);
   renderTagFilterPills();
   performSearch();
 };
 
-// 4. Tạo, Sửa tên & Xóa Thẻ nghiệp vụ (Đồng bộ Firebase đám mây)
+// 4. Tạo, Sửa tên & Xóa Thẻ nghiệp vụ
 window.promptCreateTag = async (fromUploadModal = false) => {
   if (!isAdmin()) return;
   const name = prompt("Nhập tên Thẻ nghiệp vụ mới (vd: VAECO, Chỉ đạo khẩn, SOP...):");
@@ -113,7 +113,6 @@ window.promptCreateTag = async (fromUploadModal = false) => {
   }
 };
 
-// SỬA TÊN THẺ (EDIT TAG): Tự động đổi tên thẻ trên Firebase và cập nhật lại tất cả bài đăng đang gắn thẻ đó
 window.promptRenameTag = async (tagIdx) => {
   if (!isAdmin()) return;
   const oldName = state.customTags[tagIdx];
@@ -191,7 +190,7 @@ window.promptDeleteTag = async (tagIdx) => {
   performSearch();
 };
 
-// 5. TỰ ĐỘNG NHẬN DIỆN & BẬT SÁNG THẺ KHI TỪ KHÓA TRÙNG TÊN THẺ (AN TOÀN 100%)
+// 5. Tự động bật thẻ khi từ khóa trùng tên thẻ
 function autoDetectAndActivateTagsFromKeywords(kw1, kw2) {
   const combinedRaw = `${kw1 || ""} ${kw2 || ""}`.trim();
   if (!combinedRaw) {
@@ -235,11 +234,45 @@ function autoDetectAndActivateTagsFromKeywords(kw1, kw2) {
   }
 }
 
-// 6. Quản lý Lịch sử tìm kiếm & Gợi ý tự động
+// 6. Quản lý Lịch sử tìm kiếm & Gợi ý (ĐÃ LÀM SẠCH TRIỆT ĐỂ TỪ RÁC DỞ DANG)
+function cleanupNoisyHistoryList(arr) {
+  if (!Array.isArray(arr)) return [];
+  // Lấy các từ hợp lệ, độ dài tối thiểu 2 ký tự và không chứa ký tự gõ phím lỗi
+  const filtered = arr
+    .map(s => String(s || '').trim().replace(/\s+/g, ' '))
+    .filter(s => s.length >= 2 && !/^['`~^./\\-]+$/.test(s));
+
+  // Sắp xếp từ dài nhất đến ngắn nhất để loại bỏ các từ con dở dang
+  const sorted = [...new Set(filtered)].sort((a, b) => b.length - a.length);
+  const cleanList = [];
+
+  for (const item of sorted) {
+    // Nếu item là tiền tố ngắn của một từ dài hơn đã được lưu (vd: "sk", "sky" khi đã có "skyteam") thì bỏ qua
+    const isPrefixOfLonger = cleanList.some(longer => {
+      const longL = longer.toLowerCase();
+      const itemL = item.toLowerCase();
+      return longL.startsWith(itemL) && (longL.length - itemL.length <= 5);
+    });
+
+    if (!isPrefixOfLonger) {
+      cleanList.push(item);
+    }
+  }
+
+  return cleanList.slice(0, 15);
+}
+
 export function renderSearchHistoryDatalists() {
   try {
-    const h1 = JSON.parse(safeGetLocal('search_history_kw1') || '[]');
-    const h2 = JSON.parse(safeGetLocal('search_history_kw2') || '[]');
+    let h1 = JSON.parse(safeGetLocal('search_history_kw1') || '[]');
+    let h2 = JSON.parse(safeGetLocal('search_history_kw2') || '[]');
+
+    h1 = cleanupNoisyHistoryList(h1);
+    h2 = cleanupNoisyHistoryList(h2);
+
+    safeSetLocal('search_history_kw1', JSON.stringify(h1));
+    safeSetLocal('search_history_kw2', JSON.stringify(h2));
+
     const dl1 = document.getElementById('searchHistoryList1');
     const dl2 = document.getElementById('searchHistoryList2');
     if (dl1) dl1.innerHTML = h1.map(val => `<option value="${escapeHtml(val)}"></option>`).join('');
@@ -247,17 +280,39 @@ export function renderSearchHistoryDatalists() {
   } catch (e) {}
 }
 
+// Chỉ lưu khi hoàn tất gõ từ (Enter hoặc bấm xem kết quả)
 export function saveSearchTermToHistory(boxNum, term) {
-  const clean = (term || "").trim();
-  if (!clean || clean.length < 2) return;
+  const clean = (term || "").trim().replace(/\s+/g, ' ');
+  if (!clean || clean.length < 2 || /^['`~^./\\-]+$/.test(clean)) return;
+
   try {
     const key = `search_history_kw${boxNum}`;
     let list = JSON.parse(safeGetLocal(key) || '[]');
-    list = [clean, ...list.filter(x => x.toLowerCase() !== clean.toLowerCase())].slice(0, 20);
+    const cleanLower = clean.toLowerCase();
+
+    // Loại bỏ từ cũ trùng lặp hoặc các tiền tố dở dang
+    list = list.filter(x => {
+      const xL = x.toLowerCase().trim();
+      if (xL === cleanLower) return false;
+      if (cleanLower.startsWith(xL) && (cleanLower.length - xL.length <= 5)) return false;
+      return true;
+    });
+
+    list = [clean, ...list];
+    list = cleanupNoisyHistoryList(list);
     safeSetLocal(key, JSON.stringify(list));
     renderSearchHistoryDatalists();
   } catch (e) {}
 }
+
+// Nút dọn sạch toàn bộ lịch sử gợi ý rác cho người dùng
+window.clearSearchHistory = (boxNum = 0) => {
+  try {
+    if (boxNum === 1 || boxNum === 0) safeSetLocal('search_history_kw1', '[]');
+    if (boxNum === 2 || boxNum === 0) safeSetLocal('search_history_kw2', '[]');
+    renderSearchHistoryDatalists();
+  } catch (e) {}
+};
 
 window.clearSearchBox = (boxNum) => { 
   const searchInput1 = document.getElementById('searchInput1');
@@ -265,6 +320,14 @@ window.clearSearchBox = (boxNum) => {
   if (boxNum === 1 || boxNum === 0) if (searchInput1) searchInput1.value = ""; 
   if (boxNum === 2 || boxNum === 0) if (searchInput2) searchInput2.value = ""; 
   performSearch(); 
+};
+
+// Lưu từ khóa hiện tại khi người dùng bấm vào xem một tài liệu
+window.saveCurrentSearchInputsToHistory = () => {
+  const s1 = document.getElementById('searchInput1');
+  const s2 = document.getElementById('searchInput2');
+  if (s1 && s1.value.trim()) saveSearchTermToHistory(1, s1.value);
+  if (s2 && s2.value.trim()) saveSearchTermToHistory(2, s2.value);
 };
 
 // 7. Định dạng nhãn vị trí trang ngắn gọn
@@ -279,7 +342,7 @@ export function formatProximityBadgeLabel(bestMatch) {
   return `Trang ${bestMatch.pageNum || 1}`;
 }
 
-// 8. Tìm ranh giới dấu chấm câu để lấy trọn vẹn câu ngữ cảnh
+// 8. Tìm ranh giới câu trọn vẹn
 function findSentenceBoundaries(text, startChar, endChar, maxLookback = 180, maxLookahead = 220) {
   let s = Math.max(0, startChar - maxLookback);
   if (s > 0) {
@@ -330,7 +393,7 @@ export function buildProximitySnippetHtml(bestMatch, kw1, kw2) {
   return highlightBothKeywordsInPlainText(rawSnippet, kw1, kw2, true);
 }
 
-// 10. Thuật toán tra cứu 2 từ khóa kết hợp (LỌC ĐA THẺ - TÌM THEO BẤT KỲ THẺ NÀO ĐƯỢC CHỌN)
+// 10. Thuật toán tra cứu 2 từ khóa kết hợp (Lọc Đa Thẻ)
 export function performSearch() {
   if (!auth.currentUser) return;
   const searchInput1 = document.getElementById('searchInput1');
@@ -347,11 +410,10 @@ export function performSearch() {
     if (clearBtn1) clearBtn1.classList.toggle('hidden', !kw1);
     if (clearBtn2) clearBtn2.classList.toggle('hidden', !kw2);
     if (clearAllSearchBtn) clearAllSearchBtn.classList.toggle('hidden', !kw1 && !kw2);
-    
-    if (kw1) saveSearchTermToHistory(1, kw1);
-    if (kw2) saveSearchTermToHistory(2, kw2);
 
-    // KÍCH HOẠT TỰ ĐỘNG BẬT THẺ KHI TỪ KHÓA TRÙNG TÊN THẺ
+    // [LƯU Ý]: ĐÃ GỠ BỎ LỆNH TỰ LƯU TỪ KHÓA Ở ĐÂY ĐỂ TRÁNH LƯU CHỮ DỞ DANG KHI ĐANG GÕ
+
+    // Tự động bật sáng Thẻ khi từ khóa trùng tên thẻ
     autoDetectAndActivateTagsFromKeywords(kw1, kw2);
 
     const q1 = parseSearchBoxQuery(kw1), q2 = parseSearchBoxQuery(kw2);
@@ -369,7 +431,7 @@ export function performSearch() {
       return; 
     }
 
-    // THUẬT TOÁN LỌC ĐA THẺ THÔNG MINH (KHỚP CẢ tags[], tag VÀ category CŨ ĐỂ KHÔNG SÓT TÀI LIỆU)
+    // Thuật toán lọc Đa Thẻ
     const isSearchAllTags = isTagSelected("ALL");
     const filteredDocs = state.allDocuments.filter(d => {
       if (isSearchAllTags) return true;
@@ -381,8 +443,6 @@ export function performSearch() {
       ].filter((t, idx, arr) => t && t.trim() && arr.indexOf(t) === idx);
 
       if (docTagsList.length === 0) docTagsList.push("Tài liệu chung");
-
-      // Khớp nếu bài đăng có chứa ít nhất 1 thẻ trong các thẻ đang được chọn
       return docTagsList.some(t => state.currentSelectedTags.has(t));
     });
 
@@ -573,7 +633,7 @@ export function performSearch() {
 
 window.performSearch = performSearch;
 
-// 11. THẺ KẾT QUẢ TỐI GIẢN CHUẨN HARVARD
+// 11. Thẻ kết quả tối giản chuẩn Harvard
 export function renderCompactDocRowHtml(itemObj, rankIdx) {
   const { doc: d, isFuzzyCard, bestMatch } = itemObj;
   const bestPageNum = bestMatch ? bestMatch.pageNum : 1;
@@ -629,7 +689,7 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
             ? 'bg-rose-50 border-[#A51C30]/40 text-[#A51C30] font-bold' 
             : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-600 font-medium';
           return `
-            <button type="button" onclick="event.stopPropagation(); if(window.openOriginalAtPage) window.openOriginalAtPage('${d.id}', 1, '${f.fileId}')" class="h-6 px-2 rounded border text-[11px] flex items-center gap-1 transition cursor-pointer ${fCls}" title="Mở tệp ${escapeHtml(f.fileName)}">
+            <button type="button" onclick="event.stopPropagation(); window.saveCurrentSearchInputsToHistory(); if(window.openOriginalAtPage) window.openOriginalAtPage('${d.id}', 1, '${f.fileId}')" class="h-6 px-2 rounded border text-[11px] flex items-center gap-1 transition cursor-pointer ${fCls}" title="Mở tệp ${escapeHtml(f.fileName)}">
               ${getFileBadgeMini(f.fileType)}
               <span class="truncate max-w-[140px] sm:max-w-[220px]">${escapeHtml(f.fileName)}</span>
               ${isMatchedFile ? `<span class="text-[9px] bg-[#A51C30] text-white px-1 rounded font-bold">Khớp</span>` : ''}
@@ -639,7 +699,7 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
   }
 
   return `
-    <div onclick="if(window.openOriginalAtPage) window.openOriginalAtPage('${d.id}', ${bestPageNum}, '${targetFileId}')" class="harvard-result-card group cursor-pointer rounded-xl border ${cardBorderAccent} px-4 py-3.5 space-y-2.5">
+    <div onclick="window.saveCurrentSearchInputsToHistory(); if(window.openOriginalAtPage) window.openOriginalAtPage('${d.id}', ${bestPageNum}, '${targetFileId}')" class="harvard-result-card group cursor-pointer rounded-xl border ${cardBorderAccent} px-4 py-3.5 space-y-2.5">
       <div class="flex items-center justify-between gap-3">
         <div class="flex items-center gap-2 min-w-0 flex-1 flex-wrap">
           <span class="text-xs font-bold text-slate-400 shrink-0">#${rankIdx + 1}</span>
@@ -680,11 +740,29 @@ export function renderResults(closeItems, distantItems, fuzzyItems) {
   resultsList.innerHTML = html;
 }
 
-// 12. Gắn bộ lắng nghe sự kiện gõ từ khóa & Dựng giao diện Thẻ ban đầu
+// 12. Gắn bộ lắng nghe sự kiện tra cứu & Lắng nghe phím Enter để lưu lịch sử chuẩn xác
 const debouncedSearch = debounce(performSearch, 140);
 const sInp1 = document.getElementById('searchInput1');
 const sInp2 = document.getElementById('searchInput2');
-if (sInp1) sInp1.addEventListener('input', debouncedSearch);
-if (sInp2) sInp2.addEventListener('input', debouncedSearch);
 
+if (sInp1) {
+  sInp1.addEventListener('input', debouncedSearch);
+  sInp1.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      saveSearchTermToHistory(1, sInp1.value);
+    }
+  });
+}
+
+if (sInp2) {
+  sInp2.addEventListener('input', debouncedSearch);
+  sInp2.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      saveSearchTermToHistory(2, sInp2.value);
+    }
+  });
+}
+
+// Khởi tạo hiển thị thẻ và nạp lịch sử đã làm sạch
 renderTagFilterPills();
+renderSearchHistoryDatalists();
