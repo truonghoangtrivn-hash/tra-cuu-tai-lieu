@@ -1,11 +1,11 @@
 // ========================================================
 // FILE: js/folder-tree.js
-// NÂNG CẤP: TRIỆT TIÊU HIỆN TƯỢNG GIẬT KHI RÊ CHUỘT & HIỆN POPUP TỰA ĐỀ ĐẦY ĐỦ
-// 1. Cố định bố cục tuyệt đối cho các nút bấm quản trị (Sửa, Thẻ, ✕), triệt tiêu
-//    hoàn toàn 100% hiện tượng co giật chiều rộng dòng chữ khi lướt chuột qua danh mục
-// 2. Tích hợp Khung Popup nổi thông minh chuẩn Harvard (Smart Title Preview):
-//    Hiển thị ngay lập tức 100% tựa đề dài, ngày ban hành và số lượng tệp đính kèm
-// 3. Giữ nguyên 100% cơ chế Đa Thẻ, đồng bộ 2 chiều và kéo thả phân loại bài đăng
+// BẢN THIẾT KẾ MỚI CHO DANH MỤC THẺ BÊN TRÁI:
+// 1. Hiển thị trọn vẹn 100% tên bài đăng, tự động xuống dòng êm ái (bỏ hẳn dấu ...)
+// 2. Thu nhỏ font chữ (11.5px) và nén gọn khoảng cách dòng (leading-snug) để xem được nhiều bài
+// 3. Có đường kẻ nhỏ mờ ngăn cách rõ ràng giữa các tài liệu (border-b border-slate-100)
+// 4. Xóa bỏ vĩnh viễn popup đen gây vướng víu màn hình
+// 5. Giữ nguyên 100% chiều rộng cột, không làm phình to thanh danh mục
 // ========================================================
 
 import { 
@@ -20,45 +20,9 @@ import {
 
 import { buildPhraseMatcher } from "./search-engine.js";
 
-// Bộ đệm điều khiển hiển thị Popup xem trước tựa đề đầy đủ
-let treeTooltipTimer = null;
-
-window.showTreeDocTooltip = (e, title, category, createdAt, filesCount) => {
-  clearTimeout(treeTooltipTimer);
-  let tip = document.getElementById('treeHoverTooltipBox');
-  if (!tip) {
-    tip = document.createElement('div');
-    tip.id = 'treeHoverTooltipBox';
-    tip.className = 'fixed z-[100] pointer-events-none hidden bg-slate-950/95 text-white border border-slate-700/90 rounded-xl p-3 shadow-2xl max-w-sm w-max backdrop-blur-md text-xs space-y-1.5 transition-opacity duration-150 ring-1 ring-white/10';
-    document.body.appendChild(tip);
-  }
-
-  tip.innerHTML = `
-    <div class="flex items-center justify-between gap-3 border-b border-slate-800 pb-1.5">
-      <span class="text-[10px] font-extrabold text-amber-300 truncate max-w-[180px]">📁 ${escapeHtml(category || 'Tài liệu')}</span>
-      <span class="text-[10px] text-slate-400 shrink-0">${escapeHtml(createdAt || '')}</span>
-    </div>
-    <div class="font-extrabold text-slate-100 text-xs leading-relaxed break-words">${escapeHtml(title)}</div>
-    ${filesCount > 0 ? `<div class="text-[10px] text-emerald-400 font-semibold pt-0.5">📎 Có ${filesCount} tệp đính kèm (Bấm để xem)</div>` : ''}
-  `;
-
-  // Căn chỉnh vị trí thông minh theo con trỏ chuột, không bao giờ bị tràn màn hình
-  const tooltipWidth = 320;
-  const x = Math.min(window.innerWidth - tooltipWidth - 16, e.clientX + 16);
-  const y = Math.max(12, Math.min(window.innerHeight - 140, e.clientY - 24));
-  tip.style.left = `${x}px`;
-  tip.style.top = `${y}px`;
-
-  treeTooltipTimer = setTimeout(() => {
-    tip.classList.remove('hidden');
-  }, 90);
-};
-
-window.hideTreeDocTooltip = () => {
-  clearTimeout(treeTooltipTimer);
-  const tip = document.getElementById('treeHoverTooltipBox');
-  if (tip) tip.classList.add('hidden');
-};
+// Đảm bảo dọn sạch popup cũ nếu còn sót lại trên giao diện
+const oldTip = document.getElementById('treeHoverTooltipBox');
+if (oldTip) oldTip.remove();
 
 // 1. Tạo huy hiệu định dạng tệp (PDF, Word, Excel, Ảnh, Text)
 export function getFileBadgeMini(fileType) {
@@ -103,7 +67,7 @@ export function getUnifiedCategoriesList() {
   return ["Tài liệu chung", ...tagsWithoutDefault];
 }
 
-// 4. Dựng cây danh mục bên trái hiển thị trực tiếp theo Thẻ
+// 4. Dựng cây danh mục bên trái (TỰ ĐỘNG XUỐNG DÒNG, CÓ ĐƯỜNG KẺ PHÂN TÁCH, KHÔNG BỊ CẮT TỰA ĐỀ)
 export function renderFolderTree() {
   const folderTreeContainer = document.getElementById('folderTreeContainer');
   const treeFilterInput = document.getElementById('treeFilterInput');
@@ -164,50 +128,46 @@ export function renderFolderTree() {
           </div>
         </div>
         ${isOpen ? `
-          <div class="border-t border-slate-100 bg-slate-50/50 pl-3 sm:pl-4 pr-2 py-1.5 space-y-1">
-            ${docsInFolder.length === 0 ? `<div class="text-xs text-slate-400 italic py-1.5 pl-2">Chưa có bài đăng nào trong mục này</div>` : docsInFolder.map(d => {
+          <div class="border-t border-slate-100 bg-slate-50/40 divide-y divide-slate-100/90">
+            ${docsInFolder.length === 0 ? `<div class="text-[11px] text-slate-400 italic py-2 pl-4">Chưa có bài đăng nào trong mục này</div>` : docsInFolder.map(d => {
               const isSelectedDoc = state.selectedDocIdInTree === d.id;
               const matchMeta = state.currentSearchMatchedDocsMap.get(d.id);
-              let docItemStyle = 'hover:bg-white hover:shadow-xs text-slate-700 border border-transparent';
+              let docItemStyle = 'hover:bg-white text-slate-700';
               
               if (matchMeta) {
                 docItemStyle = matchMeta.isFuzzy 
-                  ? 'bg-purple-50/90 text-purple-950 font-bold border border-purple-300 shadow-xs' 
-                  : 'bg-amber-50/95 text-slate-900 font-bold border border-amber-300 shadow-xs';
+                  ? 'bg-purple-50/90 text-purple-950 font-bold border-l-2 border-purple-500' 
+                  : 'bg-amber-50/95 text-slate-950 font-bold border-l-2 border-amber-500';
               } else if (isSelectedDoc) {
-                docItemStyle = 'bg-rose-50 text-[#A51C30] font-bold border border-rose-300';
+                docItemStyle = 'bg-rose-50/90 text-[#A51C30] font-bold border-l-2 border-[#A51C30]';
               } else if (isSearchingActive) {
-                docItemStyle = 'opacity-55 hover:opacity-100 hover:bg-white text-slate-600 border border-transparent';
+                docItemStyle = 'opacity-50 hover:opacity-100 hover:bg-white text-slate-600';
               }
 
               const targetOpenPage = matchMeta ? matchMeta.firstPageNum : 1;
               const targetFileId = matchMeta ? matchMeta.firstFileId : null;
               const dragItemHtml = adminMode ? `draggable="true" ondragstart="window.onDocDragStart(event, '${d.id}')"` : ``;
-              const filesCount = d.filesList ? d.filesList.length : 0;
 
               return `
                 <div ${dragItemHtml} 
                      onclick="window.clickFileInTree('${d.id}', ${targetOpenPage}, '${targetFileId || ''}')" 
-                     onmouseenter="window.showTreeDocTooltip(event, '${escapeHtml(d.title).replace(/'/g, "\\'")}', '${escapeHtml(d.category || 'Tài liệu chung').replace(/'/g, "\\'")}', '${escapeHtml(d.createdAt || '').replace(/'/g, "\\'")}', ${filesCount})"
-                     onmouseleave="window.hideTreeDocTooltip()"
-                     title="${escapeHtml(d.title)}"
-                     class="group relative flex items-center justify-between gap-2 px-2 sm:px-2.5 py-1.5 rounded-md cursor-pointer text-xs transition-colors ${docItemStyle}">
+                     class="group relative flex items-start justify-between gap-1.5 px-3 py-2 cursor-pointer transition-colors ${docItemStyle}">
                   
-                  <!-- TỰA ĐỀ BÀI ĐĂNG (KHÔNG BAO GIỜ BỊ CO GIẬT KHI RÊ CHUỘT) -->
-                  <div class="flex items-center gap-1.5 min-w-0 flex-1 pr-1">
-                    <span class="truncate font-medium">${escapeHtml(d.title)}</span>
+                  <!-- TỰA ĐỀ BÀI ĐĂNG: HIỂN THỊ TRỌN VẸN 100%, TỰ ĐỘNG XUỐNG DÒNG ÊM ÁI -->
+                  <div class="flex-1 min-w-0 pr-0.5">
+                    <span class="block text-[11.5px] leading-snug break-words whitespace-normal font-medium tracking-tight">${escapeHtml(d.title)}</span>
                   </div>
 
-                  <!-- PHẦN HIỂN THỊ VỊ TRÍ KHỚP HOẶC BỘ NÚT QUẢN TRỊ -->
-                  <div class="flex items-center gap-1 shrink-0">
-                    ${matchMeta ? `<span class="text-[10px] font-extrabold ${matchMeta.isFuzzy ? 'bg-purple-200 text-purple-900' : 'bg-amber-200/90 text-amber-950'} px-1.5 py-0.5 rounded shrink-0">${matchMeta.pageCount} vị trí</span>` : ''}
+                  <!-- PHẦN HUY HIỆU KHỚP & CỤM NÚT QUẢN TRỊ GỌN GÀNG -->
+                  <div class="shrink-0 flex items-center gap-1 pt-0.5 self-start">
+                    ${matchMeta ? `<span class="text-[9.5px] font-extrabold ${matchMeta.isFuzzy ? 'bg-purple-200 text-purple-900' : 'bg-amber-200 text-amber-950'} px-1.5 py-0.2 rounded shrink-0">${matchMeta.pageCount} vị trí</span>` : ''}
                     
                     ${adminMode ? `
-                      <!-- CỤM NÚT QUẢN TRỊ HIỆN LÊN ÊM ÁI BẰNG HIỆU ỨNG OPACITY KHÔNG CO DÃN BỐ CỤC -->
-                      <div class="opacity-0 group-hover:opacity-100 transition-opacity duration-150 flex items-center gap-1" onclick="event.stopPropagation()">
-                        <button type="button" onclick="window.openEditPostModal('${d.id}')" class="text-[10px] text-slate-700 hover:text-[#A51C30] bg-white hover:bg-rose-50 border border-slate-300 px-1.5 py-0.5 rounded font-bold cursor-pointer shadow-2xs" title="Chỉnh sửa bài đăng">Sửa</button>
-                        <button type="button" onclick="window.openMoveModal('${d.id}')" class="text-[10px] text-slate-700 hover:text-sky-700 bg-white hover:bg-sky-50 border border-slate-300 px-1.5 py-0.5 rounded font-bold cursor-pointer shadow-2xs" title="Gán thẻ khác">Thẻ</button>
-                        <button type="button" onclick="window.deleteDocument('${d.id}')" class="text-[10px] text-slate-400 hover:text-rose-600 bg-white hover:bg-rose-50 border border-slate-300 px-1.5 py-0.5 rounded font-bold cursor-pointer shadow-2xs" title="Xóa bài đăng">✕</button>
+                      <!-- NÚT QUẢN TRỊ HIỆN LÊN ÊM ÁI KHI RÊ CHUỘT, KHÔNG LÀM DÒNG CHỮ BỊ CO GIẬT -->
+                      <div class="opacity-0 group-hover:opacity-100 transition-opacity duration-150 flex items-center gap-0.5" onclick="event.stopPropagation()">
+                        <button type="button" onclick="window.openEditPostModal('${d.id}')" class="text-[9.5px] text-slate-600 hover:text-[#A51C30] bg-white border border-slate-200 px-1 py-0.2 rounded font-bold cursor-pointer" title="Chỉnh sửa bài đăng">Sửa</button>
+                        <button type="button" onclick="window.openMoveModal('${d.id}')" class="text-[9.5px] text-slate-600 hover:text-sky-700 bg-white border border-slate-200 px-1 py-0.2 rounded font-bold cursor-pointer" title="Gán thẻ khác">Thẻ</button>
+                        <button type="button" onclick="window.deleteDocument('${d.id}')" class="text-[9.5px] text-slate-400 hover:text-rose-600 bg-white border border-slate-200 px-1 py-0.2 rounded font-bold cursor-pointer" title="Xóa bài đăng">✕</button>
                       </div>
                     ` : ''}
                   </div>
@@ -218,7 +178,7 @@ export function renderFolderTree() {
       </div>`;
   });
 
-  folderTreeContainer.innerHTML = html || `<div class="text-xs text-slate-400 italic text-center py-8">Không tìm thấy bài đăng phù hợp.</div>`;
+  folderTreeContainer.innerHTML = html || `<div class="text-[11px] text-slate-400 italic text-center py-8">Không tìm thấy bài đăng phù hợp.</div>`;
 }
 
 // 5. Tương tác đóng/mở thư mục & Đồng bộ chọn Đa Thẻ
@@ -267,7 +227,6 @@ window.expandAllFolders = (expand) => {
 
 window.clickFileInTree = (docId, targetPage = 1, targetFileId = null) => { 
   state.selectedDocIdInTree = docId; 
-  window.hideTreeDocTooltip();
   renderFolderTree(); 
   if (window.openOriginalAtPage) {
     window.openOriginalAtPage(docId, targetPage, targetFileId); 
@@ -292,8 +251,7 @@ window.toggleMobileFolderTree = () => {
 // 6. Kéo thả bài đăng vào thẻ phân loại
 window.onDocDragStart = (e, docId) => { 
   if (isAdmin()) {
-    window.hideTreeDocTooltip();
-    e.dataTransfer.setData("text/plain", docId);
+    e.dataTransfer.setData("text/plain", docId); 
   }
 };
 
