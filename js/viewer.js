@@ -1,17 +1,16 @@
 // ========================================================
 // FILE: js/viewer.js
-// NÂNG CẤP TRIỆT ĐỂ: CÔNG THỨC KHÓA TỌA ĐỘ THUẦN (PURE RELATIVE SCALE)
-// 1. Khóa cứng 100% CẢ CHIỀU DỌC LẪN CHIỀU NGANG: Dùng công thức tỉ lệ tuyệt đối,
-//    không phụ thuộc số trang, không phụ thuộc độ trễ layout của trình duyệt
-// 2. Điểm nằm giữa 2 ngón tay ở cả trục dọc (Y) và trục ngang (X) sẽ đứng im phắc
-//    tại đúng vị trí đó trên màn hình điện thoại khi nhấc tay ra (độ lệch = 0px)
-// 3. Khóa chống trượt quán tính (Touch Fling Shield 300ms) triệt tiêu hoàn toàn cú quẹt nhầm
-// 4. Giữ nguyên tính năng Xoay 90°, Tìm trong tệp căn giữa và Ghi nhớ dòng ghi chú chính xác
+// BƯỚC 2: TỰ ĐỘNG BÓC SẠCH WATERMARK KHI MỞ XEM & NÚT LƯU VĨNH VIỄN LÊN ĐÁM MÂY
+// 1. Tự động bóc tách và xóa sạch 100% watermark ngay khi mở tệp PDF lên xem
+// 2. Thêm nút cho Admin: "🧹 Lưu tệp sạch vĩnh viễn lên đám mây" để ghi đè bản sạch
+//    thay thế hoàn toàn bản có watermark trên Firebase
+// 3. Giữ nguyên công thức khóa tọa độ thuần (Pure Relative Scale) chống giật trên điện thoại
+// 4. Giữ nguyên tính năng Xoay 90°, Tìm trong tệp và Ghi nhớ dòng ghi chú chính xác
 // ========================================================
 
 import { 
-  db, fileChunksColRef, getDocs, query, where, doc, 
-  binaryCache, pdfDocumentCache, base64DataUrlToUint8Array, 
+  db, fileChunksColRef, getDocs, query, where, doc, deleteDoc, addDoc,
+  binaryCache, pdfDocumentCache, base64DataUrlToUint8Array, MAX_BASE64_CHARS,
   safeGetLocal, safeSetLocal, cleanAndNormalizeVietnameseText, 
   escapeHtml 
 } from "./firebase-config.js";
@@ -29,7 +28,7 @@ import {
   pdfState, computeOptimalInitialPdfScale, buildContinuousPdfPagesLayout, 
   renderSinglePdfPageSlot, cleanupContinuousPdfObserver, 
   applyLivePdfSlotsScale, scheduleSharpPdfReRenderAtCurrentScale,
-  updateActivePageIndicators 
+  updateActivePageIndicators, removeWatermarkFromPdfBytes 
 } from "./pdf-engine.js";
 
 import { setupDrawingInteractionsForSlot } from "./drawing.js";
@@ -49,11 +48,13 @@ let initialPinchDistance = 0;
 let initialScaleOnPinch = 1.0;
 let lastPinchRatio = 1.0;
 
-// Tọa độ điểm neo thuần túy (Độc lập 100% với số trang và DOM reflow)
 let pinchTouchOriginScrollTop = 0;
 let pinchTouchOriginScrollLeft = 0;
 let pinchFocalOffsetY = 0;
 let pinchFocalOffsetX = 0;
+
+// Biến lưu trữ dữ liệu nhị phân sạch sau khi bóc tách watermark
+let currentCleanedPdfBytes = null;
 
 // 1. Tải dữ liệu nhị phân của tệp đính kèm từ bộ nhớ đệm hoặc đám mây
 export async function fetchAttachedFileBinary(docItem, fileId, onProgress) {
@@ -117,7 +118,11 @@ window.downloadOrOpenFile = async (docId, mode = 'download', specificFileId = nu
   try {
     const decoded = await fetchAttachedFileBinary(item, fileIdToGet);
     if (!decoded) { alert("Không tìm thấy dữ liệu gốc của tệp này."); return; }
-    const blobUrl = URL.createObjectURL(new Blob([decoded.bytes], { type: decoded.mime }));
+    
+    // Nếu tệp đã được bóc sạch watermark, dùng bản sạch để tải về
+    const bytesToDownload = currentCleanedPdfBytes || decoded.bytes;
+    const blobUrl = URL.createObjectURL(new Blob([bytesToDownload], { type: decoded.mime }));
+    
     if (mode === 'open') {
       window.open(blobUrl, '_blank');
       setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
@@ -148,6 +153,7 @@ window.openOriginalAtPage = async (docId, targetPageNum = 1, targetFileId = null
   pdfState.activeViewerDoc = item;
 
   userExplicitlyClosedFloatingNote = false;
+  currentCleanedPdfBytes = null;
 
   const searchInput1 = document.getElementById('searchInput1');
   const searchInput2 = document.getElementById('searchInput2');
@@ -224,6 +230,7 @@ window.switchViewerAttachedFile = async (fileId) => {
   const fileObj = files.find(f => f.fileId === fileId);
   if (!fileObj) return;
   pdfState.activeViewerFileItem = fileObj;
+  currentCleanedPdfBytes = null;
   renderViewerAttachedFilesTabs(state.activeViewerDoc, fileId);
   await loadAndDisplayViewerFile(fileObj, 1);
 };
@@ -516,7 +523,6 @@ if (inDocSearchInputEl) {
 }
 
 // 9. CẢM BIẾN TĂNG TỐC GPU KÈM CÔNG THỨC KHÓA TỌA ĐỘ THUẦN (PURE RELATIVE SCALE)
-// Triệt tiêu 100% hiện tượng giật nảy theo cả trục dọc (Y) lẫn trục ngang (X)
 export function setupMobilePinchToZoomGesture() {
   const container = document.getElementById('viewerScrollContainer');
   if (!container || container.dataset.pinchBound === 'true') return;
@@ -546,11 +552,9 @@ export function setupMobilePinchToZoomGesture() {
 
       const cRect = container.getBoundingClientRect();
 
-      // 1. GHI NHỚ VỊ TRÍ CUỘN GỐC CỦA KHUNG HIỂN THỊ TRƯỚC KHI BẮT ĐẦU ZOOM
       pinchTouchOriginScrollTop = container.scrollTop;
       pinchTouchOriginScrollLeft = container.scrollLeft;
 
-      // 2. TỌA ĐỘ TÂM ĐIỂM NGÓN TAY SO VỚI MÀN HÌNH ĐIỆN THOẠI (TRỤC DỌC VÀ TRỤC NGANG)
       const focalClientX = (t1.clientX + t2.clientX) / 2;
       const focalClientY = (t1.clientY + t2.clientY) / 2;
 
@@ -605,7 +609,6 @@ export function setupMobilePinchToZoomGesture() {
       isPinchingNow = false;
       initialPinchDistance = 0;
 
-      // KÍCH HOẠT LÁ CHẮN CHỐNG TRƯỢT TRONG 300ms
       isTouchFlingLocked = true;
       clearTimeout(pinchLockTimer);
       pinchLockTimer = setTimeout(() => {
@@ -619,15 +622,12 @@ export function setupMobilePinchToZoomGesture() {
         const finalScale = Math.max(0.4, Math.min(3.5, Number((initialScaleOnPinch * lastPinchRatio).toFixed(2))));
         const actualRatio = finalScale / initialScaleOnPinch;
 
-        // CÔNG THỨC KHÓA TỌA ĐỘ THUẦN (PURE RELATIVE SCALE):
-        // Tính toán vị trí cuộn mới độc lập 100% với số trang và DOM reflow
         const newScrollTop = (pinchTouchOriginScrollTop + pinchFocalOffsetY) * actualRatio - pinchFocalOffsetY;
         const newScrollLeft = (pinchTouchOriginScrollLeft + pinchFocalOffsetX) * actualRatio - pinchFocalOffsetX;
 
         pdfState.isProgrammaticScrolling = true;
         container.style.scrollBehavior = 'auto';
 
-        // Áp dụng tỷ lệ mới cho trang
         if (isPdf && pdfState.activePdfInstance) {
           pdfState.activePdfScale = finalScale;
           applyLivePdfSlotsScale(finalScale);
@@ -636,7 +636,6 @@ export function setupMobilePinchToZoomGesture() {
           applyNonPdfZoomAndRotation();
         }
 
-        // KHÓA CỨNG TỌA ĐỘ DỌC VÀ NGANG NGAY LẬP TỨC (ĐỘ LỆCH = 0 PIXEL)
         container.scrollTop = Math.max(0, newScrollTop);
         container.scrollLeft = Math.max(0, newScrollLeft);
 
@@ -696,7 +695,67 @@ window.goToPdfPageWithOffset = async (val, scrollRatio = 0.35) => {
   }
 };
 
-// 11. Xử lý tải và dựng nội dung tài liệu lên màn hình
+// ============================================================================
+// 10.1. TÍNH NĂNG MỚI: LƯU ĐÈ VĨNH VIỄN BẢN PDF ĐÃ BÓC SẠCH WATERMARK LÊN FIREBASE
+// ============================================================================
+window.saveCleanPdfPermanentlyToCloud = async () => {
+  if (!isAdmin() || !state.activeViewerDoc || !currentCleanedPdfBytes) return;
+  const curDoc = state.activeViewerDoc;
+  const curFile = state.activeViewerFileItem;
+  const fileId = curFile ? curFile.fileId : 'file_legacy';
+  const gId = curDoc.docGroupId || curDoc.id;
+  const fileChunkKey = `${gId}_${fileId}`;
+
+  const btn = document.getElementById('viewerSaveCleanPdfBtn');
+  const origHtml = btn ? btn.innerHTML : "";
+  if (btn) { btn.innerHTML = "⏳ Đang ghi đè đám mây..."; btn.disabled = true; }
+
+  try {
+    // 1. Chuyển đổi bytes sạch sang Base64
+    let binary = "";
+    const chunkSize = 0x8000;
+    for (let i = 0; i < currentCleanedPdfBytes.length; i += chunkSize) {
+      binary += String.fromCharCode.apply(null, currentCleanedPdfBytes.subarray(i, i + chunkSize));
+    }
+    const cleanBase64 = `data:application/pdf;base64,${window.btoa(binary)}`;
+
+    // 2. Chia nhỏ Base64
+    const rawChunks = [];
+    for (let i = 0; i < cleanBase64.length; i += MAX_BASE64_CHARS) {
+      rawChunks.push(cleanBase64.substring(i, i + MAX_BASE64_CHARS));
+    }
+    const totalChunks = rawChunks.length;
+
+    // 3. Xóa các chunk cũ của tệp này trên Firebase
+    const snap = await getDocs(query(fileChunksColRef, where("fileChunkKey", "==", fileChunkKey)));
+    for (const chunkDoc of snap.docs) {
+      await deleteDoc(doc(db, "tai_lieu_file_chunks", chunkDoc.id));
+    }
+
+    // 4. Ghi các chunk mới đã sạch 100% watermark
+    for (let cIdx = 0; cIdx < rawChunks.length; cIdx++) {
+      await addDoc(fileChunksColRef, {
+        docGroupId: gId, fileId, fileChunkKey, chunkIndex: cIdx, totalChunks,
+        fileName: curFile?.fileName || curDoc.fileName || "Tài liệu sạch",
+        fileType: "PDF", fileSize: currentCleanedPdfBytes.byteLength, data: rawChunks[cIdx]
+      });
+    }
+
+    // Cập nhật RAM Cache
+    binaryCache.set(fileChunkKey, { bytes: currentCleanedPdfBytes, mime: "application/pdf" });
+
+    if (btn) {
+      btn.innerHTML = "✅ Đã lưu sạch vĩnh viễn!";
+      setTimeout(() => btn.classList.add('hidden'), 2500);
+    }
+    alert(`✅ Thành công! Tệp "${curFile?.fileName || curDoc.title}" đã được xóa sạch watermark và lưu đè vĩnh viễn 100% lên Firebase đám mây!`);
+  } catch (err) {
+    alert("Lỗi khi lưu tệp sạch lên đám mây: " + err.message);
+    if (btn) { btn.innerHTML = origHtml; btn.disabled = false; }
+  }
+};
+
+// 11. XỬ LÝ TẢI VÀ DỰNG TÀI LIỆU (TỰ ĐỘNG BÓC SẠCH WATERMARK KHI MỞ)
 export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
   cleanupContinuousPdfObserver();
   revokeViewerBlobUrls();
@@ -706,6 +765,7 @@ export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
   pdfState.activePdfPage = targetPageNum || 1;
   state.activeDocZoom = 1.0;
   state.isRawTextMode = false;
+  currentCleanedPdfBytes = null;
 
   setupMobilePinchToZoomGesture();
 
@@ -787,13 +847,25 @@ export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
     }
 
     if (currentFileType === 'PDF') {
-      if (viewerLoadingText) viewerLoadingText.textContent = `Đang dựng trang PDF ${targetPageNum}...`;
-      const cacheKey = `${state.activeViewerDoc.docGroupId || state.activeViewerDoc.id}_${fileObj.fileId}`;
-      if (!pdfDocumentCache.has(cacheKey)) {
-        const loadedPdf = await window.pdfjsLib.getDocument({ data: decoded.bytes.slice(0) }).promise;
-        pdfDocumentCache.set(cacheKey, loadedPdf);
+      if (viewerLoadingText) viewerLoadingText.textContent = `Đang phân tích & bóc sạch Watermark...`;
+      
+      // TỰ ĐỘNG BÓC SẠCH WATERMARK BẰNG PDF-LIB TRƯỚC KHI DỰNG TRANG
+      let pdfBytesToRender = decoded.bytes;
+      try {
+        const cleaned = await removeWatermarkFromPdfBytes(decoded.bytes);
+        if (cleaned && cleaned !== decoded.bytes) {
+          pdfBytesToRender = cleaned;
+          currentCleanedPdfBytes = cleaned;
+          decoded.bytes = cleaned; // Cập nhật luôn RAM cache
+        }
+      } catch (e) {
+        console.warn("Không bóc được watermark, dùng bản gốc:", e);
       }
-      pdfState.activePdfInstance = pdfDocumentCache.get(cacheKey);
+
+      if (viewerLoadingText) viewerLoadingText.textContent = `Đang dựng trang PDF ${targetPageNum}...`;
+      
+      const loadedPdf = await window.pdfjsLib.getDocument({ data: pdfBytesToRender.slice(0) }).promise;
+      pdfState.activePdfInstance = loadedPdf;
       pdfState.activePdfScale = await computeOptimalInitialPdfScale(pdfState.activePdfInstance, pdfState.activeViewerRotation || 0);
 
       if (viewerLoading) viewerLoading.classList.add('hidden'); 
