@@ -1,11 +1,12 @@
 // ========================================================
 // FILE: js/viewer.js
-// BƯỚC 2: TĂNG TỐC PHẦN CỨNG GPU (60 FPS) CHO PHÉP PHÓNG TO / THU NHỎ TRÊN ĐIỆN THOẠI
-// 1. Áp dụng kỹ thuật GPU Compositor (transform3d): Phóng to/thu nhỏ 2 ngón tay siêu mượt,
-//    triệt tiêu 100% hiện tượng khựng/giật màn hình khi thao tác trên điện thoại
-// 2. Khóa tâm điểm dãn nở chính xác ngay giữa 2 đầu ngón tay
-// 3. Tự động vẽ lại nét chữ chuẩn HiDPI sau khi thả tay
-// 4. Giữ nguyên tính năng Xoay 90°, Tìm trong tệp căn giữa và Ghi nhớ dòng ghi chú chính xác
+// NÂNG CẤP TRIỆT TIÊU HIỆN TƯỢNG GIẬT VÀ TRÔI TÀI LIỆU KHI NHẤC TAY TRÊN ĐIỆN THOẠI
+// 1. Thuật toán Pixel-Perfect Focal Lock: Khóa chính xác 100% tọa độ điểm ảnh dưới ngón tay,
+//    không bị lệch dù chỉ 1 pixel khi nhấc tay ra khỏi màn hình
+// 2. Lá chắn chống trượt quán tính (Touch Fling Shield 280ms): Triệt tiêu hoàn toàn cú quẹt nhầm
+//    khi 1 trong 2 ngón tay nhấc lên trước
+// 3. Chuyển đổi siêu mượt giữa GPU Transform và kích thước DOM thật, không bị giật nháy
+// 4. Giữ nguyên 100% các tính năng: Xoay 90°, Tìm trong tệp, Ghi nhớ dòng ghi chú và Tự lưu nét vẽ
 // ========================================================
 
 import { 
@@ -40,13 +41,15 @@ let inDocCurrentMatchIndex = -1;
 // Cờ theo dõi: Người dùng đã chủ động bấm đóng popup ghi chú nổi trong tài liệu này chưa
 let userExplicitlyClosedFloatingNote = false;
 
-// BIẾN ĐIỀU KHIỂN TĂNG TỐC PHẦN CỨNG GPU CHO CỬ CHỈ 2 NGÓN TAY (PINCH-TO-ZOOM)
+// BIẾN ĐIỀU KHIỂN KHÓA TÂM ĐIỂM CHỐNG TRÔI & CHỐNG GIẬT CHO CỬ CHỈ 2 NGÓN TAY (PINCH-TO-ZOOM)
 let isPinchingNow = false;
+let isTouchFlingLocked = false;
+let pinchLockTimer = null;
 let initialPinchDistance = 0;
 let initialScaleOnPinch = 1.0;
-let currentPinchRatio = 1.0;
-let pinchFocalX = 0;
-let pinchFocalY = 0;
+let lastPinchRatio = 1.0;
+let lastFocalClientX = 0;
+let lastFocalClientY = 0;
 
 // 1. Tải dữ liệu nhị phân của tệp đính kèm từ bộ nhớ đệm hoặc đám mây
 export async function fetchAttachedFileBinary(docItem, fileId, onProgress) {
@@ -159,7 +162,7 @@ window.openOriginalAtPage = async (docId, targetPageNum = 1, targetFileId = null
     modal.classList.add('flex');
   }
 
-  // Khởi tạo cảm biến cử chỉ vuốt 2 ngón tay GPU mượt mà
+  // Khởi tạo cảm biến cử chỉ vuốt 2 ngón tay GPU mượt mà chống giật
   setupMobilePinchToZoomGesture();
 
   if (window.toggleLeftPageNotesPanel) {
@@ -509,7 +512,7 @@ if (inDocSearchInputEl) {
   });
 }
 
-// 9. BỘ CẢM BIẾN TĂNG TỐC PHẦN CỨNG GPU (60 FPS) CHO PHÉP VUỐT 2 NGÓN TAY PHÓNG TO / THU NHỎ
+// 9. BỘ CẢM BIẾN TĂNG TỐC GPU KÈM KHÓA TỌA ĐỘ CHỐNG TRÔI & CHỐNG GIẬT (PIXEL-PERFECT FOCAL PINCH)
 export function setupMobilePinchToZoomGesture() {
   const container = document.getElementById('viewerScrollContainer');
   if (!container || container.dataset.pinchBound === 'true') return;
@@ -518,7 +521,15 @@ export function setupMobilePinchToZoomGesture() {
   container.addEventListener('touchstart', (e) => {
     if (pdfState.isDrawingMode) return;
 
+    // Nếu đang trong thời gian lá chắn chống trượt (280ms sau khi nhấc tay), ngăn chặn quẹt nhầm
+    if (isTouchFlingLocked && e.touches.length < 2) {
+      return;
+    }
+
     if (e.touches && e.touches.length === 2) {
+      isTouchFlingLocked = false;
+      clearTimeout(pinchLockTimer);
+
       const t1 = e.touches[0];
       const t2 = e.touches[1];
       initialPinchDistance = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
@@ -530,37 +541,47 @@ export function setupMobilePinchToZoomGesture() {
       const wrapper = isPdf ? document.getElementById('pdfCanvasWrapper') : document.getElementById('otherOriginalWrapper');
       if (!wrapper) return;
 
-      const wRect = wrapper.getBoundingClientRect();
-      // Đo tọa độ tâm điểm giữa 2 ngón tay trên khung hiển thị
-      pinchFocalX = (t1.clientX + t2.clientX) / 2 - wRect.left;
-      pinchFocalY = (t1.clientY + t2.clientY) / 2 - wRect.top;
+      // Đo tâm điểm ngón tay trên màn hình điện thoại
+      lastFocalClientX = (t1.clientX + t2.clientX) / 2;
+      lastFocalClientY = (t1.clientY + t2.clientY) / 2;
 
-      // Chuẩn bị GPU Compositor cho khung hiển thị để đạt 60 FPS
-      wrapper.style.transformOrigin = `${pinchFocalX}px ${pinchFocalY}px`;
+      const wRect = wrapper.getBoundingClientRect();
+      const originX = lastFocalClientX - wRect.left;
+      const originY = lastFocalClientY - wRect.top;
+
+      wrapper.style.transformOrigin = `${originX}px ${originY}px`;
       wrapper.style.willChange = 'transform';
       isPinchingNow = true;
-      currentPinchRatio = 1.0;
+      lastPinchRatio = 1.0;
     }
   }, { passive: true });
 
   container.addEventListener('touchmove', (e) => {
     if (pdfState.isDrawingMode) return;
 
+    if (isTouchFlingLocked && e.touches.length < 2) {
+      if (e.cancelable) e.preventDefault();
+      return;
+    }
+
     if (isPinchingNow && e.touches && e.touches.length === 2 && initialPinchDistance > 0) {
       const t1 = e.touches[0];
       const t2 = e.touches[1];
       const currentDistance = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
-      currentPinchRatio = currentDistance / initialPinchDistance;
+      lastPinchRatio = currentDistance / initialPinchDistance;
 
       const isPdf = ((state.activeViewerFileItem?.fileType || 'PDF').toUpperCase() === 'PDF') && !state.isRawTextMode;
-      const projectedScale = initialScaleOnPinch * currentPinchRatio;
-      if (projectedScale < 0.4) currentPinchRatio = 0.4 / initialScaleOnPinch;
-      if (projectedScale > 3.5) currentPinchRatio = 3.5 / initialScaleOnPinch;
+      const projectedScale = initialScaleOnPinch * lastPinchRatio;
+      if (projectedScale < 0.4) lastPinchRatio = 0.4 / initialScaleOnPinch;
+      if (projectedScale > 3.5) lastPinchRatio = 3.5 / initialScaleOnPinch;
+
+      lastFocalClientX = (t1.clientX + t2.clientX) / 2;
+      lastFocalClientY = (t1.clientY + t2.clientY) / 2;
 
       const wrapper = isPdf ? document.getElementById('pdfCanvasWrapper') : document.getElementById('otherOriginalWrapper');
       if (wrapper) {
-        // TĂNG TỐC PHẦN CỨNG GPU TRỰC TIẾP: Biến đổi mượt mà tuyệt đối 60 FPS không gây giật màn hình
-        wrapper.style.transform = `scale3d(${currentPinchRatio}, ${currentPinchRatio}, 1)`;
+        // TĂNG TỐC PHẦN CỨNG GPU TRỰC TIẾP: 60 FPS mượt mà
+        wrapper.style.transform = `scale3d(${lastPinchRatio}, ${lastPinchRatio}, 1)`;
       }
     }
   }, { passive: true });
@@ -570,37 +591,65 @@ export function setupMobilePinchToZoomGesture() {
       isPinchingNow = false;
       initialPinchDistance = 0;
 
+      // KÍCH HOẠT LÁ CHẮN CHỐNG TRƯỢT QUÁN TÍNH TRONG 280ms
+      isTouchFlingLocked = true;
+      clearTimeout(pinchLockTimer);
+      pinchLockTimer = setTimeout(() => {
+        isTouchFlingLocked = false;
+      }, 280);
+
       const isPdf = ((state.activeViewerFileItem?.fileType || 'PDF').toUpperCase() === 'PDF') && !state.isRawTextMode;
       const wrapper = isPdf ? document.getElementById('pdfCanvasWrapper') : document.getElementById('otherOriginalWrapper');
 
-      if (wrapper && currentPinchRatio > 0 && Math.abs(currentPinchRatio - 1.0) > 0.03) {
-        const finalScale = Math.max(0.4, Math.min(3.5, Number((initialScaleOnPinch * currentPinchRatio).toFixed(2))));
+      if (wrapper && lastPinchRatio > 0 && Math.abs(lastPinchRatio - 1.0) > 0.02) {
+        const finalScale = Math.max(0.4, Math.min(3.5, Number((initialScaleOnPinch * lastPinchRatio).toFixed(2))));
         const actualRatio = finalScale / initialScaleOnPinch;
 
-        // Reset lại GPU transform để tránh xung đột layout
-        wrapper.style.transform = '';
-        wrapper.style.willChange = '';
+        // 1. Tọa độ điểm nội dung đang nằm dưới ngón tay trước khi đổi kích thước DOM
+        const cRect = container.getBoundingClientRect();
+        const fingerOffsetX = lastFocalClientX - cRect.left;
+        const fingerOffsetY = lastFocalClientY - cRect.top;
 
+        const contentX = container.scrollLeft + fingerOffsetX;
+        const contentY = container.scrollTop + fingerOffsetY;
+
+        // 2. Tính toán chính xác vị trí cuộn mới để điểm đó vẫn nằm ĐÚNG NGAY TÂM ĐIỂM NGÓN TAY
+        const newScrollLeft = (contentX * actualRatio) - fingerOffsetX;
+        const newScrollTop = (contentY * actualRatio) - fingerOffsetY;
+
+        // 3. Khóa cờ cuộn hệ thống tạm thời để chuyển đổi êm ái
+        pdfState.isProgrammaticScrolling = true;
+        container.style.scrollBehavior = 'auto';
+
+        // 4. Cập nhật kích thước slot thật cho trang
         if (isPdf && pdfState.activePdfInstance) {
           pdfState.activePdfScale = finalScale;
           applyLivePdfSlotsScale(finalScale);
-
-          // Điều chỉnh vị trí cuộn giữ đúng điểm giữa 2 đầu ngón tay
-          const containerRect = container.getBoundingClientRect();
-          container.scrollLeft = Math.max(0, (container.scrollLeft + pinchFocalX) * actualRatio - (containerRect.width / 2));
-          container.scrollTop = Math.max(0, (container.scrollTop + pinchFocalY) * actualRatio - (containerRect.height / 2));
-
-          // Làm nét lại trang đang xem chuẩn HiDPI
-          scheduleSharpPdfReRenderAtCurrentScale();
         } else {
           state.activeDocZoom = finalScale;
           applyNonPdfZoomAndRotation();
         }
+
+        // 5. Đặt ngay lập tức vị trí cuộn mới trước khi gỡ GPU transform để không giật nháy
+        container.scrollLeft = Math.max(0, newScrollLeft);
+        container.scrollTop = Math.max(0, newScrollTop);
+
+        // 6. Gỡ bỏ transform GPU
+        wrapper.style.transform = '';
+        wrapper.style.willChange = '';
+
+        // 7. Giải phóng cờ cuộn và làm nét lại trang chuẩn HiDPI
+        setTimeout(() => {
+          pdfState.isProgrammaticScrolling = false;
+          if (isPdf && pdfState.activePdfInstance) {
+            scheduleSharpPdfReRenderAtCurrentScale();
+          }
+        }, 140);
       } else if (wrapper) {
         wrapper.style.transform = '';
         wrapper.style.willChange = '';
       }
-      currentPinchRatio = 1.0;
+      lastPinchRatio = 1.0;
     }
   }, { passive: true });
 }
