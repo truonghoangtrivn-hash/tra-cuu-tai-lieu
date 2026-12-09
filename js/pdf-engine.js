@@ -1,8 +1,9 @@
 // ========================================================
 // FILE: js/pdf-engine.js
-// NÂNG CẤP NHẢY TRANG TỨC THÌ (INSTANT TELEPORT) CHÍNH XÁC 100%
-// 1. Khóa scrollBehavior = 'auto' để nhảy thẳng đến Trang đích (vd: Trang 82/626) trong 0 giây
-// 2. Vẽ Trang đích lên trước tiên và khóa tâm điểm vào ô từ khóa, sau đó mới bật cảm biến cuộn
+// BƯỚC 1: GỠ BỎ ĐOẠN MÃ TỰ BÙ TRỪ CHIỀU CAO GÂY GIẬT NẢY MÀN HÌNH
+// 1. Triệt tiêu hoàn toàn đoạn mã tự ý cộng dồn scrollTop khi trang dựng lại chữ
+// 2. Cho phép kích thước trang dãn nở tự do, không can thiệp hay xáo trộn vị trí cuộn
+// 3. Giữ nguyên 100% độ sắc nét HiDPI, highlight từ khóa và dựng hình PDF chuẩn mực
 // ========================================================
 
 import { 
@@ -35,7 +36,7 @@ export const pdfState = {
 
   // Trạng thái Bút vẽ, Khoanh hộp & Lịch sử Hoàn tác (Undo/Redo)
   isDrawingMode: false,
-  currentDrawTool: 'freehand',
+  currentDrawTool: 'box',
   currentDrawColor: 'yellow',
   isUserInteractingDraw: false,
   undoStack: [],
@@ -94,7 +95,7 @@ export function updateActivePageIndicators(newPageNum) {
   }
 }
 
-// 4. Khởi tạo khung hiển thị cuộn liên tục & Nhảy tức thì đến đúng trang đích
+// 4. Khởi tạo khung hiển thị cuộn liên tục
 export async function buildContinuousPdfPagesLayout(initialPageNum = 1, scrollToHighlight = true) {
   if (!pdfState.activePdfInstance) return;
   cleanupContinuousPdfObserver();
@@ -103,7 +104,6 @@ export async function buildContinuousPdfPagesLayout(initialPageNum = 1, scrollTo
   const viewerScrollEl = document.getElementById('viewerScrollContainer');
   if (!wrapper || !viewerScrollEl) return;
 
-  // Tắt hoàn toàn hiệu ứng cuộn trượt mượt của CSS để nhảy tọa độ lớn tức thì
   viewerScrollEl.style.scrollBehavior = 'auto';
   wrapper.innerHTML = "";
 
@@ -113,7 +113,6 @@ export async function buildContinuousPdfPagesLayout(initialPageNum = 1, scrollTo
   const numPages = pdfState.activePdfInstance.numPages;
   const targetPage = Math.max(1, Math.min(initialPageNum || 1, numPages));
 
-  // Lấy kích thước chuẩn từ chính trang đích (hoặc trang 1) để đồng bộ khung trang
   const refPage = await pdfState.activePdfInstance.getPage(targetPage);
   const unitVp = refPage.getViewport({ scale: 1.0, rotation: ((refPage.rotate || 0) + pdfState.activeViewerRotation) % 360 });
   pdfState.pdfUnitWidth = unitVp.width;
@@ -164,7 +163,6 @@ export async function buildContinuousPdfPagesLayout(initialPageNum = 1, scrollTo
   pdfState.activePdfPage = targetPage;
   updateActivePageIndicators(targetPage);
 
-  // BƯỚC QUAN TRỌNG 1: Nhảy thẳng tức thì (0ms) đến đúng khung Trang đích trước khi gắn cảm biến
   const targetSlot = document.getElementById(`pdf-page-slot-${targetPage}`);
   if (targetSlot) {
     pdfState.isProgrammaticScrolling = true;
@@ -172,10 +170,8 @@ export async function buildContinuousPdfPagesLayout(initialPageNum = 1, scrollTo
     viewerScrollEl.scrollTop = Math.max(0, targetSlot.offsetTop - 16);
   }
 
-  // BƯỚC QUAN TRỌNG 2: Vẽ hoàn chỉnh Trang đích trước tiên và khóa màn hình vào đúng ô từ khóa
   await renderSinglePdfPageSlot(targetPage, scrollToHighlight);
 
-  // Khóa lại tọa độ một lần nữa nếu chưa cuộn vào ô highlight để đảm bảo 100% không lệch trang
   if (targetSlot && !scrollToHighlight) {
     viewerScrollEl.style.scrollBehavior = 'auto';
     viewerScrollEl.scrollTop = Math.max(0, targetSlot.offsetTop - 16);
@@ -185,7 +181,6 @@ export async function buildContinuousPdfPagesLayout(initialPageNum = 1, scrollTo
     pdfState.isProgrammaticScrolling = false;
   }, 350);
 
-  // BƯỚC QUAN TRỌNG 3: Chỉ bật cảm biến vẽ các trang lân cận SAU KHI đã nằm yên ở Trang đích
   pdfState.pdfIntersectionObserver = new IntersectionObserver((entries) => {
     entries.forEach(entry => {
       const pNum = parseInt(entry.target.dataset.pageNum, 10);
@@ -198,7 +193,7 @@ export async function buildContinuousPdfPagesLayout(initialPageNum = 1, scrollTo
   pdfState.cachedPdfSlotElements.forEach(slotEl => pdfState.pdfIntersectionObserver.observe(slotEl));
 }
 
-// 5. Dựng hình nét vẽ và hộp khoanh lên Canvas (Nét liền Solid)
+// 5. Dựng hình hộp khoanh nét liền lên Canvas
 export function redrawPageDrawings(pageNum) {
   const slotEl = document.getElementById(`pdf-page-slot-${pageNum}`);
   if (!slotEl) return;
@@ -213,7 +208,19 @@ export function redrawPageDrawings(pageNum) {
   const pageDrawings = docDrawings.filter(d => (!d.pageNum || d.pageNum === pageNum) && (!d.fileId || !curFileId || d.fileId === curFileId));
 
   pageDrawings.forEach(item => {
-    if (item.type === 'freehand' && Array.isArray(item.points) && item.points.length > 1) {
+    if (item.type === 'box') {
+      ctx.save();
+      const bx = item.x * w, by = item.y * h, bw = item.w * w, bh = item.h * h;
+      ctx.lineWidth = Math.max(2.5, w * 0.0035);
+      ctx.setLineDash([]); 
+      ctx.strokeStyle = item.color === 'green' ? '#16a34a' : (item.color === 'red' ? '#dc2626' : '#ca8a04');
+      ctx.strokeRect(bx, by, bw, bh);
+
+      ctx.globalAlpha = 0.22;
+      ctx.fillStyle = item.color === 'green' ? '#bbf7d0' : (item.color === 'red' ? '#fecaca' : '#fef08a');
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.restore();
+    } else if (item.type === 'freehand' && Array.isArray(item.points) && item.points.length > 1) {
       ctx.save();
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
@@ -228,23 +235,11 @@ export function redrawPageDrawings(pageNum) {
       }
       ctx.stroke();
       ctx.restore();
-    } else if (item.type === 'box') {
-      ctx.save();
-      const bx = item.x * w, by = item.y * h, bw = item.w * w, bh = item.h * h;
-      ctx.lineWidth = Math.max(2.5, w * 0.0035);
-      ctx.setLineDash([]); 
-      ctx.strokeStyle = item.color === 'green' ? '#16a34a' : (item.color === 'red' ? '#dc2626' : '#ca8a04');
-      ctx.strokeRect(bx, by, bw, bh);
-
-      ctx.globalAlpha = 0.22;
-      ctx.fillStyle = item.color === 'green' ? '#bbf7d0' : (item.color === 'red' ? '#fecaca' : '#fef08a');
-      ctx.fillRect(bx, by, bw, bh);
-      ctx.restore();
     }
   });
 }
 
-// 6. Căn giữa màn hình chính xác vào ô từ khóa hoặc đầu trang đích (Không dùng smooth scroll dễ bị ngắt)
+// 6. Căn giữa màn hình vào ô từ khóa
 function lockScrollToSlotOrHighlight(slotEl, bestClusterBoxEl, renderScaleSnapshot) {
   const viewerScrollEl = document.getElementById('viewerScrollContainer');
   if (!viewerScrollEl || !slotEl) return;
@@ -260,7 +255,7 @@ function lockScrollToSlotOrHighlight(slotEl, bestClusterBoxEl, renderScaleSnapsh
   }
 }
 
-// 7. Vẽ một trang PDF, tính toán khung highlight và khóa vị trí chuẩn xác
+// 7. Vẽ một trang PDF (ĐÃ GỠ BỎ HOÀN TOÀN ĐOẠN MÃ TỰ Ý CỘNG DỒN CHIỀU CAO GÂY GIẬT NẢY SCROLL)
 export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster = false) {
   if (!pdfState.activePdfInstance) return;
   const slotEl = document.getElementById(`pdf-page-slot-${pageNum}`);
@@ -282,7 +277,6 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
 
   slotEl.dataset.rendering = "true";
   const renderScaleSnapshot = pdfState.activePdfScale;
-  const viewerScrollEl = document.getElementById('viewerScrollContainer');
 
   try {
     const page = await pdfState.activePdfInstance.getPage(pageNum);
@@ -314,15 +308,8 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
     const displayW = Math.round(unitVp.width * pdfState.activePdfScale);
     const displayH = Math.round(unitVp.height * pdfState.activePdfScale);
 
-    const oldSlotHeight = slotEl.offsetHeight;
-    if (!pdfState.isProgrammaticScrolling && viewerScrollEl) {
-      const cRectBefore = viewerScrollEl.getBoundingClientRect();
-      const slotRectBefore = slotEl.getBoundingClientRect();
-      if (slotRectBefore.bottom <= cRectBefore.top + 2 && Math.abs(displayH - oldSlotHeight) > 1) {
-        viewerScrollEl.style.scrollBehavior = 'auto';
-        viewerScrollEl.scrollTop += (displayH - oldSlotHeight);
-      }
-    }
+    // [TRIỆT TIÊU GIẬT]: ĐÃ GỠ BỎ ĐOẠN CỘNG DỒN VIEWER.SCROLLTOP TỰ ĐỘNG Ở ĐÂY
+    // Đảm bảo vị trí thanh cuộn đứng im tuyệt đối, không bị dịch chuyển ngoài ý muốn
 
     slotEl.style.width = `${displayW}px`;
     slotEl.style.height = `${displayH}px`;
@@ -398,7 +385,7 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
 
     overlayDiv.appendChild(textLayerDiv);
 
-    // 7.1. Vẽ Highlight Tìm kiếm tự động
+    // Vẽ Highlight từ khóa tìm kiếm
     const q1 = parseSearchBoxQuery(pdfState.activeKw1);
     const q2 = parseSearchBoxQuery(pdfState.activeKw2);
     const pdfKws = [], seenPdfTerm = new Set();
@@ -548,7 +535,7 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
       });
     });
 
-    // 7.2. Vẽ Highlight người đọc tự chọn
+    // Vẽ Highlight người đọc tự tạo
     if (pdfState.activeViewerDoc && Array.isArray(pdfState.activeViewerDoc.annotations)) {
       const curFileId = pdfState.activeViewerFileItem?.fileId;
       const userAnnots = pdfState.activeViewerDoc.annotations.filter(a => {
@@ -611,7 +598,6 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
       });
     }
 
-    // 7.3. Dựng hình nét vẽ và hộp khoanh của trang
     redrawPageDrawings(pageNum);
 
     let bestClusterBoxEl = firstHighlightBoxEl;
