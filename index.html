@@ -464,11 +464,11 @@
     </div>
   </div>
 
-  <!-- MODAL 3: TRÌNH XEM TÀI LIỆU GỐC & ĐA TỆP (CÓ NÚT XOAY 90°, TÌM TRONG TỆP & NÚT ✕ TO RÕ CỐ ĐỊNH TRÊN MOBILE) -->
+  <!-- MODAL 3: TRÌNH XEM TÀI LIỆU GỐC & ĐA TỆP -->
   <div id="originalViewerModal" class="fixed inset-0 bg-slate-950/95 backdrop-blur-[3px] hidden items-center justify-center p-0 sm:p-3 z-50">
     <div class="bg-slate-900 sm:rounded-xl max-w-[1440px] w-full h-full sm:h-[96vh] flex flex-col shadow-2xl overflow-hidden border-0 sm:border sm:border-slate-700 relative">
       
-      <!-- HEADER VIEWER: THIẾT KẾ CẢI TIẾN - NÚT ✕ LUÔN CỐ ĐỊNH Ở GÓC PHẢI KHÔNG BỊ TRÀN MÀN HÌNH -->
+      <!-- HEADER VIEWER: THANH CÔNG CỤ CHÍNH -->
       <div class="viewer-fixed-bar bg-slate-950 text-white px-2.5 sm:px-4 py-2 lg:py-0 lg:h-14 flex items-center justify-between gap-2 border-b border-slate-800 shrink-0 z-20 relative">
         
         <!-- TIÊU ĐỀ BÀI ĐĂNG (TỰ CO CO GIÃN THEO MÀN HÌNH) -->
@@ -477,7 +477,7 @@
           <h3 id="viewerTitle" class="font-bold text-xs sm:text-sm text-slate-100 truncate" title="">Tiêu đề bài đăng</h3>
         </div>
 
-        <!-- CỤM CÔNG CỤ & CÁC NÚT TÍNH NĂNG MỚI -->
+        <!-- CỤM CÔNG CỤ & CÁC NÚT TÍNH NĂNG -->
         <div class="flex items-center gap-1 sm:gap-1.5 shrink-0 ml-auto">
           
           <!-- BỘ ĐIỀU KHIỂN PHÓNG TO / THU NHỎ -->
@@ -487,12 +487,12 @@
             <button type="button" onclick="window.zoomPdf(0.15)" class="w-6 sm:w-7 h-7 bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-slate-200 rounded font-bold flex items-center justify-center cursor-pointer select-none">+</button>
           </div>
 
-          <!-- NÚT MỚI 1: XOAY TÀI LIỆU 90° (GIÚP ĐỌC TÀI LIỆU NẰM NGANG DỄ DÀNG) -->
+          <!-- NÚT XOAY 90° -->
           <button type="button" id="viewerRotateBtn" onclick="window.rotateViewerDocument()" class="h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] sm:text-xs font-bold transition flex items-center gap-1 cursor-pointer" title="Xoay tài liệu 90 độ">
             <span>🔄</span><span class="hidden md:inline">Xoay 90°</span>
           </button>
 
-          <!-- NÚT MỚI 2: TÌM KIẾM TRONG TÀI LIỆU ĐANG XEM -->
+          <!-- NÚT TÌM KIẾM TRONG TỆP (KÍCH HOẠT HỘP NỔI SÁT NÚT NÀY) -->
           <button type="button" id="viewerSearchToggleBtn" onclick="window.toggleInDocSearchBar()" class="h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-slate-800 hover:bg-sky-600 text-slate-200 hover:text-white border border-slate-700 text-[11px] sm:text-xs font-bold transition flex items-center gap-1 cursor-pointer" title="Tìm kiếm chữ trong tài liệu này">
             <span>🔍</span><span class="hidden md:inline">Tìm trong tệp</span>
           </button>
@@ -502,7 +502,7 @@
             <span>✂️</span><span class="hidden sm:inline">Tạo bản trích</span>
           </button>
 
-          <!-- NÚT KHOANH HỘP ĐÁNH DẤU (ĐÃ BỎ BÚT TỰ DO) -->
+          <!-- NÚT KHOANH HỘP ĐÁNH DẤU -->
           <button type="button" id="viewerToggleDrawingBtn" onclick="window.toggleDrawingMode()" class="h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-emerald-600/30 hover:bg-emerald-600 text-emerald-200 hover:text-white border border-emerald-500/50 text-[11px] sm:text-xs font-bold transition whitespace-nowrap cursor-pointer">
             <span>▢</span><span class="hidden sm:inline">Khoanh hộp</span>
           </button>
@@ -513,25 +513,23 @@
           <!-- NÚT TẢI TỆP GỐC -->
           <button type="button" id="viewerDownloadBtn" class="h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] sm:text-xs font-bold shadow-sm transition whitespace-nowrap cursor-pointer">Tải tệp</button>
 
-          <!-- NÚT THOÁT ✕ CỐ ĐỊNH TO RÕ (ĐẢM BẢO LUÔN BẤM ĐƯỢC TRÊN ĐIỆN THOẠI) -->
+          <!-- NÚT THOÁT ✕ CỐ ĐỊNH TO RÕ TRÊN ĐIỆN THOẠI & PC -->
           <button type="button" onclick="window.closeViewerModal()" class="h-8 w-8 sm:h-8 sm:w-8 rounded-lg bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-extrabold text-lg flex items-center justify-center transition shrink-0 cursor-pointer shadow-md ml-1 ring-1 ring-white/20" title="Đóng / Thoát tài liệu (Phím Esc)">
             &times;
           </button>
         </div>
       </div>
 
-      <!-- THANH TÌM KIẾM NHANH TRONG TÀI LIỆU ĐANG XEM (ẨN MẶC ĐỊNH, HIỆN KHI BẤM 'TÌM TRONG TỆP') -->
-      <div id="viewerSearchBar" class="viewer-fixed-bar hidden bg-slate-900 border-b border-slate-800 px-3 py-2 flex items-center justify-between gap-2 shrink-0 z-20">
-        <div class="flex items-center gap-2 flex-1 max-w-xl">
-          <span class="text-xs text-sky-400 font-bold shrink-0">🔍 Tìm trong tệp:</span>
-          <input type="text" id="inDocSearchInput" placeholder="Nhập từ cần tìm trong tài liệu này (nhấn Enter)..." class="flex-1 bg-slate-950 border border-slate-700 rounded-md px-3 py-1 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500">
-          <span id="inDocSearchCount" class="text-[11px] font-bold text-amber-300 bg-slate-800 px-2 py-0.5 rounded shrink-0">0 vị trí</span>
-          <div class="flex items-center gap-1 shrink-0">
-            <button type="button" id="btnInDocPrev" onclick="window.navigateInDocSearchResult(-1)" class="h-7 px-2 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer" title="Vị trí trước">▲</button>
-            <button type="button" id="btnInDocNext" onclick="window.navigateInDocSearchResult(1)" class="h-7 px-2 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer" title="Vị trí sau">▼</button>
-          </div>
+      <!-- HỘP TÌM KIẾM NỔI THÔNG MINH NẰM SÁT GÓC PHẢI DƯỚI NÚT 'TÌM TRONG TỆP' (CHROME/FOXIT STYLE) -->
+      <div id="viewerSearchBar" class="hidden absolute top-12 sm:top-14 right-2 sm:right-28 z-40 bg-slate-950/95 backdrop-blur-md text-white border border-slate-700/90 rounded-2xl shadow-2xl px-3 py-2 flex items-center gap-2 text-xs ring-1 ring-white/10">
+        <span class="text-xs text-sky-400 font-black shrink-0">🔍</span>
+        <input type="text" id="inDocSearchInput" placeholder="Tìm chữ trong tài liệu này..." class="w-36 sm:w-48 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-400 focus:ring-1 focus:ring-sky-400">
+        <span id="inDocSearchCount" class="text-[10px] font-extrabold text-amber-300 bg-slate-800/90 border border-slate-700 px-2 py-1 rounded-md shrink-0 whitespace-nowrap">0 vị trí</span>
+        <div class="flex items-center gap-0.5 bg-slate-900 p-0.5 rounded-lg border border-slate-800 shrink-0">
+          <button type="button" id="btnInDocPrev" onclick="window.navigateInDocSearchResult(-1)" class="w-7 h-7 flex items-center justify-center rounded-md hover:bg-slate-800 active:bg-slate-700 text-slate-200 hover:text-white text-xs font-bold cursor-pointer transition" title="Vị trí trước (Shift + Enter)">▲</button>
+          <button type="button" id="btnInDocNext" onclick="window.navigateInDocSearchResult(1)" class="w-7 h-7 flex items-center justify-center rounded-md hover:bg-slate-800 active:bg-slate-700 text-slate-200 hover:text-white text-xs font-bold cursor-pointer transition" title="Vị trí sau (Enter)">▼</button>
         </div>
-        <button type="button" onclick="window.toggleInDocSearchBar(false)" class="text-slate-400 hover:text-white text-base font-bold px-2 cursor-pointer">&times;</button>
+        <button type="button" onclick="window.toggleInDocSearchBar(false)" class="text-slate-400 hover:text-white text-lg font-bold px-1 leading-none cursor-pointer" title="Đóng thanh tìm kiếm">&times;</button>
       </div>
 
       <!-- THANH CHỌN TỆP ĐÍNH KÈM -->
@@ -618,7 +616,7 @@
           <span>📝 Xem ghi chú văn bản</span>
         </button>
 
-        <!-- THANH CÔNG CỤ KHOANH HỘP NÉT LIỀN (ĐÃ BỎ BÚT TỰ DO & TỰ LƯU TỰ ĐỘNG) -->
+        <!-- THANH CÔNG CỤ KHOANH HỘP NÉT LIỀN -->
         <div id="drawingToolbar" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-40 bg-slate-950/95 backdrop-blur-md text-white border border-slate-700/80 px-3 py-1.5 rounded-2xl shadow-2xl flex items-center gap-2 text-xs flex-wrap justify-center">
           
           <div class="flex items-center gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-800">
@@ -649,7 +647,6 @@
 
           <div class="h-5 w-[1px] bg-slate-700 mx-0.5 hidden sm:block"></div>
 
-          <!-- THÔNG BÁO TỰ ĐỘNG LƯU NÉT VẼ KHÔNG CẦN BẤM LƯU TAY -->
           <span id="drawingAutoSaveNotice" class="text-[10px] text-emerald-400 font-bold px-1.5 py-0.5 rounded bg-emerald-950/60 border border-emerald-800 hidden sm:inline">✓ Tự lưu khi thoát</span>
 
           <button type="button" onclick="window.toggleDrawingMode(false)" class="text-slate-400 hover:text-white px-1 text-sm font-bold leading-none cursor-pointer" title="Đóng chế độ khoanh hộp">&times;</button>
