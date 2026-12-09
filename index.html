@@ -136,7 +136,10 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-3.5">
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1.5">Từ / cụm từ khóa 1</label>
+            <div class="flex justify-between items-center mb-1.5">
+              <label class="block text-xs font-bold text-slate-700">Từ / cụm từ khóa 1</label>
+              <button type="button" onclick="window.clearSearchHistory(1)" class="text-[10px] text-slate-400 hover:text-rose-600 cursor-pointer transition" title="Xóa lịch sử gợi ý của ô 1">🧹 Xóa gợi ý</button>
+            </div>
             <div class="relative">
               <input type="text" id="searchInput1" list="searchHistoryList1" placeholder='Nhập cụm từ 1 (vd: thoát hiểm, upgrade)...' class="w-full border border-slate-300 rounded-lg pl-3.5 pr-8 py-2 text-base sm:text-sm text-slate-800 placeholder:italic placeholder:text-slate-400 focus:outline-none focus:border-[#A51C30] focus:ring-2 focus:ring-rose-100 transition">
               <datalist id="searchHistoryList1"></datalist>
@@ -144,7 +147,10 @@
             </div>
           </div>
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1.5">Từ / cụm từ khóa 2</label>
+            <div class="flex justify-between items-center mb-1.5">
+              <label class="block text-xs font-bold text-slate-700">Từ / cụm từ khóa 2</label>
+              <button type="button" onclick="window.clearSearchHistory(2)" class="text-[10px] text-slate-400 hover:text-rose-600 cursor-pointer transition" title="Xóa lịch sử gợi ý của ô 2">🧹 Xóa gợi ý</button>
+            </div>
             <div class="relative">
               <input type="text" id="searchInput2" list="searchHistoryList2" placeholder='Nhập cụm từ 2 (vd: vaeco, nvkt)...' class="w-full border border-slate-300 rounded-lg pl-3.5 pr-8 py-2 text-base sm:text-sm text-slate-800 placeholder:italic placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100 transition">
               <datalist id="searchHistoryList2"></datalist>
@@ -231,7 +237,7 @@
     </div>
   </div>
 
-  <!-- MODAL 1: ĐĂNG TẢI, CHỈNH SỬA & TẠO BẢN TRÍCH TÀI LIỆU (z-[60] ĐỂ NỔI LÊN TRÊN VIEWER KHI TRÍCH TRANG) -->
+  <!-- MODAL 1: ĐĂNG TẢI, CHỈNH SỬA & TẠO BẢN TRÍCH TÀI LIỆU (z-[60]) -->
   <div id="uploadModal" class="fixed inset-0 bg-slate-950/75 backdrop-blur-[2px] hidden items-center justify-center p-3 sm:p-4 z-[60]">
     <div class="bg-white rounded-xl max-w-2xl w-full max-h-[94vh] flex flex-col shadow-2xl overflow-hidden border border-slate-200">
       <div class="bg-gradient-to-r from-slate-900 to-[#7F1424] text-white px-4 sm:px-5 py-3.5 flex justify-between items-center shrink-0 border-b border-[#A51C30]">
@@ -244,7 +250,7 @@
 
       <div class="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1">
 
-        <!-- KHUNG ĐẶC BIỆT DÀNH CHO CHẾ ĐỘ "✂️ TẠO BẢN TRÍCH" (CHỌN TRANG TRƯỚC/SAU & TIÊU ĐỀ 2 PHẦN) -->
+        <!-- KHUNG ĐẶC BIỆT DÀNH CHO CHẾ ĐỘ "✂️ TẠO BẢN TRÍCH" -->
         <div id="extractModeSection" class="hidden space-y-3.5 bg-amber-50/70 border-2 border-amber-300 rounded-xl p-3.5">
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200/80 pb-2">
             <div class="flex items-center gap-1.5 text-xs font-extrabold text-[#A51C30]">
@@ -253,7 +259,7 @@
             <span id="extractSourceDocBadge" class="text-[11px] font-bold bg-white text-slate-700 border border-amber-300 px-2.5 py-0.5 rounded-full">Tài liệu gốc: PHM</span>
           </div>
 
-          <!-- Chọn trang cần trích (Mặc định lấy trang đang xem + nút chọn nhanh trang trước/sau) -->
+          <!-- Chọn trang cần trích -->
           <div class="space-y-2">
             <label class="block text-xs font-bold text-slate-800">
               <span>1. Chọn trang cần trích xuất (Bấm chọn nhanh trang trước / trang sau hoặc gõ số trang):</span>
@@ -267,7 +273,7 @@
             </div>
           </div>
 
-          <!-- Tựa đề 2 phần: (1) Tựa đề chính "Trích + Tên bài gốc" và (2) Tựa đề phụ bắt buộc nhập -->
+          <!-- Tựa đề 2 phần -->
           <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-1 border-t border-amber-200/80">
             <div class="sm:col-span-5">
               <label class="block text-xs font-bold text-slate-700 mb-1">2. Tựa đề chính (Tự động)</label>
@@ -281,7 +287,7 @@
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
-          <!-- TIÊU ĐỀ BÀI ĐĂNG THÔNG THƯỜNG (ẨN KHI ĐANG Ở CHẾ ĐỘ TẠO BẢN TRÍCH) -->
+          <!-- TIÊU ĐỀ BÀI ĐĂNG THÔNG THƯỜNG -->
           <div id="normalTitleSection" class="sm:col-span-12">
             <label class="block text-xs font-bold text-slate-700 mb-1">Tiêu đề bài đăng / hồ sơ <span class="font-normal italic text-slate-400">(Tùy chọn)</span></label>
             <input type="text" id="docTitle" placeholder="Để trống sẽ tự động lấy tên tệp chính..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-base sm:text-sm placeholder:italic focus:ring-2 focus:ring-rose-100 focus:border-[#A51C30] outline-none transition">
@@ -303,7 +309,7 @@
           </div>
         </div>
 
-        <!-- CỬA SỔ PASTE VĂN BẢN TRỰC TIẾP -->
+        <!-- CỬA SỔ DÁN VĂN BẢN TRỰC TIẾP -->
         <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
           <div class="flex flex-wrap justify-between items-center gap-2">
             <label class="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
@@ -322,9 +328,10 @@
           </div>
           <textarea id="docContent" rows="3" placeholder="Nhấp vào đây và nhấn Ctrl+V (hoặc bấm 'Dán từ Clipboard') để dán nội dung văn bản vào bài đăng..." class="w-full border border-slate-300 bg-white rounded-lg p-2.5 text-xs leading-relaxed placeholder:italic focus:ring-2 focus:ring-rose-100 focus:border-[#A51C30] outline-none"></textarea>
 
+          <!-- TÙY CHỌN: LUÔN MẶC ĐỊNH BẬT TÍCH (CHECKED) DÙNG VĂN BẢN NHẬP TAY -->
           <div class="pt-0.5">
             <label class="inline-flex items-center gap-2 text-xs font-bold text-[#A51C30] cursor-pointer select-none bg-rose-50/80 hover:bg-rose-100/80 border border-rose-200 px-3 py-1.5 rounded-lg transition">
-              <input type="checkbox" id="skipFileOcrCheckbox" class="rounded accent-[#A51C30] cursor-pointer w-4 h-4">
+              <input type="checkbox" id="skipFileOcrCheckbox" checked class="rounded accent-[#A51C30] cursor-pointer w-4 h-4">
               <span>⚡ Chỉ dùng văn bản nhập tay (Tắt hoàn toàn tự quét OCR tệp đính kèm)</span>
             </label>
           </div>
@@ -353,7 +360,7 @@
               <span>Đã chọn: <span id="selectedFilesCount" class="text-[#A51C30]">0</span> tệp (<span id="queueTotalSizeBadge" class="text-slate-500">0 KB</span>)</span>
             </div>
             <button type="button" id="btnEditAllExtractedText" onclick="window.openEditAllExtractedTextModal()" class="text-xs font-bold text-amber-800 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 px-2.5 py-1 rounded-md transition cursor-pointer flex items-center gap-1">
-              <span>✏️ Sửa toàn bộ text tổng hợp</span>
+              <span>✏️ Nhập / Sửa văn bản theo từng tệp</span>
             </button>
           </div>
           <div id="selectedFilesList" class="space-y-1.5 max-h-48 overflow-y-auto pr-1"></div>
@@ -377,30 +384,47 @@
     </div>
   </div>
 
-  <!-- MODAL 5: SỬA TOÀN BỘ TEXT TỔNG HỢP (z-[70]) -->
+  <!-- MODAL 5: KHUNG NHẬP & CHỈNH SỬA VĂN BẢN RIÊNG CHO TỪNG TÀI LIỆU (z-[70]) -->
   <div id="editAllTextModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-[3px] hidden items-center justify-center p-2 sm:p-4 z-[70]">
     <div class="bg-white rounded-2xl max-w-5xl w-full h-[92vh] sm:h-[90vh] flex flex-col shadow-2xl overflow-hidden border border-slate-200">
       
       <div class="bg-gradient-to-r from-slate-900 to-[#7F1424] text-white px-4 sm:px-6 py-3.5 flex justify-between items-center shrink-0 border-b border-[#A51C30]">
         <div>
           <h3 class="font-extrabold text-sm sm:text-base tracking-tight flex items-center gap-2">
-            <span>✏️ Khung nhập & chỉnh sửa toàn bộ văn bản của bài đăng</span>
+            <span>✏️ Khung nhập & chỉnh sửa văn bản riêng cho từng tài liệu</span>
           </h3>
-          <p class="text-[11px] text-slate-300">Tự động lưu tức thì khi gõ phím • Chỉ sử dụng văn bản do bạn nhập (hủy bỏ hoàn toàn text tự trích xuất)</p>
+          <p class="text-[11px] text-slate-300">Tự động phân chia ô nhập riêng tương ứng với từng tệp đính kèm • Trực quan, không nhầm lẫn • Tự động lưu tức thì</p>
         </div>
         <button type="button" onclick="window.closeEditAllTextModal()" class="text-slate-300 hover:text-white text-2xl font-bold leading-none cursor-pointer">&times;</button>
       </div>
 
-      <div class="p-3 sm:p-5 flex-1 flex flex-col overflow-hidden space-y-2 bg-slate-50">
+      <div class="p-3 sm:p-5 flex-1 flex flex-col overflow-hidden space-y-3 bg-slate-50">
         <div class="text-[11px] text-amber-900 bg-amber-50 border border-amber-300 p-2.5 rounded-lg flex items-center justify-between gap-2 shrink-0">
-          <span>💡 <strong>Cơ chế tự động lưu:</strong> Bạn có thể gõ hoặc dán (Ctrl + V) toàn bộ văn bản vào đây. Hệ thống sẽ tự động lưu ngay lập tức và chỉ giữ lại văn bản của bạn để tra cứu.</span>
+          <span>💡 <strong>Hướng dẫn:</strong> Mỗi tệp đính kèm sẽ có một ô nhập văn bản riêng bên dưới. Bạn có thể dán (Ctrl + V) hoặc chỉnh sửa nội dung của từng tệp mà không sợ bị nhầm lẫn.</span>
           <span id="editAllAutoSaveIndicator" class="text-[11px] text-emerald-700 font-extrabold bg-emerald-50 border border-emerald-300 px-2 py-0.5 rounded-md shrink-0 whitespace-nowrap">✓ Đã tự động lưu</span>
         </div>
-        <textarea id="editAllTextarea" placeholder="Nhập hoặc dán toàn bộ nội dung văn bản chuẩn hóa của bài đăng vào đây (hệ thống sẽ tự động lưu từng ký tự bạn nhập)..." class="w-full flex-1 border border-slate-300 bg-white rounded-xl p-4 text-xs sm:text-sm leading-relaxed focus:ring-2 focus:ring-[#A51C30]/20 focus:border-[#A51C30] outline-none resize-none font-mono text-slate-900 shadow-inner"></textarea>
+
+        <!-- CẢNH BÁO CHO CÁC BÀI ĐĂNG CŨ TRƯỚC ĐÂY CHƯA PHÂN TÁCH VĂN BẢN (ẨN MẶC ĐỊNH) -->
+        <div id="legacyTextWarningNotice" class="hidden text-xs bg-rose-50 border border-rose-300 text-rose-900 p-2.5 rounded-lg space-y-1 shrink-0">
+          <div class="font-bold flex items-center gap-1.5">
+            <span>⚠️ THÔNG BÁO CHUẨN HÓA BÀI ĐĂNG CŨ:</span>
+          </div>
+          <p class="text-[11px] leading-relaxed">
+            Bài đăng này trước đây được lưu gộp chung văn bản. Hệ thống đang tạm để toàn bộ văn bản vào <strong>Tệp số 1</strong>. Bạn hãy cắt/chuyển đoạn văn tương ứng sang các tệp bên dưới để việc tra cứu chỉ đúng từng tệp.
+          </p>
+        </div>
+
+        <!-- NƠI CHỨA CÁC KHUNG NHẬP VĂN BẢN ĐỘNG CHO TỪNG TỆP -->
+        <div id="editAllFilesListContainer" class="w-full flex-1 overflow-y-auto space-y-4 pr-1">
+          <div class="text-xs text-slate-400 italic text-center py-12">Đang tải danh sách khung văn bản cho các tệp...</div>
+        </div>
+
+        <!-- Textarea ẩn để đảm bảo tương thích ngược 100% -->
+        <textarea id="editAllTextarea" class="hidden"></textarea>
       </div>
 
       <div class="px-4 sm:px-6 py-3 bg-white border-t border-slate-200 flex justify-between items-center shrink-0">
-        <span class="text-xs text-slate-500 italic">Văn bản này sẽ được sử dụng 100% để tra cứu từ khóa cho bài đăng.</span>
+        <span id="editAllFooterSummary" class="text-xs text-slate-500 italic">Văn bản từng tệp sẽ được lưu và tra cứu chính xác.</span>
         <button type="button" onclick="window.closeEditAllTextModal()" class="h-9 px-6 rounded-lg bg-[#A51C30] hover:bg-[#801424] active:bg-[#600e1a] text-white text-xs font-bold shadow-sm transition cursor-pointer">
           Đóng / Hoàn tất
         </button>
@@ -435,7 +459,7 @@
   <div id="originalViewerModal" class="fixed inset-0 bg-slate-950/95 backdrop-blur-[3px] hidden items-center justify-center p-0 sm:p-3 z-50">
     <div class="bg-slate-900 sm:rounded-xl max-w-[1440px] w-full h-full sm:h-[96vh] flex flex-col shadow-2xl overflow-hidden border-0 sm:border sm:border-slate-700 relative">
       
-      <!-- HEADER VIEWER (CÓ NÚT "✂️ TẠO BẢN TRÍCH" CHO ADMIN) -->
+      <!-- HEADER VIEWER -->
       <div class="viewer-fixed-bar bg-slate-950 text-white px-2.5 sm:px-4 py-2 lg:py-0 lg:h-14 flex flex-col sm:flex-row lg:grid lg:grid-cols-12 sm:items-center justify-between gap-2 border-b border-slate-800 shrink-0 z-20">
         <div class="lg:col-span-4 flex items-center gap-2 min-w-0 w-full sm:w-auto sm:flex-1 pr-1 overflow-hidden">
           <span id="viewerBadge" class="text-[10px] font-extrabold bg-[#A51C30] text-white px-2 py-0.5 rounded shadow-sm shrink-0">BÀI ĐĂNG</span>
@@ -448,7 +472,6 @@
             <button type="button" onclick="window.zoomPdf(0.15)" class="w-7 h-7 bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-slate-200 rounded font-bold flex items-center justify-center cursor-pointer select-none">+</button>
           </div>
           <div class="flex items-center justify-end gap-1 sm:gap-1.5 shrink-0 ml-auto lg:ml-0 flex-wrap">
-            <!-- NÚT MỚI: TẠO BẢN TRÍCH TỪ TRANG ĐANG XEM -->
             <button type="button" id="viewerCreateExtractBtn" onclick="window.openCreateExtractModalFromViewer()" class="hidden h-7 sm:h-8 px-2.5 sm:px-3 rounded-lg bg-[#A51C30] hover:bg-[#801424] text-white border border-rose-500/50 text-[11px] sm:text-xs font-extrabold shadow-sm transition whitespace-nowrap cursor-pointer" title="Trích xuất trang đang xem (hoặc các trang liền kề) thành tài liệu PDF mới độc lập">
               <span>✂️ Tạo bản trích</span>
             </button>
