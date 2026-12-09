@@ -1,10 +1,11 @@
 // ========================================================
 // FILE: js/viewer.js
-// BƯỚC 3: NÂNG CẤP TRÌNH XEM TÀI LIỆU TOÀN DIỆN
-// 1. Thêm tính năng Xoay 90° (0° ➔ 90° ➔ 180° ➔ 270°) giúp đọc dễ dàng các bảng scan ngang
-// 2. Tích hợp thanh Tìm kiếm trong tài liệu đang đọc (có nút ▲ Trước / ▼ Sau chuyển vị trí)
-// 3. Tự động lưu nét vẽ lên Firebase khi bấm Thoát (không lo mất nét vẽ)
-// 4. Hỗ trợ phím Esc để thoát và đảm bảo nút ✕ luôn cố định, bấm nhạy trên điện thoại Android
+// CẬP NHẬT THEO YÊU CẦU:
+// 1. Popup ghi chú nổi chỉ tự động mở ở LẦN ĐẦU TIÊN mở tài liệu.
+//    Sau khi người dùng đã bấm đóng (_) thì KHÔNG tự động hiện ra nữa khi chuyển trang
+//    (người dùng sẽ mở thủ công bằng nút "📝 Xem ghi chú văn bản" khi cần).
+// 2. Trên điện thoại Android: Ẩn hoàn toàn ô [ - 66% + ] vì người dùng phóng to/thu nhỏ
+//    bằng 2 ngón tay (Pinch-to-Zoom), giúp thanh tiêu đề gọn gàng, nút ✕ to rõ dễ bấm.
 // ========================================================
 
 import { 
@@ -35,6 +36,9 @@ import { setupDrawingInteractionsForSlot } from "./drawing.js";
 // Biến lưu trữ vị trí tìm kiếm nội bộ trong tài liệu
 let inDocMatchingPagesList = [];
 let inDocCurrentMatchIndex = -1;
+
+// CỜ THEO DÕI: Người dùng đã chủ động bấm đóng popup ghi chú nổi trong tài liệu này chưa
+let userExplicitlyClosedFloatingNote = false;
 
 // 1. Tải dữ liệu nhị phân của tệp đính kèm từ bộ nhớ đệm hoặc đám mây
 export async function fetchAttachedFileBinary(docItem, fileId, onProgress) {
@@ -128,6 +132,9 @@ window.openOriginalAtPage = async (docId, targetPageNum = 1, targetFileId = null
   state.activeViewerDoc = item;
   pdfState.activeViewerDoc = item;
 
+  // Reset lại trạng thái popup cho tài liệu mới mở
+  userExplicitlyClosedFloatingNote = false;
+
   const searchInput1 = document.getElementById('searchInput1');
   const searchInput2 = document.getElementById('searchInput2');
   pdfState.activeKw1 = searchInput1 ? searchInput1.value.trim() : "";
@@ -206,24 +213,28 @@ window.switchViewerAttachedFile = async (fileId) => {
   await loadAndDisplayViewerFile(fileObj, 1);
 };
 
-// 5. Hộp Ghi chú nhỏ trong suốt ở góc màn hình (Bật / Tắt)
+// 5. Hộp Ghi chú nhỏ trong suốt ở góc màn hình (Bật / Tắt theo ý người dùng)
 window.toggleFloatingNote = (show) => {
   const noteBox = document.getElementById('floatingNoteBox');
   const noteBtn = document.getElementById('floatingNoteBtn');
   if (!noteBox || !noteBtn) return;
+
   if (show) {
     noteBox.classList.remove('hidden');
     noteBtn.classList.add('hidden');
+    userExplicitlyClosedFloatingNote = false;
     safeSetLocal('floating_note_minimized', 'false');
   } else {
     noteBox.classList.add('hidden');
     noteBtn.classList.remove('hidden');
+    // GHI NHỚ: Người dùng đã bấm thu nhỏ/đóng, không được tự ý bật lại khi cuộn trang
+    userExplicitlyClosedFloatingNote = true;
     safeSetLocal('floating_note_minimized', 'true');
   }
 };
 
-// 6. Đồng bộ Hộp văn bản nổi cho bản Scan
-function syncFloatingNoteBoxForScannedDoc(targetPageNum) {
+// 6. ĐỒNG BỘ HỘP VĂN BẢN NỔI (CHỈ TỰ ĐỘNG BẬT Ở LẦN ĐẦU MỞ, KHÔNG BẬT LẠI NẾU ĐÃ ĐÓNG)
+function syncFloatingNoteBoxForScannedDoc(targetPageNum, isFirstOpen = false) {
   const noteBox = document.getElementById('floatingNoteBox');
   const noteBtn = document.getElementById('floatingNoteBtn');
   const noteContent = document.getElementById('floatingNoteContent');
@@ -270,24 +281,33 @@ function syncFloatingNoteBoxForScannedDoc(targetPageNum) {
 
   noteContent.innerHTML = highlightedHtml;
 
-  const isMinimized = safeGetLocal('floating_note_minimized') === 'true';
-  if (isMinimized && !hasKeywordMatch) {
+  // NGUYÊN TẮC QUAN TRỌNG:
+  // Nếu người dùng đã chủ động bấm đóng (_) thì TUYỆT ĐỐI KHÔNG tự động bật lại popup khi cuộn trang!
+  if (userExplicitlyClosedFloatingNote || safeGetLocal('floating_note_minimized') === 'true') {
     noteBox.classList.add('hidden');
     if (noteBtn) noteBtn.classList.remove('hidden');
   } else {
-    noteBox.classList.remove('hidden');
-    if (noteBtn) noteBtn.classList.add('hidden');
+    // Chỉ tự động mở ra ở LẦN ĐẦU TIÊN mở tài liệu nếu có khớp từ khóa
+    if (isFirstOpen) {
+      if (hasKeywordMatch) {
+        noteBox.classList.remove('hidden');
+        if (noteBtn) noteBtn.classList.add('hidden');
+      } else {
+        noteBox.classList.add('hidden');
+        if (noteBtn) noteBtn.classList.remove('hidden');
+      }
+    }
   }
 
   setTimeout(() => {
     const firstMark = noteContent.querySelector('mark');
-    if (firstMark) {
+    if (firstMark && !noteBox.classList.contains('hidden')) {
       firstMark.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
   }, 160);
 }
 
-// 7. TÍNH NĂNG MỚI: XOAY TÀI LIỆU 90 ĐỘ (0° ➔ 90° ➔ 180° ➔ 270°)
+// 7. TÍNH NĂNG XOAY TÀI LIỆU 90 ĐỘ
 window.rotateViewerDocument = async () => {
   pdfState.activeViewerRotation = (pdfState.activeViewerRotation + 90) % 360;
   const currentFileType = (state.activeViewerFileItem?.fileType || 'PDF').toUpperCase();
@@ -298,7 +318,6 @@ window.rotateViewerDocument = async () => {
   }
 
   if (currentFileType === 'PDF' && pdfState.activePdfInstance && !state.isRawTextMode) {
-    // Vẽ lại PDF theo góc xoay mới
     cleanupContinuousPdfObserver();
     const curPage = pdfState.activePdfPage || 1;
     await buildContinuousPdfPagesLayout(curPage, false);
@@ -306,7 +325,6 @@ window.rotateViewerDocument = async () => {
       setupDrawingInteractionsForSlot(slotEl, idx + 1);
     });
   } else {
-    // Xoay bằng CSS cho Ảnh hoặc bảng tính Word/Excel
     const otherW = document.getElementById('otherOriginalWrapper');
     if (otherW) {
       otherW.style.transform = `rotate(${pdfState.activeViewerRotation}deg)`;
@@ -315,7 +333,7 @@ window.rotateViewerDocument = async () => {
   }
 };
 
-// 8. TÍNH NĂNG MỚI: TÌM KIẾM TRONG TÀI LIỆU ĐANG XEM (IN-DOC SEARCH)
+// 8. TÍNH NĂNG TÌM KIẾM TRONG TÀI LIỆU ĐANG XEM
 window.toggleInDocSearchBar = (forceShow = null) => {
   const bar = document.getElementById('viewerSearchBar');
   const inp = document.getElementById('inDocSearchInput');
@@ -355,7 +373,6 @@ window.executeInDocSearch = async () => {
     return;
   }
 
-  // Tạm thời gán từ khóa tìm kiếm nội bộ để hệ thống highlight
   pdfState.activeKw1 = rawTerm;
   pdfState.activeKw2 = "";
 
@@ -382,7 +399,6 @@ window.executeInDocSearch = async () => {
   if (totalMatches === 0) {
     if (countBadge) countBadge.textContent = "0 vị trí";
   } else {
-    // Tìm trang gần trang đang xem nhất
     const curP = pdfState.activePdfPage || 1;
     let closestIdx = 0;
     for (let i = 0; i < inDocMatchingPagesList.length; i++) {
@@ -407,7 +423,6 @@ window.navigateInDocSearchResult = async (delta) => {
   await window.goToPdfPage(inDocMatchingPagesList[inDocCurrentMatchIndex]);
 };
 
-// Gắn sự kiện gõ Enter trong ô tìm kiếm trong tệp
 const inDocSearchInputEl = document.getElementById('inDocSearchInput');
 if (inDocSearchInputEl) {
   inDocSearchInputEl.addEventListener('keydown', (e) => {
@@ -474,9 +489,22 @@ export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
     activeFileMetaBadge.textContent = fileObj ? `${fileObj.fileName} (${(fileObj.fileSize / 1024).toFixed(0)} KB)` : "Văn bản trực tiếp";
   }
 
-  syncFloatingNoteBoxForScannedDoc(targetPageNum);
+  // TỰ ĐỘNG BẬT Ở LẦN ĐẦU MỞ TÀI LIỆU (isFirstOpen = true)
+  syncFloatingNoteBoxForScannedDoc(targetPageNum, true);
 
-  if (pdfControls) { pdfControls.classList.remove('hidden'); pdfControls.classList.add('flex'); }
+  // ĐIỀU CHỈNH THÔNG MINH TRÊN ĐIỆN THOẠI DI ĐỘNG:
+  // Trên điện thoại (màn hình < 768px): Ẩn hoàn toàn cụm nút zoom [ - 66% + ] vì người dùng vuốt 2 ngón tay (Pinch-to-zoom)
+  // Trên máy tính (màn hình >= 768px): Giữ nguyên cụm nút zoom để bấm chuột
+  if (pdfControls) {
+    if (window.innerWidth >= 768) {
+      pdfControls.classList.remove('hidden');
+      pdfControls.classList.add('flex');
+    } else {
+      pdfControls.classList.add('hidden');
+      pdfControls.classList.remove('flex');
+    }
+  }
+
   if (matchedPagesBar) matchedPagesBar.classList.add('hidden'); 
   if (pdfCanvasWrapper) { pdfCanvasWrapper.classList.add('hidden'); pdfCanvasWrapper.classList.remove('flex'); }
   if (otherOriginalWrapper) otherOriginalWrapper.classList.add('hidden'); 
@@ -574,7 +602,7 @@ export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
   }
 }
 
-// 10. Đồng bộ trang đang xem
+// 10. Đồng bộ trang đang xem (isFirstOpen = false, không tự động bật lại popup nếu đã đóng)
 pdfState.onPageChangeCallback = (newPageNum) => {
   document.querySelectorAll('.page-chip-btn').forEach(btn => {
     const isCurrent = parseInt(btn.dataset.page, 10) === newPageNum && (!btn.dataset.filename || btn.dataset.filename === state.activeViewerFileItem?.fileName);
@@ -600,7 +628,8 @@ pdfState.onPageChangeCallback = (newPageNum) => {
     window.updateLeftSidebarCurrentPageIndicator(newPageNum);
   }
 
-  syncFloatingNoteBoxForScannedDoc(newPageNum);
+  // Cập nhật nội dung đối chiếu nhưng KHÔNG tự bật lại popup nếu đã đóng
+  syncFloatingNoteBoxForScannedDoc(newPageNum, false);
 };
 
 export function renderViewerMatchedPageChips(item, activePage) {
@@ -764,7 +793,6 @@ if (viewerScrollContainerEl) {
 
 // 12. ĐÓNG TRÌNH XEM TÀI LIỆU (TỰ ĐỘNG LƯU NÉT VẼ LÊN FIREBASE ĐÁM MÂY)
 window.closeViewerModal = async () => {
-  // Tự động kích hoạt lưu nét vẽ ngầm lên đám mây trước khi thoát
   if (window.saveCurrentDrawingsToCloud) {
     try {
       await window.saveCurrentDrawingsToCloud(true);
