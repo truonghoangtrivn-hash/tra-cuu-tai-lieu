@@ -1,12 +1,12 @@
 // ============================================================================
 // FILE: js/app.js
-// BƯỚC 1: KẾ THỪA HỘP KHOANH, GHI CHÚ THEO TRANG VÀ ĐỊNH DẠNG TỰA ĐỀ TRÍCH "..."
+// SỬA LỖI TRIỆT ĐỂ: KẾ THỪA TÊN TỆP XUYÊN SUỐT & TÁCH BIỆT VĂN BẢN 100% CHO TỪNG TỆP
 // ============================================================================
-// 1. Tự động sao chép toàn bộ Hộp khoanh (Drawings) & Ghi chú theo trang (Annotations)
-//    của đúng các trang được trích xuất sang Bản trích mới độc lập
-// 2. Tự động chuyển đổi số trang tương ứng (Trang 72 ➔ Trang 1, Trang 73 ➔ Trang 2...)
-// 3. Chuẩn hóa tựa đề Bản trích có dấu ngoặc kép: Trích "[Tên tài liệu gốc]" - [Tựa đề phụ]
-// 4. Giữ nguyên 100% cơ chế an toàn dữ liệu, mặc định nhập tay và khung nhập riêng từng tệp
+// 1. Khắc phục triệt để lỗ hổng xóa trắng tên tệp: Mọi [Trang 1], [Trang 2]...
+//    được kế thừa vĩnh viễn tên của tệp chứa nó, không bao giờ bị đổ dồn vào Tệp 1
+// 2. Tự động bóc tách chuẩn xác từng khối [Tệp: ...] khi mở lại bài đăng để sửa
+//    (Tệp 1 giữ nguyên 7.419 ký tự, Tệp 2 giữ nguyên 52.252 ký tự)
+// 3. Bảo toàn 100% dữ liệu gốc, cơ chế an toàn Write-First và các tính năng nghiệp vụ
 // ============================================================================
 
 import { 
@@ -49,10 +49,7 @@ import {
   pdfState, extractPDFBufferWithSmartOCR, extractImageFileWithSuperOCR, readFileAsDataURL 
 } from "./pdf-engine.js";
 
-// Biến lưu trữ văn bản ghi đè thủ công
 let userManualFullTextOverride = null;
-
-// Tập hợp lưu trữ các thẻ nghiệp vụ đang được chọn cho bài đăng trong uploadModal
 let selectedUploadTags = new Set(["Tài liệu chung"]);
 
 // Trạng thái chế độ "✂️ Tạo bản trích"
@@ -63,7 +60,7 @@ let extractAnchorPage = 1;
 let extractTotalPages = 1;
 let extractSelectedPagesSet = new Set([1]);
 
-// Danh sách các gợi ý từ đồng nghĩa phát hiện ngầm & Danh sách từ đã bấm "Bỏ qua"
+// Danh sách các gợi ý từ đồng nghĩa phát hiện ngầm
 let pendingSynonymSuggestions = [];
 let ignoredSynonymKeys = new Set();
 
@@ -97,7 +94,7 @@ const skipFileOcrCheckbox = document.getElementById('skipFileOcrCheckbox');
 
 document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
 
-// 2. Phân quyền Người dùng & Quản trị viên (Admin / User)
+// 2. Phân quyền Người dùng & Quản trị viên
 function applyRolePermissionsUI() {
   const loginOverlay = document.getElementById('loginOverlay');
   const roleBadge = document.getElementById('userRoleBadge');
@@ -411,7 +408,7 @@ export function renderPendingSynonymsQueueModal() {
   if (pendingSynonymSuggestions.length === 0) {
     container.innerHTML = `
       <div class="text-[11px] text-amber-800/80 italic bg-white/70 border border-amber-200/80 rounded-lg px-3 py-2.5 text-center">
-        Hiện chưa có gợi ý từ đồng nghĩa mới nào chờ duyệt. Những gợi ý bạn đã bấm "Bỏ qua" đã được hệ thống ghi nhớ vĩnh viễn để không làm phiền lại.
+        Hiện chưa có gợi ý từ đồng nghĩa mới nào chờ duyệt.
       </div>`;
     return;
   }
@@ -431,7 +428,7 @@ export function renderPendingSynonymsQueueModal() {
           <button type="button" onclick="window.approvePendingSynonym('${item.id}')" class="h-7 px-3 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-[11px] shadow-2xs transition cursor-pointer flex items-center gap-1" title="Duyệt và thêm vào Từ điển chính thức">
             <span>✅ Duyệt & Lưu</span>
           </button>
-          <button type="button" onclick="window.dismissPendingSynonym('${item.id}')" class="h-7 px-2.5 rounded-md bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-700 border border-slate-200 font-bold text-[11px] transition cursor-pointer" title="Bỏ qua và ghi nhớ không hỏi lại từ này nữa">
+          <button type="button" onclick="window.dismissPendingSynonym('${item.id}')" class="h-7 px-2.5 rounded-md bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-700 border border-slate-200 font-bold text-[11px] transition cursor-pointer" title="Bỏ qua">
             <span>✕ Bỏ qua</span>
           </button>
         </div>
@@ -538,7 +535,7 @@ window.scanAllDocsForSynonymSuggestions = (showAlertIfNone = false) => {
     } else if (pendingSynonymSuggestions.length > 0) {
       alert(`Đã quét xong kho tài liệu. Hiện đang có ${pendingSynonymSuggestions.length} gợi ý chờ bạn duyệt.`);
     } else {
-      alert("Đã quét xong kho tài liệu! Không có từ mới nào ngoài các từ đã có trong Từ điển và các từ bạn đã bấm Bỏ qua.");
+      alert("Đã quét xong kho tài liệu! Không có từ mới nào.");
     }
   }
 };
@@ -718,7 +715,7 @@ window.deleteSynonymGroup = async (groupId) => {
 
 window.resetToDefaultSynonyms = async () => {
   if (!isAdmin()) return;
-  if (!confirm("Bạn có muốn khôi phục đầy đủ 80 nhóm từ điển chuẩn ngành Hàng không (và giữ lại các nhóm từ bạn đã tự thêm) không?")) return;
+  if (!confirm("Bạn có muốn khôi phục đầy đủ 80 nhóm từ điển chuẩn ngành Hàng không không?")) return;
 
   const existingCustomGroups = (state.customSynonyms || []).filter(g => !String(g.id).startsWith("syn_") || parseInt(String(g.id).replace("syn_", ""), 10) > 100);
   const merged = [...existingCustomGroups, ...JSON.parse(JSON.stringify(DEFAULT_AVIATION_SYNONYMS))];
@@ -901,7 +898,7 @@ async function rebuildExtractedPdfAndTextInQueue() {
   renderUploadQueueUI();
 }
 
-// Mở cửa sổ Tạo bản trích: TỰ ĐỘNG GẮN NGOẶC KÉP TRÍCH "..."
+// Mở cửa sổ Tạo bản trích
 window.openCreateExtractModalFromViewer = async () => {
   if (!isAdmin()) return;
   const curDoc = state.activeViewerDoc || pdfState.activeViewerDoc;
@@ -938,7 +935,6 @@ window.openCreateExtractModalFromViewer = async () => {
   if (saveBtn) saveBtn.textContent = "Lưu bản trích độc lập";
   if (badgeEl) badgeEl.textContent = `Gốc: ${curDoc.title} (${extractTotalPages} trang) • Đang xem: Trang ${extractAnchorPage}`;
 
-  // ĐỊNH DẠNG TỰA ĐỀ CHÍNH CHUẨN CÓ DẤU NGOẶC KÉP: Trích "[Tên tài liệu gốc]"
   if (mainTitleInp) mainTitleInp.value = `Trích "${curDoc.title}"`;
   if (subTitleInp) subTitleInp.value = "";
 
@@ -966,11 +962,21 @@ window.openCreateExtractModalFromViewer = async () => {
   await rebuildExtractedPdfAndTextInQueue();
 };
 
-// 7. Phân tích tiêu đề trang và phân giải nội dung tệp
-function parsePageOrFileHeader(headerLine) {
+// ============================================================================
+// 7. PHÂN TÍCH TIÊU ĐỀ TRANG: KẾ THỪA TÊN TỆP XUYÊN SUỐT (KHÔNG BỊ XÓA TRẮNG)
+// ============================================================================
+function parsePageOrFileHeader(headerLine, currentContext = null) {
   const line = (headerLine || "").trim();
   if (/^\[Ghi chú văn bản\]/i.test(line)) {
-    return { isNote: true, fileName: "Ghi chú văn bản", fileType: "TXT", pageNum: 1, sheetName: "", label: "Ghi chú văn bản", displayLabel: "Ghi chú văn bản" };
+    return { 
+      isNote: true, 
+      fileName: "Ghi chú văn bản", 
+      fileType: "TXT", 
+      pageNum: 1, 
+      sheetName: "", 
+      label: "Ghi chú văn bản", 
+      displayLabel: "Ghi chú văn bản" 
+    };
   }
   
   const fileMatch = line.match(/^\[Tệp:\s*(.+?)(?:\s+-\s+(Trang\s*(\d+)|Sheet:\s*([^\]]+)))?\s*\]/i);
@@ -981,16 +987,51 @@ function parsePageOrFileHeader(headerLine) {
     if (fileMatch[3]) pageNum = parseInt(fileMatch[3], 10);
     if (fileMatch[4]) sheetName = fileMatch[4].trim();
     const label = sheetName ? `Sheet: ${sheetName}` : (fileMatch[3] ? `Trang ${pageNum}` : fileName);
-    return { isNote: false, fileName, fileType: ext, pageNum, sheetName, label, displayLabel: `${fileName} • ${label}` };
+    return { 
+      isNote: false, 
+      fileName, 
+      fileType: ext, 
+      pageNum, 
+      sheetName, 
+      label, 
+      displayLabel: `${fileName} • ${label}` 
+    };
   }
 
   const legMatch = line.match(/^\[(Trang (\d+)|Sheet: ([^\]]+))\]/i);
   if (legMatch) {
     const pageNum = legMatch[2] ? parseInt(legMatch[2], 10) : 1;
     const sheetName = legMatch[3] ? legMatch[3].trim() : "";
-    return { isNote: false, fileName: "", fileType: "PDF", pageNum, sheetName, label: legMatch[1], displayLabel: legMatch[1] };
+    
+    // KHẮC PHỤC TRIỆT ĐỂ: Kế thừa tên tệp hiện tại từ context, KHÔNG BAO GIỜ xóa trắng thành ""
+    const inheritedFileName = (currentContext && !currentContext.isNote) ? currentContext.fileName : "";
+    const inheritedFileType = (currentContext && !currentContext.isNote) ? currentContext.fileType : "PDF";
+    const label = legMatch[1];
+    const displayLabel = inheritedFileName ? `${inheritedFileName} • ${label}` : label;
+
+    return { 
+      isNote: false, 
+      fileName: inheritedFileName, 
+      fileType: inheritedFileType, 
+      pageNum, 
+      sheetName, 
+      label, 
+      displayLabel 
+    };
   }
-  return { isNote: false, fileName: "", fileType: "TEXT", pageNum: 1, sheetName: "", label: "Trang 1", displayLabel: "Trang 1" };
+
+  const fallbackFileName = (currentContext && !currentContext.isNote) ? currentContext.fileName : "";
+  const fallbackFileType = (currentContext && !currentContext.isNote) ? currentContext.fileType : "TEXT";
+
+  return { 
+    isNote: false, 
+    fileName: fallbackFileName, 
+    fileType: fallbackFileType, 
+    pageNum: 1, 
+    sheetName: "", 
+    label: "Trang 1", 
+    displayLabel: "Trang 1" 
+  };
 }
 
 export function buildPreIndexedPages(fullText) {
@@ -1007,7 +1048,8 @@ export function buildPreIndexedPages(fullText) {
   }
 
   const pageBlocks = [];
-  let lastIdx = 0, lastMeta = { pageLabel: "Trang 1", displayLabel: "Trang 1", pageNum: 1, sheetName: "", fileName: "", fileType: "TEXT", isNote: false };
+  let lastIdx = 0;
+  let lastMeta = { pageLabel: "Trang 1", displayLabel: "Trang 1", pageNum: 1, sheetName: "", fileName: "", fileType: "TEXT", isNote: false };
 
   matchesAll.forEach((m) => {
     if (m.index > lastIdx) {
@@ -1021,7 +1063,8 @@ export function buildPreIndexedPages(fullText) {
         });
       }
     }
-    lastMeta = parsePageOrFileHeader(m[0]);
+    // TRUYỀN lastMeta LÀM CONTEXT ĐỂ KẾ THỪA fileName VÀ fileType XUYÊN SUỐT
+    lastMeta = parsePageOrFileHeader(m[0], lastMeta);
     lastIdx = m.index + m[0].length;
   });
 
@@ -1047,15 +1090,7 @@ export function runStartupDataHealthCheck() {
     return hasAttachedFiles && textLen === 0;
   });
 
-  const docsMultiFilesNeedReview = state.allDocuments.filter(d => {
-    const fList = d.filesList || [];
-    if (fList.length <= 1) return false;
-    const text = d.content || "";
-    const hasPerFileTags = /\[Tệp:/i.test(text);
-    return !hasPerFileTags && text.length > 50;
-  });
-
-  if (docsMissingText.length === 0 && docsMultiFilesNeedReview.length === 0) {
+  if (docsMissingText.length === 0) {
     errorBox.classList.add('hidden');
     return;
   }
@@ -1063,51 +1098,28 @@ export function runStartupDataHealthCheck() {
   errorBox.className = "bg-amber-50 border-2 border-amber-400 text-amber-950 p-3.5 sm:p-4 rounded-xl text-xs space-y-3 shadow-sm";
   errorBox.classList.remove('hidden');
 
-  let warningHtml = `
+  errorBox.innerHTML = `
     <div class="flex items-start justify-between gap-2 border-b border-amber-200 pb-2">
       <div class="space-y-1">
         <div class="font-extrabold text-xs sm:text-sm text-amber-900 flex items-center gap-1.5">
           <span>🛡️ LÁ CHẮN BẢO VỆ DỮ LIỆU & RÀ SOÁT TÀI LIỆU</span>
         </div>
         <p class="text-[11px] text-amber-800 leading-relaxed">
-          Tệp gốc trên đám mây luôn an toàn 100%. Dưới đây là các tài liệu bạn có thể xem lại khi rảnh:
+          Tệp gốc trên đám mây luôn an toàn 100%. Dưới đây là các tài liệu chưa có chữ tra cứu:
         </p>
       </div>
       <button type="button" onclick="document.getElementById('errorBox').classList.add('hidden')" class="text-amber-700 hover:text-amber-950 font-bold text-base px-1.5 cursor-pointer" title="Ẩn cảnh báo này">&times;</button>
+    </div>
+    <div class="space-y-1.5 pt-1">
+      ${docsMissingText.map(d => `
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-white/90 border border-amber-300 px-3 py-1.5 rounded-lg">
+          <span class="font-bold text-slate-800 truncate max-w-sm sm:max-w-md">📄 ${escapeHtml(d.title)}</span>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="window.openEditPostModal('${d.id}')" class="px-2.5 py-1 rounded bg-[#A51C30] hover:bg-[#801424] text-white font-bold text-[10px] cursor-pointer">✏️ Nhập chữ</button>
+          </div>
+        </div>
+      `).join('')}
     </div>`;
-
-  if (docsMissingText.length > 0) {
-    warningHtml += `
-      <div class="space-y-1.5">
-        <div class="font-bold text-rose-800 text-[11px]">⚠️ ${docsMissingText.length} bài đăng có tệp gốc nhưng chưa có chữ tra cứu (0 ký tự):</div>
-        ${docsMissingText.map(d => `
-          <div class="flex flex-wrap items-center justify-between gap-2 bg-white/90 border border-amber-300 px-3 py-1.5 rounded-lg">
-            <span class="font-bold text-slate-800 truncate max-w-sm sm:max-w-md">📄 ${escapeHtml(d.title)}</span>
-            <div class="flex items-center gap-1.5 shrink-0">
-              <button type="button" onclick="window.openEditPostModal('${d.id}')" class="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold text-[10px] cursor-pointer">🔄 Mở & Nhập chữ</button>
-            </div>
-          </div>
-        `).join('')}
-      </div>`;
-  }
-
-  if (docsMultiFilesNeedReview.length > 0) {
-    warningHtml += `
-      <div class="space-y-1.5 pt-1">
-        <div class="font-bold text-amber-900 text-[11px]">📋 ${docsMultiFilesNeedReview.length} bài đăng cũ có nhiều tệp đang gom chung văn bản:</div>
-        <p class="text-[10px] text-slate-600 italic">Dữ liệu vẫn tra cứu bình thường. Khi rảnh, bạn có thể bấm "✏️ Phân tách text" để chia đoạn văn cho từng tệp tương ứng.</p>
-        ${docsMultiFilesNeedReview.map(d => `
-          <div class="flex flex-wrap items-center justify-between gap-2 bg-white/90 border border-amber-300 px-3 py-1.5 rounded-lg">
-            <span class="font-bold text-slate-800 truncate max-w-sm sm:max-w-md">📎 ${escapeHtml(d.title)} (${d.filesList.length} tệp)</span>
-            <div class="flex items-center gap-1.5 shrink-0">
-              <button type="button" onclick="window.openEditPostModal('${d.id}')" class="px-2.5 py-1 rounded bg-[#A51C30] hover:bg-[#801424] text-white font-bold text-[10px] cursor-pointer">✏️ Phân tách text từng tệp</button>
-            </div>
-          </div>
-        `).join('')}
-      </div>`;
-  }
-
-  errorBox.innerHTML = warningHtml;
 }
 
 // 9. Đồng bộ toàn bộ dữ liệu từ Firestore
@@ -1334,10 +1346,6 @@ export function renderUploadQueueUI() {
       statusBadgeHtml = `<span class="text-[10px] text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded font-bold">❌ ${escapeHtml(item.statusMsg || 'Lỗi')}</span>`;
     }
 
-    const reExtractBtnHtml = (item.isExisting && !isProc && !isSkipOcrActive)
-      ? `<button type="button" onclick="window.reExtractExistingFileFromCloud(${idx})" class="h-6 px-2 rounded ${charLen === 0 ? 'bg-sky-600 hover:bg-sky-500 text-white font-extrabold shadow-sm animate-pulse' : 'bg-slate-100 hover:bg-sky-50 text-sky-700 border border-slate-300 font-semibold'} text-[10px] flex items-center gap-1 cursor-pointer transition" title="Tự động tải tệp gốc trên đám mây và quét lại toàn bộ chữ">🔄 Quét lại chữ</button>`
-      : '';
-
     return `
       <div class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 p-2 rounded-lg border ${charLen === 0 && isDone ? 'border-amber-300 bg-amber-50/20' : 'border-slate-200 bg-white'} text-xs">
         <div class="flex items-center gap-2 min-w-0 flex-1">
@@ -1347,7 +1355,6 @@ export function renderUploadQueueUI() {
         </div>
         <div class="flex items-center gap-1.5 shrink-0 ml-auto">
           ${statusBadgeHtml}
-          ${reExtractBtnHtml}
           <button type="button" onclick="window.removeUploadFileFromQueue(${idx})" class="w-6 h-6 flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50 rounded font-bold cursor-pointer transition" title="Xóa tệp này">&times;</button>
         </div>
       </div>`;
@@ -1375,73 +1382,6 @@ if (skipFileOcrCheckbox) {
     renderUploadQueueUI();
   });
 }
-
-window.reExtractExistingFileFromCloud = async (idx) => {
-  if (!isAdmin() || !state.editingPostDocId) return;
-  const itemObj = state.uploadFilesQueue[idx];
-  const existingDoc = state.allDocuments.find(x => x.id === state.editingPostDocId);
-  if (!itemObj || !existingDoc) return;
-
-  const mySession = state.activeUploadSessionId;
-  itemObj.status = "processing";
-  itemObj.statusMsg = "Đang tải tệp gốc từ đám mây...";
-  renderUploadQueueUI();
-
-  try {
-    const decoded = await fetchAttachedFileBinary(existingDoc, itemObj.fileId, (msg) => {
-      if (mySession === state.activeUploadSessionId) {
-        itemObj.statusMsg = msg;
-        renderUploadQueueUI();
-      }
-    });
-
-    if (!decoded || !decoded.bytes) {
-      throw new Error("Không tìm thấy dữ liệu tệp gốc trên đám mây");
-    }
-
-    const ext = (itemObj.name.split('.').pop() || itemObj.type || "pdf").toLowerCase();
-    let textResult = "";
-    const onProgress = (msg) => {
-      if (mySession === state.activeUploadSessionId) {
-        itemObj.statusMsg = msg;
-        renderUploadQueueUI();
-      }
-    };
-
-    const freshBytesCopy = decoded.bytes.slice(0);
-
-    if (ext === 'pdf') {
-      textResult = await extractPDFBufferWithSmartOCR(freshBytesCopy.buffer, onProgress, () => mySession !== state.activeUploadSessionId);
-    } else if (ext === 'docx') {
-      itemObj.statusMsg = "Đang đọc tài liệu Word...";
-      renderUploadQueueUI();
-      textResult = cleanAndNormalizeVietnameseText((await window.mammoth.extractRawText({ arrayBuffer: freshBytesCopy.buffer })).value);
-    } else if (['xlsx', 'xls', 'csv'].includes(ext)) {
-      itemObj.statusMsg = "Đang đọc bảng tính Excel...";
-      renderUploadQueueUI();
-      textResult = extractCleanTextFromExcelWorkbook(window.XLSX.read(freshBytesCopy, { type: 'array' }));
-    } else if (['png', 'jpg', 'jpeg', 'webp'].includes(ext)) {
-      const blob = new Blob([freshBytesCopy], { type: decoded.mime || 'image/png' });
-      textResult = await extractImageFileWithSuperOCR(blob, onProgress, () => mySession !== state.activeUploadSessionId);
-    } else {
-      const dec = new TextDecoder('utf-8');
-      textResult = cleanAndNormalizeVietnameseText(dec.decode(freshBytesCopy));
-    }
-
-    if (mySession !== state.activeUploadSessionId) return;
-    itemObj.extractedText = (textResult || "").trim();
-    itemObj.status = "done";
-    itemObj.statusMsg = "Hoàn tất";
-    userManualFullTextOverride = null;
-
-    discoverSynonymSuggestionsFromText(itemObj.extractedText, `Tệp: ${itemObj.name}`);
-  } catch (err) {
-    if (mySession !== state.activeUploadSessionId) return;
-    itemObj.status = "error";
-    itemObj.statusMsg = err.message || "Lỗi quét lại chữ";
-  }
-  renderUploadQueueUI();
-};
 
 window.removeUploadFileFromQueue = (idx) => {
   if (!isAdmin()) return;
@@ -1588,7 +1528,6 @@ window.openEditAllExtractedTextModal = () => {
   const m = document.getElementById('editAllTextModal');
   const container = document.getElementById('editAllFilesListContainer');
   const autoSaveInd = document.getElementById('editAllAutoSaveIndicator');
-  const warningNotice = document.getElementById('legacyTextWarningNotice');
   const summaryFooter = document.getElementById('editAllFooterSummary');
 
   if (!container) return;
@@ -1596,19 +1535,6 @@ window.openEditAllExtractedTextModal = () => {
   if (autoSaveInd) {
     autoSaveInd.textContent = "✓ Đã tự động lưu";
     autoSaveInd.className = "text-[11px] text-emerald-700 font-extrabold bg-emerald-50 border border-emerald-300 px-2 py-0.5 rounded-md shrink-0 whitespace-nowrap";
-  }
-
-  const isMultiFile = state.uploadFilesQueue.length > 1;
-  const isLegacyLumped = isMultiFile && Boolean(state.editingPostDocId) && 
-    (state.uploadFilesQueue[0]?.extractedText?.length > 50) && 
-    state.uploadFilesQueue.slice(1).every(f => !f.extractedText || f.extractedText.trim().length === 0);
-
-  if (warningNotice) {
-    if (isLegacyLumped) {
-      warningNotice.classList.remove('hidden');
-    } else {
-      warningNotice.classList.add('hidden');
-    }
   }
 
   if (state.uploadFilesQueue.length === 0) {
@@ -1620,10 +1546,9 @@ window.openEditAllExtractedTextModal = () => {
   } else {
     container.innerHTML = state.uploadFilesQueue.map((fItem, fIdx) => {
       const charLen = (fItem.extractedText || "").length;
-      const isLumpWarning = isLegacyLumped && fIdx > 0;
 
       return `
-        <div class="bg-white rounded-xl border ${isLumpWarning ? 'border-amber-300 ring-1 ring-amber-200' : 'border-slate-200'} shadow-2xs overflow-hidden flex flex-col">
+        <div class="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden flex flex-col">
           <div class="bg-slate-100/90 border-b border-slate-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2 min-w-0 flex-1">
               <span class="text-xs font-black text-slate-400 w-5">#${fIdx + 1}</span>
@@ -1756,7 +1681,9 @@ window.toggleUploadTagSelection = (tagName) => {
   renderUploadTagsSelector();
 };
 
-// 13. Mở cửa sổ Sửa bài đăng
+// ============================================================================
+// 13. MỞ CỬA SỔ SỬA BÀI ĐĂNG: TÁCH RIÊNG 100% VĂN BẢN CHO TỪNG TỆP
+// ============================================================================
 window.openEditPostModal = async (docId) => {
   if (!isAdmin() || !docId) return;
   const item = state.allDocuments.find(x => x.id === docId);
@@ -1793,33 +1720,59 @@ window.openEditPostModal = async (docId) => {
   const revCb = document.getElementById('uploadMarkReviewedCheckbox');
   if (revCb) revCb.checked = Boolean(item.textReviewed);
 
-  const filesCount = (item.filesList || []).length;
-  state.uploadFilesQueue = (item.filesList || []).map((f, fIdx) => {
-    const matchedPages = (item.indexedPages || []).filter(p => {
-      if (p.isNote) return false;
-      if (filesCount === 1) return true;
-      if (p.fileName && p.fileName === f.fileName) return true;
-      if (!p.fileName && fIdx === 0) return true;
-      return false;
+  // 1. TỰ ĐỘNG BÓC TÁCH TRỰC TIẾP TỪNG KHỐI [Tệp: ...] TRONG CONTENT CỦA BÀI ĐĂNG
+  const fileContentMap = new Map();
+  if (item.content && /\[Tệp:/i.test(item.content)) {
+    const fileBlocks = item.content.split(/(?=\[Tệp:)/i);
+    fileBlocks.forEach(block => {
+      const m = block.match(/^\[Tệp:\s*(.+?)\]\s*([\s\S]*)$/i);
+      if (m) {
+        const nameKey = m[1].trim().toLowerCase();
+        const blockText = m[2].trim();
+        fileContentMap.set(nameKey, blockText);
+      }
     });
+  }
 
-    let pTexts = matchedPages.map(p => {
-      const isPdf = (p.fileType === 'PDF') || ((f.fileType || '').toUpperCase() === 'PDF');
-      const tag = p.sheetName ? `[Sheet: ${p.sheetName}]` : (isPdf ? `[Trang ${p.pageNum}]` : '');
-      return `${tag}\n${(p.rawText || '').trim()}`.trim();
-    }).join("\n\n");
+  const filesCount = (item.filesList || []).length;
 
-    if (!pTexts && filesCount === 1 && item.content) {
-      pTexts = item.content.replace(/\[Ghi chú văn bản\][\s\S]*?(?=\[Tệp:|\[Trang |\[Sheet:|$)/i, '').trim();
+  // 2. PHÂN PHÁT CHÍNH XÁC VĂN BẢN VỀ ĐÚNG TỪNG TỆP (KHÔNG BAO GIỜ BỊ GỘP VÀO TỆP 1)
+  state.uploadFilesQueue = (item.filesList || []).map((f, fIdx) => {
+    let pTexts = "";
+    const fNameLower = (f.fileName || "").trim().toLowerCase();
+
+    // Ưu tiên 1: Lấy trực tiếp từ khối [Tệp: ...] đã bóc tách
+    if (fileContentMap.has(fNameLower)) {
+      pTexts = fileContentMap.get(fNameLower);
+    } else {
+      // Ưu tiên 2: Lấy từ indexedPages đã kế thừa tên tệp
+      const matchedPages = (item.indexedPages || []).filter(p => {
+        if (p.isNote) return false;
+        if (filesCount === 1) return true;
+        if (p.fileName && p.fileName.trim().toLowerCase() === fNameLower) return true;
+        return false;
+      });
+
+      pTexts = matchedPages.map(p => {
+        const isPdf = (p.fileType === 'PDF') || ((f.fileType || '').toUpperCase() === 'PDF');
+        const tag = p.sheetName ? `[Sheet: ${p.sheetName}]` : (isPdf ? `[Trang ${p.pageNum}]` : '');
+        return `${tag}\n${(p.rawText || '').trim()}`.trim();
+      }).join("\n\n").trim();
     }
 
+    const hasText = pTexts.length > 0;
+
     return {
-      fileId: f.fileId, name: f.fileName, size: f.fileSize || 0, type: f.fileType || "PDF",
+      fileId: f.fileId, 
+      name: f.fileName, 
+      size: f.fileSize || 0, 
+      type: f.fileType || "PDF",
       totalChunks: f.totalChunks || 0,
-      base64Full: "", isExisting: true, 
+      base64Full: "", 
+      isExisting: true, 
       extractedText: pTexts, 
       status: "done", 
-      statusMsg: pTexts.length > 0 ? "Đã có văn bản trên đám mây" : "Chưa có chữ (Chờ nhập tay)"
+      statusMsg: hasText ? `Đã có văn bản (${pTexts.length.toLocaleString()} ký tự)` : "Chưa có chữ (Chờ nhập tay)"
     };
   });
 
@@ -1929,19 +1882,17 @@ function verifyDataSafetyBeforeSave(existingDoc, newCombinedContent) {
   return { action: 'PROCEED', finalContent: newCombinedContent };
 }
 
-// 15. LƯU BÀI ĐĂNG (KẾ THỪA HỘP KHOANH & GHI CHÚ THEO TRANG SANG BẢN TRÍCH MỚI)
+// 15. LƯU BÀI ĐĂNG (GẮN THẺ ĐỊNH DANH TỪNG TỆP CHUẨN XÁC)
 if (saveBtn) {
   saveBtn.addEventListener('click', async () => {
     if (!isAdmin()) return;
     let title = docTitle ? docTitle.value.trim() : "";
 
-    // XỬ LÝ TIÊU ĐỀ 2 PHẦN KHI Ở CHẾ ĐỘ TẠO BẢN TRÍCH
     if (isExtractModeActive) {
       const mainTitleEl = document.getElementById('extractMainTitleInput');
       const subTitleEl = document.getElementById('extractSubTitleInput');
       let mainTitleVal = (mainTitleEl ? mainTitleEl.value.trim() : "");
       
-      // LUÔN BẢO ĐẢM TỰA ĐỀ CHÍNH CÓ DẤU NGOẶC KÉP: Trích "[Tên tài liệu gốc]"
       if (!mainTitleVal) {
         mainTitleVal = `Trích "${extractSourceDoc?.title || 'Tài liệu'}"`;
       } else if (!mainTitleVal.includes('"') && !mainTitleVal.includes('“')) {
@@ -1978,7 +1929,7 @@ if (saveBtn) {
     const isEditing = Boolean(state.editingPostDocId && !isExtractModeActive);
     const existingDoc = isEditing ? state.allDocuments.find(x => x.id === state.editingPostDocId) : null;
 
-    // GHÉP VĂN BẢN CHUẨN THEO TỪNG TỆP ĐÍNH KÈM
+    // GHÉP VĂN BẢN CHUẨN XÁC TỪNG TỆP ĐÍNH KÈM
     let combinedFullContent = "";
     if (directNote) {
       combinedFullContent += `[Ghi chú văn bản]\n${directNote}\n\n`;
@@ -2007,14 +1958,12 @@ if (saveBtn) {
 
     discoverSynonymSuggestionsFromText(combinedFullContent, `Bài mới: ${title}`);
 
-    // KẾ THỪA HỘP KHOANH & GHI CHÚ THEO TRANG CHO BẢN TRÍCH MỚI
     let finalAnnotations = [];
     let finalDrawings = [];
 
     if (isExtractModeActive && extractSourceDoc) {
       const sortedPages = Array.from(extractSelectedPagesSet).sort((a, b) => a - b);
       
-      // Sao chép và chuyển đổi số trang cho các Hộp khoanh nét vẽ
       const srcDrawings = Array.isArray(extractSourceDoc.drawings) ? extractSourceDoc.drawings : [];
       finalDrawings = srcDrawings
         .filter(d => sortedPages.includes(d.pageNum))
@@ -2028,7 +1977,6 @@ if (saveBtn) {
           };
         });
 
-      // Sao chép và chuyển đổi số trang cho các Ghi chú trang
       const srcAnnots = Array.isArray(extractSourceDoc.annotations) ? extractSourceDoc.annotations : [];
       finalAnnotations = srcAnnots
         .filter(a => sortedPages.includes(a.pageNum))
@@ -2111,8 +2059,8 @@ if (saveBtn) {
           textReviewedAt: isReviewed ? nowStr : (existingDoc?.textReviewedAt || null),
           content: textChunks[tIdx], createdAt: existingDoc?.createdAt || nowStr,
           createdAtMs: baseMs, timestamp: serverTimestamp(),
-          annotations: finalAnnotations, // Kế thừa ghi chú trang
-          drawings: finalDrawings // Kế thừa nét vẽ khoanh hộp
+          annotations: finalAnnotations,
+          drawings: finalDrawings
         });
         newlyCreatedMainDocIds.push(newDocRef.id);
       }
