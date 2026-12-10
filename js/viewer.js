@@ -1,11 +1,11 @@
 // ========================================================
 // FILE: js/viewer.js
-// BƯỚC 2: TỰ ĐỘNG BÓC SẠCH WATERMARK KHI MỞ XEM & NÚT LƯU VĨNH VIỄN LÊN ĐÁM MÂY
-// 1. Tự động bóc tách và xóa sạch 100% watermark ngay khi mở tệp PDF lên xem
-// 2. Thêm nút cho Admin: "🧹 Lưu tệp sạch vĩnh viễn lên đám mây" để ghi đè bản sạch
-//    thay thế hoàn toàn bản có watermark trên Firebase
-// 3. Giữ nguyên công thức khóa tọa độ thuần (Pure Relative Scale) chống giật trên điện thoại
-// 4. Giữ nguyên tính năng Xoay 90°, Tìm trong tệp và Ghi nhớ dòng ghi chú chính xác
+// BƯỚC 1: TÁCH BẠCH VĂN BẢN VÀ SỐ TRANG RIÊNG BIỆT CHO TỪNG TỆP ĐÍNH KÈM
+// 1. Khi xem dạng "Văn bản" (Raw Text): Chỉ hiển thị riêng các trang văn bản của tệp đang mở,
+//    không còn bị gộp chung văn bản của các tệp khác
+// 2. Số trang được đánh số độc lập tương ứng với từng tệp (Trang 1, 2... của riêng tệp đó)
+// 3. Hộp đối chiếu văn bản nổi ở góc phải khóa chặt chỉ lấy đúng văn bản của tệp đang chọn
+// 4. Giữ nguyên 100% công thức khóa tọa độ thuần (Pure Relative Scale) không giật trên điện thoại
 // ========================================================
 
 import { 
@@ -119,7 +119,6 @@ window.downloadOrOpenFile = async (docId, mode = 'download', specificFileId = nu
     const decoded = await fetchAttachedFileBinary(item, fileIdToGet);
     if (!decoded) { alert("Không tìm thấy dữ liệu gốc của tệp này."); return; }
     
-    // Nếu tệp đã được bóc sạch watermark, dùng bản sạch để tải về
     const bytesToDownload = currentCleanedPdfBytes || decoded.bytes;
     const blobUrl = URL.createObjectURL(new Blob([bytesToDownload], { type: decoded.mime }));
     
@@ -224,6 +223,7 @@ export function renderViewerAttachedFilesTabs(docItem, activeFileId) {
   }).join('');
 }
 
+// CHUYỂN TỆP ĐÍNH KÈM: TỰ ĐỘNG LÀM MỚI VĂN BẢN ĐỘC LẬP CHO TỆP ĐÓ
 window.switchViewerAttachedFile = async (fileId) => {
   if (!state.activeViewerDoc) return;
   const files = state.activeViewerDoc.filesList || [];
@@ -232,6 +232,10 @@ window.switchViewerAttachedFile = async (fileId) => {
   pdfState.activeViewerFileItem = fileObj;
   currentCleanedPdfBytes = null;
   renderViewerAttachedFilesTabs(state.activeViewerDoc, fileId);
+
+  // Tái thiết lập văn bản hiển thị riêng cho tệp này
+  populateRawTextViewWithPageAnchors(state.activeViewerDoc, pdfState.activeKw1, pdfState.activeKw2);
+  
   await loadAndDisplayViewerFile(fileObj, 1);
 };
 
@@ -254,7 +258,7 @@ window.toggleFloatingNote = (show) => {
   }
 };
 
-// 6. Đồng bộ Hộp văn bản nổi cho bản Scan
+// 6. ĐỒNG BỘ HỘP VĂN BẢN NỔI (CHỈ LẤY VĂN BẢN CỦA ĐÚNG TỆP ĐANG MỞ)
 function syncFloatingNoteBoxForScannedDoc(targetPageNum, isFirstOpen = false) {
   const noteBox = document.getElementById('floatingNoteBox');
   const noteBtn = document.getElementById('floatingNoteBtn');
@@ -274,14 +278,16 @@ function syncFloatingNoteBoxForScannedDoc(targetPageNum, isFirstOpen = false) {
   const pages = currentDoc.indexedPages || [];
   let targetText = "";
 
-  const curPageObj = pages.find(p => p.pageNum === targetPageNum && (!state.activeViewerFileItem || p.fileName === state.activeViewerFileItem.fileName))
-    || pages[targetPageNum - 1]
+  const activeFileName = state.activeViewerFileItem?.fileName || "";
+  const filesCount = (currentDoc.filesList || []).length;
+
+  // Khóa chặt chỉ tìm trang thuộc về đúng tệp đang mở trên màn hình
+  const curPageObj = pages.find(p => !p.isNote && p.pageNum === targetPageNum && (filesCount <= 1 || !p.fileName || p.fileName === activeFileName))
+    || pages.find(p => !p.isNote && p.pageNum === targetPageNum)
     || pages.find(p => p.isNote);
 
   if (curPageObj && curPageObj.rawText && curPageObj.rawText.trim()) {
     targetText = curPageObj.rawText.trim();
-  } else if (currentDoc.content && currentDoc.content.trim()) {
-    targetText = currentDoc.content.trim();
   }
 
   if (!targetText) {
@@ -295,9 +301,10 @@ function syncFloatingNoteBoxForScannedDoc(targetPageNum, isFirstOpen = false) {
 
   const titleSpan = noteBox.querySelector('.border-b span');
   if (titleSpan) {
+    const fileHint = activeFileName ? ` (${escapeHtml(activeFileName)})` : '';
     titleSpan.innerHTML = hasKeywordMatch 
-      ? `<span>🎯 Văn bản nhập tay • Khớp từ khóa tìm kiếm (Trang ${targetPageNum})</span>` 
-      : `<span>📝 Văn bản nhập tay chuẩn hóa (Trang ${targetPageNum})</span>`;
+      ? `<span>🎯 Khớp từ khóa: Trang ${targetPageNum}${fileHint}</span>` 
+      : `<span>📝 Văn bản chuẩn hóa: Trang ${targetPageNum}${fileHint}</span>`;
   }
 
   noteContent.innerHTML = highlightedHtml;
@@ -695,9 +702,7 @@ window.goToPdfPageWithOffset = async (val, scrollRatio = 0.35) => {
   }
 };
 
-// ============================================================================
-// 10.1. TÍNH NĂNG MỚI: LƯU ĐÈ VĨNH VIỄN BẢN PDF ĐÃ BÓC SẠCH WATERMARK LÊN FIREBASE
-// ============================================================================
+// 10.1. LƯU ĐÈ VĨNH VIỄN BẢN SẠCH WATERMARK LÊN FIREBASE
 window.saveCleanPdfPermanentlyToCloud = async () => {
   if (!isAdmin() || !state.activeViewerDoc || !currentCleanedPdfBytes) return;
   const curDoc = state.activeViewerDoc;
@@ -708,10 +713,9 @@ window.saveCleanPdfPermanentlyToCloud = async () => {
 
   const btn = document.getElementById('viewerSaveCleanPdfBtn');
   const origHtml = btn ? btn.innerHTML : "";
-  if (btn) { btn.innerHTML = "⏳ Đang ghi đè đám mây..."; btn.disabled = true; }
+  if (btn) { btn.innerHTML = "⏳ Đang ghi đè..."; btn.disabled = true; }
 
   try {
-    // 1. Chuyển đổi bytes sạch sang Base64
     let binary = "";
     const chunkSize = 0x8000;
     for (let i = 0; i < currentCleanedPdfBytes.length; i += chunkSize) {
@@ -719,20 +723,17 @@ window.saveCleanPdfPermanentlyToCloud = async () => {
     }
     const cleanBase64 = `data:application/pdf;base64,${window.btoa(binary)}`;
 
-    // 2. Chia nhỏ Base64
     const rawChunks = [];
     for (let i = 0; i < cleanBase64.length; i += MAX_BASE64_CHARS) {
       rawChunks.push(cleanBase64.substring(i, i + MAX_BASE64_CHARS));
     }
     const totalChunks = rawChunks.length;
 
-    // 3. Xóa các chunk cũ của tệp này trên Firebase
     const snap = await getDocs(query(fileChunksColRef, where("fileChunkKey", "==", fileChunkKey)));
     for (const chunkDoc of snap.docs) {
       await deleteDoc(doc(db, "tai_lieu_file_chunks", chunkDoc.id));
     }
 
-    // 4. Ghi các chunk mới đã sạch 100% watermark
     for (let cIdx = 0; cIdx < rawChunks.length; cIdx++) {
       await addDoc(fileChunksColRef, {
         docGroupId: gId, fileId, fileChunkKey, chunkIndex: cIdx, totalChunks,
@@ -741,7 +742,6 @@ window.saveCleanPdfPermanentlyToCloud = async () => {
       });
     }
 
-    // Cập nhật RAM Cache
     binaryCache.set(fileChunkKey, { bytes: currentCleanedPdfBytes, mime: "application/pdf" });
 
     if (btn) {
@@ -755,7 +755,98 @@ window.saveCleanPdfPermanentlyToCloud = async () => {
   }
 };
 
-// 11. XỬ LÝ TẢI VÀ DỰNG TÀI LIỆU (TỰ ĐỘNG BÓC SẠCH WATERMARK KHI MỞ)
+// ============================================================================
+// 10.2. NÂNG CẤP ĐỘC QUYỀN: HIỂN THỊ VĂN BẢN TÁCH BIỆT RIÊNG CHO TỪNG TỆP
+// ============================================================================
+export function populateRawTextViewWithPageAnchors(item, kw1, kw2) {
+  const rawTextWrapper = document.getElementById('rawTextWrapper');
+  if (!rawTextWrapper || !item) return;
+
+  const activeFile = state.activeViewerFileItem;
+  const activeFileName = activeFile ? activeFile.fileName : "";
+  const allFiles = item.filesList || [];
+  const hasMultipleFiles = allFiles.length > 1;
+
+  // Lọc riêng các trang văn bản thuộc về đúng tệp đang mở trên màn hình
+  const allIndexedPages = item.indexedPages || [];
+  let fileSpecificPages = [];
+
+  if (hasMultipleFiles && activeFileName) {
+    fileSpecificPages = allIndexedPages.filter(p => !p.isNote && p.fileName && p.fileName === activeFileName);
+    
+    // Nếu chưa gắn thẻ tên file cho tệp này, tìm theo thứ tự tương ứng
+    if (fileSpecificPages.length === 0) {
+      const fIdx = allFiles.findIndex(f => f.fileName === activeFileName);
+      if (fIdx === 0) {
+        fileSpecificPages = allIndexedPages.filter(p => !p.isNote && (!p.fileName || p.fileName === activeFileName));
+      }
+    }
+  } else {
+    fileSpecificPages = allIndexedPages.filter(p => !p.isNote);
+  }
+
+  // Nếu tệp này chưa có văn bản riêng
+  if (fileSpecificPages.length === 0) {
+    const fileNameDisplay = activeFileName || "tệp này";
+    rawTextWrapper.innerHTML = `
+      <div class="bg-white rounded-xl border border-slate-200 p-8 text-center space-y-3 max-w-lg mx-auto my-10 shadow-sm">
+        <div class="text-2xl">📄</div>
+        <h4 class="font-bold text-sm text-slate-800">Chưa có văn bản tra cứu riêng cho "${escapeHtml(fileNameDisplay)}"</h4>
+        <p class="text-xs text-slate-500 leading-relaxed">
+          Tệp gốc vẫn xem được bình thường ở nút <strong>"Trang Gốc"</strong>. Khi rảnh, Quản trị viên có thể bấm <strong>"Sửa bài đăng"</strong> để dán hoặc nhập văn bản riêng cho tệp này.
+        </p>
+      </div>`;
+    return;
+  }
+
+  // Dựng văn bản sạch sẽ, độc lập, đánh số trang Trang 1, Trang 2... của riêng tệp đó
+  let fullHtml = `
+    <div class="bg-slate-100/80 border border-slate-200 rounded-lg px-3.5 py-2 mb-6 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="text-xs font-bold text-[#A51C30]">📄 Đang xem văn bản của tệp:</span>
+        <span class="font-extrabold text-xs text-slate-800 truncate">${escapeHtml(activeFileName || item.title)}</span>
+      </div>
+      <span class="text-[11px] font-bold text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded-full shrink-0">
+        Tổng cộng ${fileSpecificPages.length} trang
+      </span>
+    </div>`;
+
+  fileSpecificPages.forEach((p, idx) => {
+    const pageNumDisplay = p.pageNum || (idx + 1);
+    const tagLabel = p.sheetName ? `Sheet: ${p.sheetName}` : `Trang ${pageNumDisplay}`;
+
+    fullHtml += `
+      <div id="raw-page-${pageNumDisplay}" class="mb-8 pb-6 border-b border-slate-200 last:border-b-0 space-y-2.5">
+        <div class="bg-slate-800 text-amber-300 font-bold px-3 py-1 rounded-md inline-block text-xs shadow-sm">
+          ${escapeHtml(tagLabel)}
+        </div>
+        <div class="text-slate-800 leading-relaxed font-sans text-xs sm:text-sm whitespace-pre-wrap">
+          ${highlightBothKeywordsInPlainText(p.rawText, kw1, kw2, true)}
+        </div>
+      </div>`;
+  });
+
+  rawTextWrapper.innerHTML = fullHtml;
+}
+
+export function scrollToRawPageAnchor(pageNum) {
+  setTimeout(() => {
+    const viewerScrollEl = document.getElementById('viewerScrollContainer');
+    if (viewerScrollEl) viewerScrollEl.style.scrollBehavior = 'auto';
+    const wrapper = document.getElementById('rawTextWrapper');
+    const pageDiv = document.getElementById(`raw-page-${pageNum}`);
+    if (pageDiv) { 
+      const m = pageDiv.querySelector('mark'); 
+      if (m) m.scrollIntoView({ behavior: 'auto', block: 'center' }); 
+      else pageDiv.scrollIntoView({ behavior: 'auto', block: 'start' }); 
+    } else if (wrapper) { 
+      const m = wrapper.querySelector('mark'); 
+      if (m) m.scrollIntoView({ behavior: 'auto', block: 'center' }); 
+    }
+  }, 60);
+}
+
+// 11. Xử lý tải và dựng nội dung tài liệu lên màn hình
 export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
   cleanupContinuousPdfObserver();
   revokeViewerBlobUrls();
@@ -820,6 +911,7 @@ export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
   if (rawTextWrapper) rawTextWrapper.classList.add('hidden'); 
   if (viewerLoading) viewerLoading.classList.remove('hidden');
 
+  // Luôn nạp văn bản riêng biệt cho tệp này
   populateRawTextViewWithPageAnchors(state.activeViewerDoc, pdfState.activeKw1, pdfState.activeKw2);
   renderViewerMatchedPageChips(state.activeViewerDoc, targetPageNum);
 
@@ -847,20 +939,15 @@ export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
     }
 
     if (currentFileType === 'PDF') {
-      if (viewerLoadingText) viewerLoadingText.textContent = `Đang phân tích & bóc sạch Watermark...`;
-      
-      // TỰ ĐỘNG BÓC SẠCH WATERMARK BẰNG PDF-LIB TRƯỚC KHI DỰNG TRANG
       let pdfBytesToRender = decoded.bytes;
       try {
         const cleaned = await removeWatermarkFromPdfBytes(decoded.bytes);
         if (cleaned && cleaned !== decoded.bytes) {
           pdfBytesToRender = cleaned;
           currentCleanedPdfBytes = cleaned;
-          decoded.bytes = cleaned; // Cập nhật luôn RAM cache
+          decoded.bytes = cleaned;
         }
-      } catch (e) {
-        console.warn("Không bóc được watermark, dùng bản gốc:", e);
-      }
+      } catch (e) {}
 
       if (viewerLoadingText) viewerLoadingText.textContent = `Đang dựng trang PDF ${targetPageNum}...`;
       
@@ -1023,33 +1110,6 @@ window.goToMatchedPosition = async (pageNum, targetFileId) => {
   }
   await window.goToPdfPage(pageNum);
 };
-
-export function populateRawTextViewWithPageAnchors(item, kw1, kw2) {
-  const rawTextWrapper = document.getElementById('rawTextWrapper');
-  if (!rawTextWrapper || !item) return;
-  let fullHtml = "";
-  (item.indexedPages || []).forEach(p => {
-    const tagLabel = p.displayLabel || p.pageLabel;
-    fullHtml += `<div id="raw-page-${p.pageNum}" class="mb-8 pb-6 border-b border-slate-200 last:border-b-0"><div class="bg-slate-800 text-amber-300 font-bold px-3 py-1 rounded-md mb-3 inline-block text-xs shadow-sm">${escapeHtml(tagLabel)}</div><div class="text-slate-800 leading-relaxed">${highlightBothKeywordsInPlainText(p.rawText, kw1, kw2, true)}</div></div>`;
-  });
-  rawTextWrapper.innerHTML = fullHtml;
-}
-
-export function scrollToRawPageAnchor(pageNum) {
-  setTimeout(() => {
-    const viewerScrollEl = document.getElementById('viewerScrollContainer');
-    if (viewerScrollEl) viewerScrollEl.style.scrollBehavior = 'auto';
-    const wrapper = document.getElementById('rawTextWrapper'), pageDiv = document.getElementById(`raw-page-${pageNum}`);
-    if (pageDiv) { 
-      const m = pageDiv.querySelector('mark'); 
-      if (m) m.scrollIntoView({ behavior: 'auto', block: 'center' }); 
-      else pageDiv.scrollIntoView({ behavior: 'auto', block: 'start' }); 
-    } else if (wrapper) { 
-      const m = wrapper.querySelector('mark'); 
-      if (m) m.scrollIntoView({ behavior: 'auto', block: 'center' }); 
-    }
-  }, 60);
-}
 
 // 13. Chuyển trang PDF
 window.goToPdfPage = async (val) => {
