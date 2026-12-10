@@ -1,10 +1,11 @@
 // ========================================================
 // FILE: js/search.js
-// BƯỚC 2B: SẮP XẾP HÀNG THẺ NGANG CHUẨN XÁC THEO YÊU CẦU:
-// "Tất cả thẻ" ➔ "PHM" ➔ "Bản trích" ➔ Toàn bộ các thẻ còn lại xếp A-Z
-// 1. Luôn ghim cố định: "Tất cả thẻ", "PHM" và "Bản trích" ở những vị trí đầu tiên
-// 2. Tự động sắp xếp toàn bộ thẻ còn lại theo Bảng chữ cái tiếng Việt (A - Z)
-// 3. Giữ nguyên bộ lọc Đa Thẻ 1 chạm, trích đoạn thông minh và lưu lịch sử chuẩn xác
+// BƯỚC 2: HIỂN THỊ CHÍNH XÁC TÊN TỆP VÀ SỐ TRANG TRONG KẾT QUẢ TÌM KIẾM
+// 1. Kết quả tra cứu ghi rõ ràng: Khớp tại tệp PDF nào và ở trang số mấy
+//    (Ví dụ: "PRVN_CSA_Annex 1... • Trang 3" thay vì ghi chung chung "Trang 3")
+// 2. Tự động đánh số thứ tự tệp (#1, #2, #3...) và gắn nhãn nổi bật [Khớp Trang X]
+// 3. Bấm vào tệp khớp nào sẽ tự động mở đúng tệp đó và nhảy thẳng tới trang khớp
+// 4. Giữ nguyên 100% thứ tự thẻ: "Tất cả thẻ" ➔ "PHM" ➔ "Bản trích" ➔ các thẻ còn lại A-Z
 // ========================================================
 
 import { 
@@ -58,7 +59,6 @@ export function renderTagFilterPills() {
     else btnCreateTagMain.classList.add('hidden');
   }
 
-  // 1. Nút "Tất cả thẻ" luôn đứng đầu tiên
   const isAll = isTagSelected("ALL");
   if (btnAll) {
     btnAll.className = isAll 
@@ -66,7 +66,6 @@ export function renderTagFilterPills() {
       : "tag-pill-btn px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 border border-slate-200 transition cursor-pointer";
   }
 
-  // 2. Quy tắc sắp xếp: Ghim "PHM" và "Bản trích" đứng ngay sau "Tất cả thẻ"
   const pinnedTopTags = ["PHM", "Bản trích"];
   const allCustomTags = state.customTags || [];
 
@@ -76,7 +75,6 @@ export function renderTagFilterPills() {
     pinnedList.push(found || pName);
   });
 
-  // Lọc tất cả các thẻ còn lại (bỏ qua các thẻ đã ghim và thẻ mặc định)
   const otherTags = allCustomTags.filter(t => {
     if (!t) return false;
     const cleanT = t.trim();
@@ -84,10 +82,8 @@ export function renderTagFilterPills() {
     return !pinnedTopTags.some(p => p.toLowerCase() === cleanT.toLowerCase());
   });
 
-  // Tự động sắp xếp toàn bộ thẻ còn lại theo Bảng chữ cái A -> Z
   otherTags.sort((a, b) => a.localeCompare(b, 'vi', { sensitivity: 'base' }));
 
-  // Danh sách thẻ ngang hiển thị chính thức
   const displayTagsList = [...pinnedList, ...otherTags];
 
   container.innerHTML = displayTagsList.map(tag => {
@@ -365,16 +361,28 @@ window.saveCurrentSearchInputsToHistory = () => {
   if (s2 && s2.value.trim()) saveSearchTermToHistory(2, s2.value);
 };
 
-// 7. Định dạng nhãn vị trí trang ngắn gọn
-export function formatProximityBadgeLabel(bestMatch) {
+// ============================================================================
+// 7. ĐỊNH DẠNG NHÃN VỊ TRÍ TRANG: GHI RÕ TÊN TỆP VÀ SỐ TRANG CỤ THỂ
+// ============================================================================
+export function formatProximityBadgeLabel(bestMatch, docItem = null) {
   if (!bestMatch) return `Trang 1`;
   const pageObj = bestMatch.pageObj;
-  if (pageObj?.sheetName) return `Sheet: ${pageObj.sheetName}`;
-  if (pageObj?.isNote) return `Ghi chú`;
-  if (bestMatch.isCrossPage) {
-    return `Trang ${bestMatch.pageNum}-${bestMatch.crossNextPage || (bestMatch.pageNum + 1)}`;
+  const fileName = pageObj?.fileName || "";
+  const filesList = docItem?.filesList || [];
+  const hasMultipleFiles = filesList.length > 1;
+
+  let pageStr = `Trang ${bestMatch.pageNum || 1}`;
+  if (pageObj?.sheetName) pageStr = `Sheet: ${pageObj.sheetName}`;
+  else if (pageObj?.isNote) pageStr = `Ghi chú`;
+  else if (bestMatch.isCrossPage) {
+    pageStr = `Trang ${bestMatch.pageNum}-${bestMatch.crossNextPage || (bestMatch.pageNum + 1)}`;
   }
-  return `Trang ${bestMatch.pageNum || 1}`;
+
+  // Nếu bài đăng có nhiều tệp, ghi rõ ràng: [Tên tệp • Trang X]
+  if (hasMultipleFiles && fileName) {
+    return `${fileName} • ${pageStr}`;
+  }
+  return pageStr;
 }
 
 // 8. Tìm ranh giới câu trọn vẹn
@@ -664,7 +672,9 @@ export function performSearch() {
 
 window.performSearch = performSearch;
 
-// 11. Thẻ kết quả tối giản chuẩn Harvard
+// ============================================================================
+// 11. THẺ KẾT QUẢ TỐI GIẢN CHUẨN HARVARD: CHỈ RÕ TÊN TỆP VÀ SỐ TRANG CỤ THỂ
+// ============================================================================
 export function renderCompactDocRowHtml(itemObj, rankIdx) {
   const { doc: d, isFuzzyCard, bestMatch } = itemObj;
   const bestPageNum = bestMatch ? bestMatch.pageNum : 1;
@@ -677,7 +687,9 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
   const kw2Val = searchInput2 ? searchInput2.value.trim() : "";
 
   const snippetHtml = buildProximitySnippetHtml(bestMatch, kw1Val, kw2Val);
-  const pageLabel = formatProximityBadgeLabel(bestMatch);
+  
+  // TỰ ĐỘNG GẮN TÊN TỆP CỤ THỂ VÀO NHÃN TRANG
+  const pageLabel = formatProximityBadgeLabel(bestMatch, d);
 
   const cardBorderAccent = isFuzzyCard 
     ? 'border-purple-200 hover:border-purple-300 bg-white' 
@@ -685,6 +697,7 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
 
   const targetFileObj = (d.filesList || []).find(f => f.fileName === bestMatch?.pageObj?.fileName) || (d.filesList ? d.filesList[0] : null);
   const targetFileId = targetFileObj ? targetFileObj.fileId : '';
+  const targetFileName = targetFileObj ? targetFileObj.fileName : '';
 
   const docTags = [
     ...(Array.isArray(d.tags) ? d.tags : []),
@@ -708,22 +721,24 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
       </div>`;
   }
 
+  // DANH SÁCH TỆP ĐÍNH KÈM: ĐÁNH SỐ THỨ TỰ #1, #2, #3... VÀ BÁO CHÍNH XÁC TỆP NÀO KHỚP TRANG MẤY
   const filesList = d.filesList || [];
   let attachedFilesListHtml = "";
   if (filesList.length > 0) {
     attachedFilesListHtml = `
       <div class="flex items-center gap-1.5 flex-wrap pt-0.5">
         <span class="text-[11px] font-medium text-slate-400 shrink-0">Tệp:</span>
-        ${filesList.map(f => {
+        ${filesList.map((f, fIdx) => {
           const isMatchedFile = f.fileName === bestMatch?.pageObj?.fileName;
           const fCls = isMatchedFile 
-            ? 'bg-rose-50 border-[#A51C30]/40 text-[#A51C30] font-bold' 
+            ? 'bg-rose-50 border-[#A51C30]/50 text-[#A51C30] font-bold shadow-2xs ring-1 ring-rose-200' 
             : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-600 font-medium';
+          
           return `
-            <button type="button" onclick="event.stopPropagation(); window.saveCurrentSearchInputsToHistory(); if(window.openOriginalAtPage) window.openOriginalAtPage('${d.id}', 1, '${f.fileId}')" class="h-6 px-2 rounded border text-[11px] flex items-center gap-1 transition cursor-pointer ${fCls}" title="Mở tệp ${escapeHtml(f.fileName)}">
+            <button type="button" onclick="event.stopPropagation(); window.saveCurrentSearchInputsToHistory(); if(window.openOriginalAtPage) window.openOriginalAtPage('${d.id}', ${isMatchedFile ? bestPageNum : 1}, '${f.fileId}')" class="h-6 px-2 rounded border text-[11px] flex items-center gap-1.5 transition cursor-pointer ${fCls}" title="Mở tệp #${fIdx + 1}: ${escapeHtml(f.fileName)}">
               ${getFileBadgeMini(f.fileType)}
-              <span class="truncate max-w-[140px] sm:max-w-[200px]">${escapeHtml(f.fileName)}</span>
-              ${isMatchedFile ? `<span class="text-[9px] bg-[#A51C30] text-white px-1 rounded font-bold">Khớp</span>` : ''}
+              <span class="truncate max-w-[150px] sm:max-w-[240px]">#${fIdx + 1}: ${escapeHtml(f.fileName)}</span>
+              ${isMatchedFile ? `<span class="text-[9px] bg-[#A51C30] text-white px-1.5 py-0.2 rounded font-bold whitespace-nowrap">Khớp Trang ${bestPageNum}</span>` : ''}
             </button>`;
         }).join('')}
       </div>`;
@@ -743,9 +758,20 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
           <span class="text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 px-2.5 py-1 rounded-md transition shadow-2xs">${escapeHtml(pageLabel)}</span>
         </div>
       </div>
+
       ${attachedFilesListHtml}
       ${noteBoxHtml}
-      ${snippetHtml ? `<div class="text-xs text-slate-700 bg-slate-50 border-l-3 border-[#A51C30] border-t border-r border-b border-slate-200/80 rounded-r-lg px-3.5 py-2.5 leading-relaxed line-clamp-3 sm:line-clamp-4 font-normal">${snippetHtml}</div>` : ''}
+
+      ${snippetHtml ? `
+        <div class="text-xs text-slate-700 bg-slate-50 border-l-3 border-[#A51C30] border-t border-r border-b border-slate-200/80 rounded-r-lg px-3.5 py-2.5 leading-relaxed space-y-1">
+          ${(filesList.length > 1 && targetFileName) ? `
+            <div class="flex items-center gap-1 text-[11px] font-bold text-[#A51C30]">
+              <span>📍 Khớp tại: 📄 ${escapeHtml(targetFileName)} • Trang ${bestPageNum}</span>
+            </div>
+          ` : ''}
+          <div class="line-clamp-3 sm:line-clamp-4 font-normal text-slate-800">${snippetHtml}</div>
+        </div>
+      ` : ''}
     </div>`;
 }
 
@@ -794,6 +820,6 @@ if (sInp2) {
   });
 }
 
-// Khởi tạo hiển thị thẻ và nạp lịch sử đã làm sạch
+// Khởi tạo hiển thị thẻ và nạp lịch sử
 renderTagFilterPills();
 renderSearchHistoryDatalists();
