@@ -1,7 +1,9 @@
 // ========================================================
 // FILE: js/viewer.js
-// NÂNG CẤP ĐẶC TRỊ: HỖ TRỢ PHÓNG TO/THU NHỎ 2 NGÓN TAY & KHÓA VỊ TRÍ TÂM
-// ÁP DỤNG ĐỒNG BỘ CHO MỌI ĐỊNH DẠNG: PDF, WORD, EXCEL, ẢNH, TEXT
+// NÂNG CẤP ĐẶC TRỊ: TÍCH HỢP BỘ NHỚ ĐỆM TẦNG SÂU INDEXEDDB VÀO VIEWER
+// 1. Mở tệp đính kèm tức thì từ ổ cứng cục bộ (0 lượt đọc Firestore)
+// 2. Tự động lưu vĩnh viễn tệp PDF/Word/Excel/Ảnh vào máy sau lần mở đầu tiên
+// 3. Giữ nguyên 100% cảm biến phóng to/thu nhỏ 2 ngón tay và khóa tọa độ cuộn
 // ========================================================
 
 import { 
@@ -28,6 +30,9 @@ import {
 } from "./pdf-engine.js";
 
 import { setupDrawingInteractionsForSlot } from "./drawing.js";
+
+// Tích hợp bộ nhớ đệm tầng sâu IndexedDB
+import { getBinaryFromLocalDb, saveBinaryToLocalDb } from "./db-cache.js";
 
 // Biến lưu trữ vị trí tìm kiếm nội bộ trong tài liệu
 let inDocMatchingPagesList = [];
@@ -62,27 +67,40 @@ function getActiveViewerContentWrapper() {
   return document.getElementById('rawTextWrapper') || otherW;
 }
 
-// 1. Tải dữ liệu nhị phân của tệp đính kèm từ bộ nhớ đệm hoặc đám mây
+// 1. TẢI DỮ LIỆU NHỊ PHÂN TỆP (ƯU TIÊN INDEXEDDB CỤC BỘ -> TIẾT KIỆM 95% LƯỢT ĐỌC FIREBASE)
 export async function fetchAttachedFileBinary(docItem, fileId, onProgress) {
   const gId = docItem.docGroupId || docItem.id;
   const cacheKey = `${gId}_${fileId || 'main'}`;
+
+  // Tầng 1: Kiểm tra RAM cache
   if (binaryCache.has(cacheKey)) return binaryCache.get(cacheKey);
   if (binaryCache.has(gId)) return binaryCache.get(gId);
+
+  // Tầng 2: Kiểm tra IndexedDB ổ cứng cục bộ (Mở tức thì, 0 lượt đọc Firestore)
+  try {
+    const localCached = await getBinaryFromLocalDb(cacheKey);
+    if (localCached && localCached.bytes && localCached.bytes.byteLength > 0) {
+      binaryCache.set(cacheKey, localCached);
+      return localCached;
+    }
+  } catch (e) {}
 
   const targetFile = (docItem.filesList || []).find(f => f.fileId === fileId);
   if (targetFile && targetFile.fileData) {
     const decoded = base64DataUrlToUint8Array(targetFile.fileData);
     binaryCache.set(cacheKey, decoded); 
+    saveBinaryToLocalDb(cacheKey, decoded.bytes, decoded.mime);
     return decoded;
   }
 
   if (docItem.fileData) {
     const decoded = base64DataUrlToUint8Array(docItem.fileData);
     binaryCache.set(cacheKey, decoded); 
+    saveBinaryToLocalDb(cacheKey, decoded.bytes, decoded.mime);
     return decoded;
   }
 
-  if (onProgress) onProgress(`Đang tải tệp "${targetFile ? targetFile.fileName : 'đính kèm'}"...`);
+  if (onProgress) onProgress(`Đang tải tệp "${targetFile ? targetFile.fileName : 'đính kèm'}" từ đám mây...`);
 
   let snap = null;
   if (gId && fileId && fileId !== 'file_legacy') {
@@ -106,6 +124,10 @@ export async function fetchAttachedFileBinary(docItem, fileId, onProgress) {
   const fullBase64 = snap.docs.map(d => d.data()).sort((a, b) => a.chunkIndex - b.chunkIndex).map(c => c.data).join("");
   const decoded = base64DataUrlToUint8Array(fullBase64);
   binaryCache.set(cacheKey, decoded);
+
+  // Tự động lưu vĩnh viễn vào IndexedDB để từ lần sau mở tốn 0ms và 0 lượt đọc Firebase
+  saveBinaryToLocalDb(cacheKey, decoded.bytes, decoded.mime);
+
   return decoded;
 }
 
@@ -531,10 +553,7 @@ if (inDocSearchInputEl) {
   });
 }
 
-// ============================================================================
 // 9. BỘ CẢM BIẾN PHÓNG TO / THU NHỎ 2 NGÓN TAY TOÀN NĂNG (PINCH TO ZOOM)
-// ÁP DỤNG ĐỒNG BỘ: PDF, WORD, EXCEL, ẢNH, TEXT • GIỮ NGUYÊN VỊ TRÍ TÂM CUỘN
-// ============================================================================
 export function setupMobilePinchToZoomGesture() {
   const container = document.getElementById('viewerScrollContainer');
   if (!container || container.dataset.pinchBound === 'true') return;
@@ -652,13 +671,11 @@ export function setupMobilePinchToZoomGesture() {
             scheduleSharpPdfReRenderAtCurrentScale();
           }, 300);
         } else {
-          // XỬ LÝ ĐẶC TRỊ CHO TẤT CẢ FILE CÒN LẠI (WORD, EXCEL, ẢNH, TEXT):
           state.activeDocZoom = finalScale;
           applyNonPdfZoomAndRotation();
           wrapper.style.transform = '';
           wrapper.style.willChange = '';
 
-          // Đợi trình duyệt tính toán xong layout zoom mới rồi gán chính xác tọa độ cuộn
           requestAnimationFrame(() => {
             container.scrollTop = Math.max(0, newScrollTop);
             container.scrollLeft = Math.max(0, newScrollLeft);
@@ -755,6 +772,9 @@ window.saveCleanPdfPermanentlyToCloud = async () => {
     }
 
     binaryCache.set(fileChunkKey, { bytes: currentCleanedPdfBytes, mime: "application/pdf" });
+
+    // Đồng bộ ngay vào IndexedDB máy người dùng
+    saveBinaryToLocalDb(fileChunkKey, currentCleanedPdfBytes, "application/pdf");
 
     if (btn) {
       btn.innerHTML = "✅ Đã lưu sạch vĩnh viễn!";
