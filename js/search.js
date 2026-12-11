@@ -1,6 +1,6 @@
 // ========================================================
 // FILE: js/search.js
-// BƯỚC 2: HIỂN THỊ CHÍNH XÁC TÊN TỆP VÀ SỐ TRANG TRONG KẾT QUẢ TÌM KIẾM
+// HIỂN THỊ CHÍNH XÁC TÊN TỆP VÀ SỐ TRANG TRONG KẾT QUẢ TÌM KIẾM
 // 1. Kết quả tra cứu ghi rõ ràng: Khớp tại tệp PDF nào và ở trang số mấy
 //    (Ví dụ: "PRVN_CSA_Annex 1... • Trang 3" thay vì ghi chung chung "Trang 3")
 // 2. Tự động đánh số thứ tự tệp (#1, #2, #3...) và gắn nhãn nổi bật [Khớp Trang X]
