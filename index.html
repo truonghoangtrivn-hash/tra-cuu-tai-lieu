@@ -77,11 +77,6 @@
         <span id="userRoleBadge" class="inline-flex items-center text-[11px] sm:text-xs bg-slate-900/80 text-amber-300 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full font-bold border border-slate-700">👤 User</span>
         <button type="button" id="reloadBtn" class="h-8 sm:h-9 px-2.5 sm:px-3 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] sm:text-xs font-semibold transition flex items-center gap-1 cursor-pointer">Làm mới</button>
         
-        <!-- NÚT MỚI: CẤU HÌNH KHÓA GEMINI AI CHO ADMIN -->
-        <button type="button" id="headerGeminiConfigBtn" onclick="window.openGeminiConfigModal()" class="hidden h-8 sm:h-9 px-2.5 sm:px-3 rounded-lg bg-slate-800/80 hover:bg-sky-700 text-slate-200 hover:text-white border border-slate-700 text-[11px] sm:text-xs font-semibold transition items-center gap-1.5 cursor-pointer" title="Cấu hình mã khóa Google Gemini AI">
-          <span>🤖 <span class="hidden sm:inline">Khóa</span> Gemini</span>
-        </button>
-
         <button type="button" id="headerSynonymsBtn" onclick="window.openSynonymsModal()" class="hidden h-8 sm:h-9 px-2.5 sm:px-3 rounded-lg bg-slate-800/80 hover:bg-[#801424] text-slate-200 hover:text-white border border-slate-700 text-[11px] sm:text-xs font-semibold transition items-center gap-1.5 cursor-pointer" title="Quản lý & duyệt gợi ý từ điển đồng nghĩa">
           <span>📖 <span class="hidden sm:inline">Từ điển</span> đồng nghĩa</span>
           <span id="pendingSynonymsBadge" class="hidden bg-amber-400 text-slate-950 font-extrabold px-1.5 py-0.2 rounded-full text-[10px] shadow-xs">0</span>
@@ -135,63 +130,11 @@
 
     <!-- CỘT TRA CỨU NGHIỆP VỤ -->
     <section class="lg:col-span-8 xl:col-span-9 space-y-4 sm:space-y-5 order-1 lg:order-2">
-      
-      <!-- KHUNG TRỢ LÝ AI GOOGLE GEMINI THÔNG MINH (TÌM KIẾM NGỮ NGHĨA & HỎI ĐÁP NGHIỆP VỤ) -->
-      <div id="geminiAssistantCard" class="bg-gradient-to-r from-slate-900 via-slate-900 to-[#580E1B] text-white p-4 sm:p-5 rounded-2xl shadow-xl border border-rose-900/60 space-y-3.5">
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2.5">
-          <div class="flex items-center gap-2">
-            <div class="w-7 h-7 rounded-lg bg-gradient-to-tr from-sky-500 to-rose-500 flex items-center justify-center font-black text-white text-xs shadow">
-              ✨
-            </div>
-            <div>
-              <h2 class="text-xs sm:text-sm font-extrabold tracking-tight text-white flex items-center gap-1.5 uppercase">
-                <span>TRỢ LÝ NGHIỆP VỤ BAY AI GEMINI</span>
-                <span class="bg-sky-500/20 text-sky-300 border border-sky-400/40 text-[9px] px-2 py-0.2 rounded-full font-bold">1.5 Flash • Miễn phí</span>
-              </h2>
-              <p class="text-[10px] sm:text-[11px] text-slate-300">Hỏi đáp bằng câu nói tự nhiên • Tự động đối chiếu quy định GOM, PHM, IFE & chỉ rõ số trang căn cứ</p>
-            </div>
-          </div>
-          <button type="button" onclick="window.clearGeminiAnswer()" id="btnClearGemini" class="hidden text-[10px] text-slate-400 hover:text-rose-300 underline cursor-pointer">Xóa câu trả lời</button>
-        </div>
-
-        <!-- Ô NHẬP CÂU HỎI TỰ NHIÊN -->
-        <div class="flex flex-col sm:flex-row items-stretch gap-2">
-          <div class="relative flex-1">
-            <input type="text" id="geminiQueryInput" placeholder="Nhập câu hỏi nghiệp vụ (vd: Khách VIP bị hỏng ghế giải quyết thế nào?)..." class="w-full bg-slate-950/80 border border-slate-700/80 focus:border-rose-400 focus:ring-2 focus:ring-rose-500/20 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-slate-100 placeholder:text-slate-500 outline-none transition">
-          </div>
-          <button type="button" id="btnAskGemini" onclick="window.askGeminiAssistant()" class="h-10 sm:h-auto px-5 rounded-xl bg-gradient-to-r from-[#A51C30] to-[#C92A42] hover:from-[#801424] hover:to-[#A51C30] active:scale-95 text-white font-extrabold text-xs shadow-md transition flex items-center justify-center gap-1.5 shrink-0 cursor-pointer">
-            <span>✨ Hỏi Trợ lý AI</span>
-          </button>
-        </div>
-
-        <!-- GỢI Ý CÂU HỎI 1 CHẠM -->
-        <div class="flex items-center gap-1.5 overflow-x-auto py-0.5 text-[10px] text-slate-300">
-          <span class="text-slate-400 font-bold shrink-0">💡 Gợi ý nhanh:</span>
-          <button type="button" onclick="window.quickAskGemini('Khách VIP bị hỏng ghế giải quyết thế nào và mức bồi thường EMD?')" class="px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 hover:border-slate-500 shrink-0 cursor-pointer transition">Hỏng ghế khách VIP</button>
-          <button type="button" onclick="window.quickAskGemini('Quy định hành lý miễn cước và hành lý xách tay?')" class="px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 hover:border-slate-500 shrink-0 cursor-pointer transition">Hành lý miễn cước</button>
-          <button type="button" onclick="window.quickAskGemini('Trẻ em đi một mình (UM) cần những thủ tục gì?')" class="px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 hover:border-slate-500 shrink-0 cursor-pointer transition">Trẻ em đi một mình UM</button>
-          <button type="button" onclick="window.quickAskGemini('Hành khách bị từ chối nhập cảnh (INAD/DEPO) xử lý ra sao?')" class="px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 hover:border-slate-500 shrink-0 cursor-pointer transition">Khách INAD / DEPO</button>
-        </div>
-
-        <!-- KHUNG KẾT QUẢ TRẢ LỜI CỦA GEMINI AI (ẨN MẶC ĐỊNH) -->
-        <div id="geminiAnswerBox" class="hidden bg-slate-950/95 border border-rose-900/50 rounded-xl p-3.5 sm:p-4 space-y-2.5 animate-fade-in shadow-inner">
-          <div class="flex items-center justify-between text-xs font-bold text-amber-300 border-b border-slate-800 pb-1.5">
-            <span class="flex items-center gap-1.5">
-              <span>🤖 Trả lời căn cứ theo tài liệu nghiệp vụ bay:</span>
-            </span>
-            <span id="geminiConfidenceBadge" class="text-[10px] text-emerald-400 bg-emerald-950/60 border border-emerald-800 px-2 py-0.2 rounded">Trích xuất chính xác</span>
-          </div>
-          <div id="geminiAnswerContent" class="text-xs sm:text-sm text-slate-100 leading-relaxed space-y-2 whitespace-pre-wrap font-sans"></div>
-          <div id="geminiCitationsList" class="flex items-center gap-1.5 flex-wrap pt-2 border-t border-slate-800/80"></div>
-        </div>
-      </div>
-
-      <!-- BÀN TRA CỨU TỪ KHÓA TRUYỀN THỐNG -->
       <div class="harvard-search-card p-4 sm:p-5 rounded-xl space-y-3.5">
         <div class="flex flex-wrap justify-between items-center gap-2 border-b border-slate-100 pb-3">
           <h2 class="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight uppercase flex items-center gap-2">
             <span class="text-[#A51C30]">🔍</span>
-            <span>TRA CỨU TỪ KHÓA KẾT HỢP</span>
+            <span>TRA CỨU NGHIỆP VỤ</span>
           </h2>
           <p id="activeFolderHeading" class="hidden"></p>
           <div class="flex items-center gap-2 flex-wrap">
@@ -243,46 +186,7 @@
     </section>
   </main>
 
-  <!-- MODAL: CẤU HÌNH KHÓA GOOGLE GEMINI AI (DÀNH RIÊNG CHO ADMIN) -->
-  <div id="geminiConfigModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-[3px] hidden items-center justify-center p-3 sm:p-4 z-50">
-    <div class="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4">
-      <div class="flex justify-between items-center border-b border-slate-100 pb-3">
-        <div class="flex items-center gap-2">
-          <span class="text-lg">🤖</span>
-          <h3 class="font-extrabold text-sm sm:text-base text-slate-900">Cấu hình Khóa Google Gemini AI</h3>
-        </div>
-        <button type="button" onclick="window.closeGeminiConfigModal()" class="text-slate-400 hover:text-slate-700 text-xl font-bold cursor-pointer">&times;</button>
-      </div>
-
-      <div class="space-y-2.5 text-xs text-slate-600">
-        <p class="leading-relaxed">
-          Mã khóa API sẽ được **lưu an toàn trên Firebase của riêng bạn**. Tất cả người dùng trong hệ thống đều sẽ sử dụng được Trợ lý AI trên cả máy tính và điện thoại.
-        </p>
-
-        <div>
-          <label class="block text-xs font-bold text-slate-800 mb-1">Mã khóa API Key (bắt đầu bằng AQ... hoặc AIzaSy...):</label>
-          <input type="text" id="geminiApiKeyInput" placeholder="Dán mã khóa Gemini của bạn vào đây..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono text-slate-800 focus:outline-none focus:border-[#A51C30] focus:ring-1 focus:ring-rose-200">
-        </div>
-
-        <div class="flex items-center justify-between text-[11px] pt-1">
-          <span id="geminiKeyStatusBadge" class="font-bold text-slate-500">Trạng thái: Chưa cấu hình</span>
-          <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener" class="text-sky-600 hover:underline font-bold">Lấy mã khóa miễn phí tại đây ↗</a>
-        </div>
-      </div>
-
-      <div class="flex justify-between items-center pt-2 border-t border-slate-100">
-        <button type="button" onclick="window.testGeminiApiKeyConnection()" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer transition">
-          ⚡ Kiểm tra kết nối
-        </button>
-        <div class="flex gap-2">
-          <button type="button" onclick="window.closeGeminiConfigModal()" class="h-9 px-4 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-semibold cursor-pointer">Đóng</button>
-          <button type="button" onclick="window.saveGeminiApiKeySubmit()" id="btnSaveGeminiKey" class="h-9 px-4 rounded-lg bg-[#A51C30] hover:bg-[#801424] text-white text-xs font-bold shadow-sm cursor-pointer">Lưu mã khóa</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL: QUẢN LÝ TỪ ĐIỂN ĐỒNG NGHĨA -->
+  <!-- MODAL: QUẢN LÝ TỪ ĐIỂN ĐỒNG NGHĨA & DUYỆT GỢI Ý TỰ ĐỘNG (DÀNH RIÊNG CHO ADMIN) -->
   <div id="synonymsModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-[3px] hidden items-center justify-center p-2.5 sm:p-4 z-50">
     <div class="bg-white rounded-2xl max-w-4xl w-full max-h-[94vh] flex flex-col shadow-2xl overflow-hidden border border-slate-200">
       
@@ -303,7 +207,7 @@
               <span class="text-xs font-extrabold text-amber-950">✨ Gợi ý từ đồng nghĩa phát hiện tự động (Chờ Admin duyệt)</span>
               <span id="modalPendingSynonymsCount" class="bg-amber-400 text-slate-950 font-extrabold px-2 py-0.5 rounded-full text-[10px]">0</span>
             </div>
-            <button type="button" onclick="window.scanAllDocsForSynonymSuggestions(true)" class="h-7 px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[11px] shadow-2xs transition cursor-pointer flex items-center gap-1" title="Quét toàn bộ tài liệu đã đăng và lịch sử tra cứu">
+            <button type="button" onclick="window.scanAllDocsForSynonymSuggestions(true)" class="h-7 px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[11px] shadow-2xs transition cursor-pointer flex items-center gap-1" title="Quét toàn bộ tài liệu đã đăng và lịch sử tra cứu để tìm các cặp từ đồng nghĩa mới">
               <span>🔍 Quét tìm gợi ý mới từ tài liệu</span>
             </button>
           </div>
@@ -321,7 +225,7 @@
         </div>
 
         <div class="flex items-center justify-between gap-2 flex-wrap pt-0.5">
-          <input type="text" id="synonymSearchInput" oninput="window.renderSynonymsListModal()" placeholder="Lọc nhanh trong từ điển đã duyệt..." class="w-full sm:w-80 border border-slate-300 rounded-lg px-3 py-1.5 text-xs bg-white focus:outline-none focus:border-[#A51C30]">
+          <input type="text" id="synonymSearchInput" oninput="window.renderSynonymsListModal()" placeholder="Lọc nhanh trong từ điển đã duyệt (vd: upgrade, vaeco...)..." class="w-full sm:w-80 border border-slate-300 rounded-lg px-3 py-1.5 text-xs bg-white focus:outline-none focus:border-[#A51C30]">
           <button type="button" onclick="window.resetToDefaultSynonyms()" class="text-[11px] font-bold text-slate-600 hover:text-[#A51C30] bg-white border border-slate-300 hover:border-slate-400 px-2.5 py-1.5 rounded-lg transition cursor-pointer" title="Khôi phục lại 80 nhóm từ điển mẫu ban đầu">
             🔄 Khôi phục 80 nhóm mẫu
           </button>
@@ -364,19 +268,21 @@
             <span id="extractSourceDocBadge" class="text-[11px] font-bold bg-white text-slate-700 border border-amber-300 px-2.5 py-0.5 rounded-full">Tài liệu gốc: PHM</span>
           </div>
 
+          <!-- Chọn trang cần trích -->
           <div class="space-y-2">
             <label class="block text-xs font-bold text-slate-800">
-              <span>1. Chọn trang cần trích xuất:</span>
+              <span>1. Chọn trang cần trích xuất (Bấm chọn nhanh trang trước / trang sau hoặc gõ số trang):</span>
             </label>
             <div id="extractQuickPagesPills" class="flex items-center gap-1.5 flex-wrap"></div>
             <div class="flex items-center gap-2 pt-0.5">
-              <input type="text" id="extractPagesInput" placeholder="Ví dụ: 71, 72, 73..." class="flex-1 border border-slate-300 bg-white rounded-lg px-3 py-1.5 text-xs sm:text-sm font-bold text-[#A51C30] focus:outline-none focus:border-[#A51C30] focus:ring-2 focus:ring-rose-100">
+              <input type="text" id="extractPagesInput" placeholder="Ví dụ: 71, 72, 73 hoặc 71-73..." class="flex-1 border border-slate-300 bg-white rounded-lg px-3 py-1.5 text-xs sm:text-sm font-bold text-[#A51C30] focus:outline-none focus:border-[#A51C30] focus:ring-2 focus:ring-rose-100">
               <button type="button" onclick="window.applyCustomExtractPagesInput()" class="h-8 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs shadow-2xs transition cursor-pointer shrink-0">
                 🔄 Áp dụng trang
               </button>
             </div>
           </div>
 
+          <!-- Tựa đề 2 phần -->
           <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-1 border-t border-amber-200/80">
             <div class="sm:col-span-5">
               <label class="block text-xs font-bold text-slate-700 mb-1">2. Tựa đề chính (Tự động)</label>
@@ -390,15 +296,17 @@
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
+          <!-- TIÊU ĐỀ BÀI ĐĂNG THÔNG THƯỜNG -->
           <div id="normalTitleSection" class="sm:col-span-12">
             <label class="block text-xs font-bold text-slate-700 mb-1">Tiêu đề bài đăng / hồ sơ <span class="font-normal italic text-slate-400">(Tùy chọn)</span></label>
             <input type="text" id="docTitle" placeholder="Để trống sẽ tự động lấy tên tệp chính..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-base sm:text-sm placeholder:italic focus:ring-2 focus:ring-rose-100 focus:border-[#A51C30] outline-none transition">
           </div>
 
+          <!-- KHUNG CHỌN THẺ PHÂN LOẠI -->
           <div class="sm:col-span-12">
             <div class="flex items-center justify-between gap-2 mb-1.5">
               <label class="block text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                <span>🏷️ Thẻ phân loại:</span>
+                <span>🏷️ Thẻ phân loại (Chọn 1 hoặc nhiều thẻ • Để trống sẽ tự động vào "Tài liệu chung"):</span>
               </label>
               <button type="button" onclick="window.promptCreateTag(true)" class="text-[11px] font-bold text-[#A51C30] hover:text-[#801424] bg-rose-50 hover:bg-rose-100 border border-rose-200 px-2.5 py-0.5 rounded-md transition cursor-pointer">+ Thẻ mới</button>
             </div>
@@ -427,8 +335,9 @@
               <span id="charCount" class="text-[11px] italic text-slate-500 ml-1">0 ký tự</span>
             </div>
           </div>
-          <textarea id="docContent" rows="3" placeholder="Nhấp vào đây và nhấn Ctrl+V để dán nội dung văn bản vào bài đăng..." class="w-full border border-slate-300 bg-white rounded-lg p-2.5 text-xs leading-relaxed placeholder:italic focus:ring-2 focus:ring-rose-100 focus:border-[#A51C30] outline-none"></textarea>
+          <textarea id="docContent" rows="3" placeholder="Nhấp vào đây và nhấn Ctrl+V (hoặc bấm 'Dán từ Clipboard') để dán nội dung văn bản vào bài đăng..." class="w-full border border-slate-300 bg-white rounded-lg p-2.5 text-xs leading-relaxed placeholder:italic focus:ring-2 focus:ring-rose-100 focus:border-[#A51C30] outline-none"></textarea>
 
+          <!-- TÙY CHỌN: LUÔN MẶC ĐỊNH BẬT TÍCH (CHECKED) DÙNG VĂN BẢN NHẬP TAY -->
           <div class="pt-0.5">
             <label class="inline-flex items-center gap-2 text-xs font-bold text-[#A51C30] cursor-pointer select-none bg-rose-50/80 hover:bg-rose-100/80 border border-rose-200 px-3 py-1.5 rounded-lg transition">
               <input type="checkbox" id="skipFileOcrCheckbox" checked class="rounded accent-[#A51C30] cursor-pointer w-4 h-4">
@@ -442,7 +351,7 @@
           <div class="flex flex-col sm:flex-row items-center justify-between gap-3">
             <div class="text-left">
               <div class="text-xs sm:text-sm font-bold text-slate-800">📎 Danh sách tệp đính kèm trong bài đăng</div>
-              <p class="text-[11px] text-slate-500 italic mt-0.5">Chọn cùng lúc nhiều tệp: PDF, Word (.docx), Excel (.xlsx, .csv), Ảnh (.png, .jpg)...</p>
+              <p class="text-[11px] text-slate-500 italic mt-0.5">Chọn cùng lúc nhiều tệp: PDF, Word (.docx), Excel (.xlsx, .csv), Ảnh (.png, .jpg), Text...</p>
             </div>
             <div class="flex items-center gap-2">
               <input type="file" id="fileInput" multiple accept=".pdf,.docx,.xlsx,.xls,.txt,.csv,.png,.jpg,.jpeg,.webp" class="hidden">
@@ -493,21 +402,33 @@
           <h3 class="font-extrabold text-sm sm:text-base tracking-tight flex items-center gap-2">
             <span>✏️ Khung nhập & chỉnh sửa văn bản riêng cho từng tài liệu</span>
           </h3>
-          <p class="text-[11px] text-slate-300">Tự động phân chia ô nhập riêng tương ứng với từng tệp đính kèm • Trực quan, không nhầm lẫn</p>
+          <p class="text-[11px] text-slate-300">Tự động phân chia ô nhập riêng tương ứng với từng tệp đính kèm • Trực quan, không nhầm lẫn • Tự động lưu tức thì</p>
         </div>
         <button type="button" onclick="window.closeEditAllTextModal()" class="text-slate-300 hover:text-white text-2xl font-bold leading-none cursor-pointer">&times;</button>
       </div>
 
       <div class="p-3 sm:p-5 flex-1 flex flex-col overflow-hidden space-y-3 bg-slate-50">
         <div class="text-[11px] text-amber-900 bg-amber-50 border border-amber-300 p-2.5 rounded-lg flex items-center justify-between gap-2 shrink-0">
-          <span>💡 <strong>Hướng dẫn:</strong> Mỗi tệp đính kèm sẽ có một ô nhập văn bản riêng bên dưới. Hệ thống tự động lưu tức thì khi gõ.</span>
+          <span>💡 <strong>Hướng dẫn:</strong> Mỗi tệp đính kèm sẽ có một ô nhập văn bản riêng bên dưới. Bạn có thể dán (Ctrl + V) hoặc chỉnh sửa nội dung của từng tệp mà không sợ bị nhầm lẫn.</span>
           <span id="editAllAutoSaveIndicator" class="text-[11px] text-emerald-700 font-extrabold bg-emerald-50 border border-emerald-300 px-2 py-0.5 rounded-md shrink-0 whitespace-nowrap">✓ Đã tự động lưu</span>
         </div>
 
+        <!-- CẢNH BÁO CHO CÁC BÀI ĐĂNG CŨ TRƯỚC ĐÂY CHƯA PHÂN TÁCH VĂN BẢN (ẨN MẶC ĐỊNH) -->
+        <div id="legacyTextWarningNotice" class="hidden text-xs bg-rose-50 border border-rose-300 text-rose-900 p-2.5 rounded-lg space-y-1 shrink-0">
+          <div class="font-bold flex items-center gap-1.5">
+            <span>⚠️ THÔNG BÁO CHUẨN HÓA BÀI ĐĂNG CŨ:</span>
+          </div>
+          <p class="text-[11px] leading-relaxed">
+            Bài đăng này trước đây được lưu gộp chung văn bản. Hệ thống đang tạm để toàn bộ văn bản vào <strong>Tệp số 1</strong>. Bạn hãy cắt/chuyển đoạn văn tương ứng sang các tệp bên dưới để việc tra cứu chỉ đúng từng tệp.
+          </p>
+        </div>
+
+        <!-- NƠI CHỨA CÁC KHUNG NHẬP VĂN BẢN ĐỘNG CHO TỪNG TỆP -->
         <div id="editAllFilesListContainer" class="w-full flex-1 overflow-y-auto space-y-4 pr-1">
           <div class="text-xs text-slate-400 italic text-center py-12">Đang tải danh sách khung văn bản cho các tệp...</div>
         </div>
 
+        <!-- Textarea ẩn để đảm bảo tương thích ngược 100% -->
         <textarea id="editAllTextarea" class="hidden"></textarea>
       </div>
 
@@ -547,46 +468,59 @@
   <div id="originalViewerModal" class="fixed inset-0 bg-slate-950/95 backdrop-blur-[3px] hidden items-center justify-center p-0 sm:p-3 z-50">
     <div class="bg-slate-900 sm:rounded-xl max-w-[1440px] w-full h-full sm:h-[96vh] flex flex-col shadow-2xl overflow-hidden border-0 sm:border sm:border-slate-700 relative">
       
-      <!-- HEADER VIEWER -->
+      <!-- HEADER VIEWER: THANH CÔNG CỤ CHÍNH -->
       <div class="viewer-fixed-bar bg-slate-950 text-white px-2.5 sm:px-4 py-2 lg:py-0 lg:h-14 flex items-center justify-between gap-2 border-b border-slate-800 shrink-0 z-20 relative">
+        
+        <!-- TIÊU ĐỀ BÀI ĐĂNG (TỰ CO CO GIÃN THEO MÀN HÌNH) -->
         <div class="flex items-center gap-2 min-w-0 flex-1 pr-1 overflow-hidden">
           <span id="viewerBadge" class="text-[10px] font-extrabold bg-[#A51C30] text-white px-2 py-0.5 rounded shadow-sm shrink-0">BÀI ĐĂNG</span>
           <h3 id="viewerTitle" class="font-bold text-xs sm:text-sm text-slate-100 truncate" title="">Tiêu đề bài đăng</h3>
         </div>
 
+        <!-- CỤM CÔNG CỤ & CÁC NÚT TÍNH NĂNG -->
         <div class="flex items-center gap-1 sm:gap-1.5 shrink-0 ml-auto">
+          
+          <!-- BỘ ĐIỀU KHIỂN PHÓNG TO / THU NHỎ -->
           <div id="pdfControls" class="hidden items-center gap-1 bg-slate-900 px-1 py-0.5 rounded-lg text-[11px] sm:text-xs border border-slate-700 shrink-0 whitespace-nowrap">
             <button type="button" onclick="window.zoomPdf(-0.15)" class="w-6 sm:w-7 h-7 bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-slate-200 rounded font-bold flex items-center justify-center cursor-pointer select-none">−</button>
             <button type="button" id="pdfZoomLabel" onclick="window.resetViewerZoom()" class="w-10 sm:w-12 h-7 text-center font-semibold text-amber-300 hover:text-white hover:bg-slate-800 rounded transition select-none cursor-pointer">100%</button>
             <button type="button" onclick="window.zoomPdf(0.15)" class="w-6 sm:w-7 h-7 bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-slate-200 rounded font-bold flex items-center justify-center cursor-pointer select-none">+</button>
           </div>
 
+          <!-- NÚT XOAY 90° -->
           <button type="button" id="viewerRotateBtn" onclick="window.rotateViewerDocument()" class="h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] sm:text-xs font-bold transition flex items-center gap-1 cursor-pointer" title="Xoay tài liệu 90 độ">
             <span>🔄</span><span class="hidden md:inline">Xoay 90°</span>
           </button>
 
+          <!-- NÚT TÌM KIẾM TRONG TỆP (KÍCH HOẠT HỘP NỔI SÁT NÚT NÀY) -->
           <button type="button" id="viewerSearchToggleBtn" onclick="window.toggleInDocSearchBar()" class="h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-slate-800 hover:bg-sky-600 text-slate-200 hover:text-white border border-slate-700 text-[11px] sm:text-xs font-bold transition flex items-center gap-1 cursor-pointer" title="Tìm kiếm chữ trong tài liệu này">
             <span>🔍</span><span class="hidden md:inline">Tìm trong tệp</span>
           </button>
 
+          <!-- NÚT TẠO BẢN TRÍCH (CHỈ DÀNH CHO ADMIN) -->
           <button type="button" id="viewerCreateExtractBtn" onclick="window.openCreateExtractModalFromViewer()" class="hidden h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-[#A51C30] hover:bg-[#801424] text-white border border-rose-500/50 text-[11px] sm:text-xs font-extrabold shadow-sm transition whitespace-nowrap cursor-pointer" title="Trích xuất trang đang xem thành tài liệu độc lập">
             <span>✂️</span><span class="hidden sm:inline">Tạo bản trích</span>
           </button>
 
+          <!-- NÚT KHOANH HỘP ĐÁNH DẤU -->
           <button type="button" id="viewerToggleDrawingBtn" onclick="window.toggleDrawingMode()" class="h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-emerald-600/30 hover:bg-emerald-600 text-emerald-200 hover:text-white border border-emerald-500/50 text-[11px] sm:text-xs font-bold transition whitespace-nowrap cursor-pointer">
             <span>▢</span><span class="hidden sm:inline">Khoanh hộp</span>
           </button>
 
+          <!-- NÚT XEM DẠNG VĂN BẢN SẠCH -->
           <button type="button" id="switchModeBtn" onclick="window.toggleViewerMode()" class="h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] sm:text-xs font-semibold transition whitespace-nowrap cursor-pointer">Văn bản</button>
+
+          <!-- NÚT TẢI TỆP GỐC -->
           <button type="button" id="viewerDownloadBtn" class="h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] sm:text-xs font-bold shadow-sm transition whitespace-nowrap cursor-pointer">Tải tệp</button>
 
+          <!-- NÚT THOÁT ✕ CỐ ĐỊNH TO RÕ TRÊN ĐIỆN THOẠI & PC -->
           <button type="button" onclick="window.closeViewerModal()" class="h-8 w-8 sm:h-8 sm:w-8 rounded-lg bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-extrabold text-lg flex items-center justify-center transition shrink-0 cursor-pointer shadow-md ml-1 ring-1 ring-white/20" title="Đóng / Thoát tài liệu (Phím Esc)">
             &times;
           </button>
         </div>
       </div>
 
-      <!-- HỘP TÌM KIẾM NỔI THÔNG MINH SÁT GÓC PHẢI -->
+      <!-- HỘP TÌM KIẾM NỔI THÔNG MINH NẰM SÁT GÓC PHẢI DƯỚI NÚT 'TÌM TRONG TỆP' (CHROME/FOXIT STYLE) -->
       <div id="viewerSearchBar" class="hidden absolute top-12 sm:top-14 right-2 sm:right-28 z-40 bg-slate-950/95 backdrop-blur-md text-white border border-slate-700/90 rounded-2xl shadow-2xl px-3 py-2 flex items-center gap-2 text-xs ring-1 ring-white/10">
         <span class="text-xs text-sky-400 font-black shrink-0">🔍</span>
         <input type="text" id="inDocSearchInput" placeholder="Tìm chữ trong tài liệu này..." class="w-36 sm:w-48 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-400 focus:ring-1 focus:ring-sky-400">
@@ -642,7 +576,7 @@
 
           <div id="leftPageNotesList" class="flex-1 overflow-y-auto p-2.5 space-y-2">
             <div class="text-[11px] text-slate-400 italic text-center py-8 px-2.5 bg-slate-950/40 rounded-xl border border-dashed border-slate-800 leading-relaxed">
-              Chưa có ghi chú nào.<br>Khi bạn tạo ghi chú ở ô phía trên, ghi chú sẽ lưu vị trí chính xác của đoạn văn bạn đang xem.
+              Chưa có ghi chú nào.<br>Khi bạn tạo ghi chú ở ô phía trên, ghi chú sẽ được lưu riêng cho tệp này theo đúng thứ tự trang.
             </div>
           </div>
         </aside>
@@ -722,7 +656,7 @@
     </div>
   </div>
 
-  <!-- NẠP BỘ ĐIỀU KHIỂN CHÍNH & ĐĂNG KÝ PWA -->
+  <!-- NẠP BỘ ĐIỀU KHIỂN CHÍNH & ĐĂNG KÝ PWA CHO ANDROID -->
   <script type="module" src="js/app.js"></script>
   <script>
     if ('serviceWorker' in navigator) {
