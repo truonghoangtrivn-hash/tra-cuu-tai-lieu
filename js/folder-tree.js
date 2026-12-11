@@ -1,6 +1,6 @@
 // ========================================================
 // FILE: js/folder-tree.js
-// BƯỚC 1: SẮP XẾP A-Z, NỀN XEN KẼ ĐẬM RÕ & TỰ ĐỘNG CUỘN ĐẨY THƯ MỤC LÊN ĐẦU
+// SẮP XẾP A-Z, NỀN XEN KẼ ĐẬM RÕ & TỰ ĐỘNG CUỘN ĐẨY THƯ MỤC LÊN ĐẦU
 // 1. Sắp xếp danh mục chuẩn: "Tài liệu chung" ➔ "PHM" ➔ "Bản trích" xếp đầu, toàn bộ thẻ còn lại tự động xếp A-Z
 // 2. Màu nền xen kẽ đậm và dứt khoát hơn (Dòng trắng tinh / Dòng xám rõ nét bg-slate-100)
 // 3. Cơ chế đẩy chiếm trọn màn hình: Khi bấm mở thư mục nào, thư mục đó tự động cuộn lên sát mép trên cùng
@@ -214,7 +214,7 @@ window.clickFolderHeaderByIdx = (fIdx) => {
   
   window.selectFolder(categoryName); 
 
-  // TỰ ĐỘNG CUỘN ĐẨY THƯ MỤC LÊN VỊ TRÍ TRÊN CÙNG CHIẾM TRỌN MÀN HÌNH (NHƯ HÌNH 2)
+  // TỰ ĐỘNG CUỘN ĐẨY THƯ MỤC LÊN VỊ TRÍ TRÊN CÙNG CHIẾM TRỌN MÀN HÌNH
   if (isOpening) {
     setTimeout(() => {
       const folderEl = document.getElementById(`treeFolderCard_${fIdx}`);
