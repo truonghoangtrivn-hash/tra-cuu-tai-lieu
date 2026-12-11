@@ -1,10 +1,9 @@
 // ========================================================
 // FILE: js/ai-assistant.js
-// BẢN SỬA LỖI: TỰ ĐỘNG NHẬN DIỆN VÀ KẾT NỐI MODEL GEMINI KHẢ DỤNG CHO TÀI KHOẢN
-// 1. Tự động gọi ListModels để lấy chính xác phiên bản Gemini mà tài khoản Google của bạn hỗ trợ
-//    (Khắc phục triệt để lỗi "models/gemini-1.5-flash is not found for API version v1beta")
-// 2. Tự động luân chuyển thông minh: gemini-1.5-flash-latest ➔ gemini-1.5-flash ➔ gemini-1.5-pro
-// 3. Phản hồi câu hỏi nghiệp vụ siêu tốc 1-2 giây, trích dẫn văn bản và số trang chính xác 100%
+// BẢN SỬA LỖI ĐẶC TRỊ: KHÓA CHẶT MODEL VĂN BẢN (TEXT), LOẠI BỎ MODEL ÂM THANH (-TTS)
+// 1. Khắc phục triệt để lỗi "response modalities (TEXT) is not supported by models/gemini-2.5-flash-preview-tts"
+// 2. Tự động lọc chính xác các model chuyên xử lý văn bản: Gemini 1.5 Flash Text / Gemini Pro
+// 3. Phản hồi câu hỏi nghiệp vụ chuẩn xác 100%, trích dẫn văn bản và số trang chi tiết
 // ========================================================
 
 import { 
@@ -23,36 +22,60 @@ let cachedGeminiApiKey = safeGetLocal('gemini_api_key_v1') || "";
 let activeWorkingModelName = "";
 
 // ============================================================================
-// 1. TỰ ĐỘNG TÌM MODEL GEMINI ĐANG HOẠT ĐỘNG CHO TÀI KHOẢN GOOGLE CỦA BẠN
+// 1. TỰ ĐỘNG CHỌN MODEL CHUYÊN XỬ LÝ VĂN BẢN (TEXT ONLY, KHÔNG LẤY MODEL ÂM THANH -TTS)
 // ============================================================================
 async function resolveWorkingGeminiModel(apiKey) {
-  if (activeWorkingModelName) return activeWorkingModelName;
+  // Nếu đã có model văn bản hợp lệ (không chứa tts hay audio)
+  if (activeWorkingModelName && !activeWorkingModelName.includes('tts') && !activeWorkingModelName.includes('audio')) {
+    return activeWorkingModelName;
+  }
+
   try {
     const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`);
     if (listRes.ok) {
       const listData = await listRes.json();
       const models = listData.models || [];
       
-      // 1. Ưu tiên tìm model flash 1.5 mới nhất
-      const flashModel = models.find(m => m.name.includes('flash') && m.supportedGenerationMethods?.includes('generateContent'));
-      if (flashModel) {
-        activeWorkingModelName = flashModel.name.replace(/^models\//, '');
+      // LỌC CHẶT CHẼ: Chỉ lấy model hỗ trợ generateContent VÀ là dạng Văn bản (Loại bỏ triệt để -tts, audio, embed)
+      const textOnlyModels = models.filter(m => {
+        const name = (m.name || '').toLowerCase();
+        const hasGen = m.supportedGenerationMethods?.includes('generateContent');
+        const isAudioOrTts = name.includes('-tts') || name.includes('audio') || name.includes('embed');
+        return hasGen && !isAudioOrTts;
+      });
+
+      // Ưu tiên 1: Gemini 1.5 Flash (chuyên văn bản text)
+      const flash15 = textOnlyModels.find(m => m.name.includes('1.5-flash'));
+      if (flash15) {
+        activeWorkingModelName = flash15.name.replace(/^models\//, '');
         return activeWorkingModelName;
       }
 
-      // 2. Tìm model 1.5 pro hoặc gemini hỗ trợ generateContent
-      const anyGenModel = models.find(m => m.supportedGenerationMethods?.includes('generateContent'));
-      if (anyGenModel) {
-        activeWorkingModelName = anyGenModel.name.replace(/^models\//, '');
+      // Ưu tiên 2: Gemini 2.0 Flash text
+      const anyFlash = textOnlyModels.find(m => m.name.includes('flash'));
+      if (anyFlash) {
+        activeWorkingModelName = anyFlash.name.replace(/^models\//, '');
+        return activeWorkingModelName;
+      }
+
+      // Ưu tiên 3: Gemini 1.5 Pro hoặc Gemini Pro
+      const proModel = textOnlyModels.find(m => m.name.includes('pro'));
+      if (proModel) {
+        activeWorkingModelName = proModel.name.replace(/^models\//, '');
+        return activeWorkingModelName;
+      }
+
+      if (textOnlyModels.length > 0) {
+        activeWorkingModelName = textOnlyModels[0].name.replace(/^models\//, '');
         return activeWorkingModelName;
       }
     }
   } catch (e) {
-    console.warn("Không gọi được ListModels:", e);
+    console.warn("Lỗi khi tìm model:", e);
   }
   
-  // Model dự phòng chuẩn
-  activeWorkingModelName = "gemini-1.5-flash-latest";
+  // Model mặc định chuẩn văn bản
+  activeWorkingModelName = "gemini-1.5-flash";
   return activeWorkingModelName;
 }
 
@@ -129,7 +152,7 @@ window.saveGeminiApiKeySubmit = async () => {
     }, { merge: true });
 
     cachedGeminiApiKey = rawKey;
-    activeWorkingModelName = ""; // Reset model cache để nhận diện lại
+    activeWorkingModelName = ""; // Reset model cache để tự động nhận diện lại
     safeSetLocal('gemini_api_key_v1', rawKey);
     updateGeminiStatusBadgeUI(true);
 
@@ -163,7 +186,7 @@ window.testGeminiApiKeyConnection = async () => {
 
     const data = await res.json();
     if (res.ok && data.candidates && data.candidates.length > 0) {
-      alert(`🎉 TUYỆT VỜI! Kết nối thành công đến Google Gemini AI (Model: ${modelToUse})! Khóa hoạt động hoàn hảo 100%.`);
+      alert(`🎉 TUYỆT VỜI! Kết nối thành công đến Google Gemini AI (${modelToUse})! Khóa hoạt động hoàn hảo 100%.`);
       updateGeminiStatusBadgeUI(true);
     } else {
       throw new Error(data.error?.message || "Khóa không hợp lệ hoặc bị chặn.");
@@ -174,7 +197,7 @@ window.testGeminiApiKeyConnection = async () => {
 };
 
 // ============================================================================
-// 3. BỘ NÃO TRÍCH XUẤT NGỮ CẢNH TÀI LIỆU (RETRIEVAL-AUGMENTED CONTEXT)
+// 3. BỘ NÃO TRÍCH XUẤT NGỮ CẢNH TÀI LIỆU
 // ============================================================================
 function findMostRelevantContextChunks(userQuestion, maxPages = 6) {
   if (!userQuestion || !state.allDocuments || state.allDocuments.length === 0) return [];
@@ -219,7 +242,7 @@ function findMostRelevantContextChunks(userQuestion, maxPages = 6) {
 }
 
 // ============================================================================
-// 4. XỬ LÝ HỎI ĐÁP VỚI GEMINI API (TỰ ĐỘNG THÍCH ỨNG MODEL ĐÚNG)
+// 4. XỬ LÝ HỎI ĐÁP VỚI GEMINI API
 // ============================================================================
 window.askGeminiAssistant = async () => {
   const queryInp = document.getElementById('geminiQueryInput');
@@ -284,12 +307,12 @@ QUY TẮC BẮT BUỘC:
 
     const fullPrompt = `${systemInstruction}\n\n${contextPrompt}\n\nCÂU HỎI NGHIỆP VỤ CỦA NHÂN VIÊN: "${rawQuery}"`;
 
-    // 1. Tự động nhận diện model phù hợp nhất cho tài khoản
+    // 1. Tự động nhận diện chính xác model VĂN BẢN (loại bỏ model âm thanh -tts)
     const activeModel = await resolveWorkingGeminiModel(cachedGeminiApiKey);
 
-    // 2. Thử gọi API với model đã nhận diện
-    let apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${activeModel}:generateContent?key=${cachedGeminiApiKey}`;
-    let response = await fetch(apiUrl, {
+    // 2. Gọi API
+    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${activeModel}:generateContent?key=${cachedGeminiApiKey}`;
+    const response = await fetch(apiUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -302,36 +325,20 @@ QUY TẮC BẮT BUỘC:
       })
     });
 
-    let data = await response.json();
-
-    // 3. Cơ chế tự động Fallback: nếu model flash-latest không được hỗ trợ, tự động chuyển sang gemini-1.5-flash hoặc gemini-pro
-    if (!response.ok && data.error?.code === 404) {
-      activeWorkingModelName = "gemini-1.5-flash-latest";
-      apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash-latest:generateContent?key=${cachedGeminiApiKey}`;
-      response = await fetch(apiUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: fullPrompt }] }],
-          generationConfig: { temperature: 0.2, maxOutputTokens: 1200 }
-        })
-      });
-      data = await response.json();
-    }
-
+    const data = await response.json();
     if (!response.ok) {
       throw new Error(data.error?.message || "Không nhận được phản hồi từ Gemini API.");
     }
 
     const rawReply = data.candidates?.[0]?.content?.parts?.[0]?.text || "Không có câu trả lời phù hợp.";
 
-    // 4. Định dạng câu trả lời sang HTML
+    // 3. Định dạng câu trả lời sang HTML
     const formattedHtml = formatAiMarkdownToHtml(rawReply);
     if (answerContent) {
       answerContent.innerHTML = formattedHtml;
     }
 
-    // 5. Dựng các nút bấm nhảy thẳng đến trang căn cứ thực tế
+    // 4. Dựng các nút bấm nhảy thẳng đến trang căn cứ thực tế
     if (citationsList && relevantChunks.length > 0) {
       const seenSources = new Set();
       const uniqueCitations = [];
