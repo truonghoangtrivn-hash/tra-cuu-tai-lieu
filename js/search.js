@@ -1,11 +1,9 @@
 // ========================================================
 // FILE: js/search.js
-// HIỂN THỊ CHÍNH XÁC TÊN TỆP VÀ SỐ TRANG TRONG KẾT QUẢ TÌM KIẾM
-// 1. Kết quả tra cứu ghi rõ ràng: Khớp tại tệp PDF nào và ở trang số mấy
-//    (Ví dụ: "PRVN_CSA_Annex 1... • Trang 3" thay vì ghi chung chung "Trang 3")
-// 2. Tự động đánh số thứ tự tệp (#1, #2, #3...) và gắn nhãn nổi bật [Khớp Trang X]
-// 3. Bấm vào tệp khớp nào sẽ tự động mở đúng tệp đó và nhảy thẳng tới trang khớp
-// 4. Giữ nguyên 100% thứ tự thẻ: "Tất cả thẻ" ➔ "PHM" ➔ "Bản trích" ➔ các thẻ còn lại A-Z
+// SỬA LỖI: CHO PHÉP TÙY Ý BỎ CHỌN THẺ TỰ ĐỘNG, KHÔNG BỊ KHOÁ THẺ
+// 1. Khi từ khoá trùng tên thẻ -> Tự động gợi ý chọn thẻ
+// 2. Nếu người dùng bấm bỏ thẻ hoặc chọn thẻ khác -> Tôn trọng 100%, KHÔNG tự ép chọn lại
+// 3. Hiển thị rõ ràng tên tệp & số trang trong từng bài đăng
 // ========================================================
 
 import { 
@@ -30,6 +28,8 @@ import {
 
 // Biến ghi nhớ các thẻ do hệ thống tự động kích hoạt theo từ khóa
 let autoDetectedTagsFromKeywords = new Set();
+let lastQueryForAutoTag = "";
+let userDismissedAutoTags = new Set();
 
 // 1. Huy hiệu Thẻ nghiệp vụ tối giản chuẩn học thuật Harvard
 export function getTagBadgeMini(tagName) {
@@ -103,8 +103,21 @@ export function renderTagFilterPills() {
   }).join('');
 }
 
-// 3. Chọn / Bỏ chọn Thẻ lọc tra cứu
+// 3. Chọn / Bỏ chọn Thẻ lọc tra cứu (TÔN TRỌNG THAO TÁC NGƯỜI DÙNG)
 window.selectTagFilter = (tagName) => {
+  if (tagName === "ALL" || tagName === "Tất cả") {
+    // Người dùng bấm "Tất cả thẻ" -> Đưa toàn bộ các thẻ tự nhận diện vào danh sách bỏ qua
+    autoDetectedTagsFromKeywords.forEach(t => userDismissedAutoTags.add(t));
+    autoDetectedTagsFromKeywords.clear();
+  } else if (state.currentSelectedTags.has(tagName)) {
+    // Thẻ này đang được chọn mà người dùng bấm vào -> Tức là muốn BỎ CHỌN thẻ này
+    userDismissedAutoTags.add(tagName);
+    autoDetectedTagsFromKeywords.delete(tagName);
+  } else {
+    // Người dùng chủ động chọn lại thẻ này
+    userDismissedAutoTags.delete(tagName);
+  }
+
   toggleSelectedTag(tagName);
   renderTagFilterPills();
   performSearch();
@@ -228,9 +241,17 @@ window.promptDeleteTag = (tagIdx) => {
   if (tagName) window.promptDeleteTagByName(tagName);
 };
 
-// 5. Tự động bật thẻ khi từ khóa trùng tên thẻ
+// 5. Tự động bật thẻ khi từ khóa trùng tên thẻ (KHÔNG ÉP BUỘC NẾU NGƯỜI DÙNG ĐÃ BỎ)
 function autoDetectAndActivateTagsFromKeywords(kw1, kw2) {
   const combinedRaw = `${kw1 || ""} ${kw2 || ""}`.trim();
+  
+  // Nếu từ khóa trong ô tìm kiếm không thay đổi (ví dụ người dùng vừa bấm đổi thẻ), KHÔNG can thiệp
+  if (combinedRaw === lastQueryForAutoTag) {
+    return;
+  }
+
+  lastQueryForAutoTag = combinedRaw;
+
   if (!combinedRaw) {
     if (autoDetectedTagsFromKeywords.size > 0) {
       autoDetectedTagsFromKeywords.forEach(tag => state.currentSelectedTags.delete(tag));
@@ -240,6 +261,7 @@ function autoDetectAndActivateTagsFromKeywords(kw1, kw2) {
       }
       renderTagFilterPills();
     }
+    userDismissedAutoTags.clear();
     return;
   }
 
@@ -249,6 +271,8 @@ function autoDetectAndActivateTagsFromKeywords(kw1, kw2) {
 
   state.customTags.forEach(tag => {
     if (!tag || tag === "Tài liệu chung") return;
+    if (userDismissedAutoTags.has(tag)) return; // Bỏ qua nếu người dùng đã chủ động tắt thẻ này
+
     const tagNfc = toVietnameseLowerNFC(tag);
     const tagAscii = removeAccents(tag);
 
@@ -351,6 +375,9 @@ window.clearSearchBox = (boxNum) => {
   const searchInput2 = document.getElementById('searchInput2');
   if (boxNum === 1 || boxNum === 0) if (searchInput1) searchInput1.value = ""; 
   if (boxNum === 2 || boxNum === 0) if (searchInput2) searchInput2.value = ""; 
+  lastQueryForAutoTag = "";
+  userDismissedAutoTags.clear();
+  autoDetectedTagsFromKeywords.clear();
   performSearch(); 
 };
 
@@ -378,7 +405,6 @@ export function formatProximityBadgeLabel(bestMatch, docItem = null) {
     pageStr = `Trang ${bestMatch.pageNum}-${bestMatch.crossNextPage || (bestMatch.pageNum + 1)}`;
   }
 
-  // Nếu bài đăng có nhiều tệp, ghi rõ ràng: [Tên tệp • Trang X]
   if (hasMultipleFiles && fileName) {
     return `${fileName} • ${pageStr}`;
   }
@@ -688,7 +714,6 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
 
   const snippetHtml = buildProximitySnippetHtml(bestMatch, kw1Val, kw2Val);
   
-  // TỰ ĐỘNG GẮN TÊN TỆP CỤ THỂ VÀO NHÃN TRANG
   const pageLabel = formatProximityBadgeLabel(bestMatch, d);
 
   const cardBorderAccent = isFuzzyCard 
@@ -721,7 +746,6 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
       </div>`;
   }
 
-  // DANH SÁCH TỆP ĐÍNH KÈM: ĐÁNH SỐ THỨ TỰ #1, #2, #3... VÀ BÁO CHÍNH XÁC TỆP NÀO KHỚP TRANG MẤY
   const filesList = d.filesList || [];
   let attachedFilesListHtml = "";
   if (filesList.length > 0) {
