@@ -1,11 +1,7 @@
 // ========================================================
 // FILE: js/viewer.js
-// BƯỚC 1: TÁCH BẠCH VĂN BẢN VÀ SỐ TRANG RIÊNG BIỆT CHO TỪNG TỆP ĐÍNH KÈM
-// 1. Khi xem dạng "Văn bản" (Raw Text): Chỉ hiển thị riêng các trang văn bản của tệp đang mở,
-//    không còn bị gộp chung văn bản của các tệp khác
-// 2. Số trang được đánh số độc lập tương ứng với từng tệp (Trang 1, 2... của riêng tệp đó)
-// 3. Hộp đối chiếu văn bản nổi ở góc phải khóa chặt chỉ lấy đúng văn bản của tệp đang chọn
-// 4. Giữ nguyên 100% công thức khóa tọa độ thuần (Pure Relative Scale) không giật trên điện thoại
+// NÂNG CẤP ĐẶC TRỊ: HỖ TRỢ PHÓNG TO/THU NHỎ 2 NGÓN TAY & KHÓA VỊ TRÍ TÂM
+// ÁP DỤNG ĐỒNG BỘ CHO MỌI ĐỊNH DẠNG: PDF, WORD, EXCEL, ẢNH, TEXT
 // ========================================================
 
 import { 
@@ -55,6 +51,16 @@ let pinchFocalOffsetX = 0;
 
 // Biến lưu trữ dữ liệu nhị phân sạch sau khi bóc tách watermark
 let currentCleanedPdfBytes = null;
+
+// Hàm nhận diện chính xác khung hiển thị đang xem (PDF, Word, Excel, Ảnh hoặc Text)
+function getActiveViewerContentWrapper() {
+  const isPdf = ((state.activeViewerFileItem?.fileType || 'PDF').toUpperCase() === 'PDF') && !state.isRawTextMode;
+  if (isPdf) return document.getElementById('pdfCanvasWrapper');
+  if (state.isRawTextMode) return document.getElementById('rawTextWrapper');
+  const otherW = document.getElementById('otherOriginalWrapper');
+  if (otherW && !otherW.classList.contains('hidden')) return otherW;
+  return document.getElementById('rawTextWrapper') || otherW;
+}
 
 // 1. Tải dữ liệu nhị phân của tệp đính kèm từ bộ nhớ đệm hoặc đám mây
 export async function fetchAttachedFileBinary(docItem, fileId, onProgress) {
@@ -223,7 +229,6 @@ export function renderViewerAttachedFilesTabs(docItem, activeFileId) {
   }).join('');
 }
 
-// CHUYỂN TỆP ĐÍNH KÈM: TỰ ĐỘNG LÀM MỚI VĂN BẢN ĐỘC LẬP CHO TỆP ĐÓ
 window.switchViewerAttachedFile = async (fileId) => {
   if (!state.activeViewerDoc) return;
   const files = state.activeViewerDoc.filesList || [];
@@ -233,13 +238,11 @@ window.switchViewerAttachedFile = async (fileId) => {
   currentCleanedPdfBytes = null;
   renderViewerAttachedFilesTabs(state.activeViewerDoc, fileId);
 
-  // Tái thiết lập văn bản hiển thị riêng cho tệp này
   populateRawTextViewWithPageAnchors(state.activeViewerDoc, pdfState.activeKw1, pdfState.activeKw2);
-  
   await loadAndDisplayViewerFile(fileObj, 1);
 };
 
-// 5. Hộp Ghi chú nhỏ trong suốt ở góc màn hình (Bật / Tắt theo ý người dùng)
+// 5. Hộp Ghi chú nhỏ trong suốt ở góc màn hình
 window.toggleFloatingNote = (show) => {
   const noteBox = document.getElementById('floatingNoteBox');
   const noteBtn = document.getElementById('floatingNoteBtn');
@@ -258,7 +261,7 @@ window.toggleFloatingNote = (show) => {
   }
 };
 
-// 6. ĐỒNG BỘ HỘP VĂN BẢN NỔI (CHỈ LẤY VĂN BẢN CỦA ĐÚNG TỆP ĐANG MỞ)
+// 6. Đồng bộ hộp ghi chú văn bản nổi
 function syncFloatingNoteBoxForScannedDoc(targetPageNum, isFirstOpen = false) {
   const noteBox = document.getElementById('floatingNoteBox');
   const noteBtn = document.getElementById('floatingNoteBtn');
@@ -281,7 +284,6 @@ function syncFloatingNoteBoxForScannedDoc(targetPageNum, isFirstOpen = false) {
   const activeFileName = state.activeViewerFileItem?.fileName || "";
   const filesCount = (currentDoc.filesList || []).length;
 
-  // Khóa chặt chỉ tìm trang thuộc về đúng tệp đang mở trên màn hình
   const curPageObj = pages.find(p => !p.isNote && p.pageNum === targetPageNum && (filesCount <= 1 || !p.fileName || p.fileName === activeFileName))
     || pages.find(p => !p.isNote && p.pageNum === targetPageNum)
     || pages.find(p => p.isNote);
@@ -358,7 +360,7 @@ window.rotateViewerDocument = async () => {
   }
 };
 
-// 8. TÌM KIẾM TRONG TỆP & TỰ ĐỘNG CUỘN CĂN GIỮA MÀN HÌNH CHÍNH XÁC
+// 8. TÌM KIẾM TRONG TỆP & TỰ ĐỘNG CUỘN CĂN GIỮA MÀN HÌNH
 window.toggleInDocSearchBar = (forceShow = null) => {
   const bar = document.getElementById('viewerSearchBar');
   const inp = document.getElementById('inDocSearchInput');
@@ -529,7 +531,10 @@ if (inDocSearchInputEl) {
   });
 }
 
-// 9. CẢM BIẾN TĂNG TỐC GPU KÈM CÔNG THỨC KHÓA TỌA ĐỘ THUẦN (PURE RELATIVE SCALE)
+// ============================================================================
+// 9. BỘ CẢM BIẾN PHÓNG TO / THU NHỎ 2 NGÓN TAY TOÀN NĂNG (PINCH TO ZOOM)
+// ÁP DỤNG ĐỒNG BỘ: PDF, WORD, EXCEL, ẢNH, TEXT • GIỮ NGUYÊN VỊ TRÍ TÂM CUỘN
+// ============================================================================
 export function setupMobilePinchToZoomGesture() {
   const container = document.getElementById('viewerScrollContainer');
   if (!container || container.dataset.pinchBound === 'true') return;
@@ -554,7 +559,7 @@ export function setupMobilePinchToZoomGesture() {
       const isPdf = ((state.activeViewerFileItem?.fileType || 'PDF').toUpperCase() === 'PDF') && !state.isRawTextMode;
       initialScaleOnPinch = isPdf ? (pdfState.activePdfScale || 1.0) : (state.activeDocZoom || 1.0);
 
-      const wrapper = isPdf ? document.getElementById('pdfCanvasWrapper') : document.getElementById('otherOriginalWrapper');
+      const wrapper = getActiveViewerContentWrapper();
       if (!wrapper) return;
 
       const cRect = container.getBoundingClientRect();
@@ -593,7 +598,6 @@ export function setupMobilePinchToZoomGesture() {
       const currentDistance = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
       lastPinchRatio = currentDistance / initialPinchDistance;
 
-      const isPdf = ((state.activeViewerFileItem?.fileType || 'PDF').toUpperCase() === 'PDF') && !state.isRawTextMode;
       const projectedScale = initialScaleOnPinch * lastPinchRatio;
       if (projectedScale < 0.4) lastPinchRatio = 0.4 / initialScaleOnPinch;
       if (projectedScale > 3.5) lastPinchRatio = 3.5 / initialScaleOnPinch;
@@ -604,7 +608,7 @@ export function setupMobilePinchToZoomGesture() {
       pinchFocalOffsetX = focalClientX - cRect.left;
       pinchFocalOffsetY = focalClientY - cRect.top;
 
-      const wrapper = isPdf ? document.getElementById('pdfCanvasWrapper') : document.getElementById('otherOriginalWrapper');
+      const wrapper = getActiveViewerContentWrapper();
       if (wrapper) {
         wrapper.style.transform = `scale3d(${lastPinchRatio}, ${lastPinchRatio}, 1)`;
       }
@@ -623,7 +627,7 @@ export function setupMobilePinchToZoomGesture() {
       }, 300);
 
       const isPdf = ((state.activeViewerFileItem?.fileType || 'PDF').toUpperCase() === 'PDF') && !state.isRawTextMode;
-      const wrapper = isPdf ? document.getElementById('pdfCanvasWrapper') : document.getElementById('otherOriginalWrapper');
+      const wrapper = getActiveViewerContentWrapper();
 
       if (wrapper && lastPinchRatio > 0 && Math.abs(lastPinchRatio - 1.0) > 0.02) {
         const finalScale = Math.max(0.4, Math.min(3.5, Number((initialScaleOnPinch * lastPinchRatio).toFixed(2))));
@@ -638,23 +642,31 @@ export function setupMobilePinchToZoomGesture() {
         if (isPdf && pdfState.activePdfInstance) {
           pdfState.activePdfScale = finalScale;
           applyLivePdfSlotsScale(finalScale);
+          container.scrollTop = Math.max(0, newScrollTop);
+          container.scrollLeft = Math.max(0, newScrollLeft);
+          wrapper.style.transform = '';
+          wrapper.style.willChange = '';
+
+          setTimeout(() => {
+            pdfState.isProgrammaticScrolling = false;
+            scheduleSharpPdfReRenderAtCurrentScale();
+          }, 300);
         } else {
+          // XỬ LÝ ĐẶC TRỊ CHO TẤT CẢ FILE CÒN LẠI (WORD, EXCEL, ẢNH, TEXT):
           state.activeDocZoom = finalScale;
           applyNonPdfZoomAndRotation();
+          wrapper.style.transform = '';
+          wrapper.style.willChange = '';
+
+          // Đợi trình duyệt tính toán xong layout zoom mới rồi gán chính xác tọa độ cuộn
+          requestAnimationFrame(() => {
+            container.scrollTop = Math.max(0, newScrollTop);
+            container.scrollLeft = Math.max(0, newScrollLeft);
+            setTimeout(() => {
+              pdfState.isProgrammaticScrolling = false;
+            }, 180);
+          });
         }
-
-        container.scrollTop = Math.max(0, newScrollTop);
-        container.scrollLeft = Math.max(0, newScrollLeft);
-
-        wrapper.style.transform = '';
-        wrapper.style.willChange = '';
-
-        setTimeout(() => {
-          pdfState.isProgrammaticScrolling = false;
-          if (isPdf && pdfState.activePdfInstance) {
-            scheduleSharpPdfReRenderAtCurrentScale();
-          }
-        }, 300);
       } else if (wrapper) {
         wrapper.style.transform = '';
         wrapper.style.willChange = '';
@@ -664,7 +676,7 @@ export function setupMobilePinchToZoomGesture() {
   }, { passive: true });
 }
 
-// 10. NHẢY TỨC THÌ ĐẾN ĐÚNG TRANG VÀ ĐÚNG VỊ TRÍ CHIỀU DỌC (% ĐỘ CAO TRANG) CỦA GHI CHÚ
+// 10. NHẢY TỨC THÌ ĐẾN ĐÚNG TRANG VÀ ĐÚNG VỊ TRÍ CHIỀU DỌC
 window.goToPdfPageWithOffset = async (val, scrollRatio = 0.35) => {
   const p = parseInt(val, 10);
   if (isNaN(p)) return;
@@ -702,7 +714,7 @@ window.goToPdfPageWithOffset = async (val, scrollRatio = 0.35) => {
   }
 };
 
-// 10.1. LƯU ĐÈ VĨNH VIỄN BẢN SẠCH WATERMARK LÊN FIREBASE
+// 10.1. LƯU ĐÈ VĨNH VIỄN BẢN SẠCH WATERMARK
 window.saveCleanPdfPermanentlyToCloud = async () => {
   if (!isAdmin() || !state.activeViewerDoc || !currentCleanedPdfBytes) return;
   const curDoc = state.activeViewerDoc;
@@ -748,16 +760,14 @@ window.saveCleanPdfPermanentlyToCloud = async () => {
       btn.innerHTML = "✅ Đã lưu sạch vĩnh viễn!";
       setTimeout(() => btn.classList.add('hidden'), 2500);
     }
-    alert(`✅ Thành công! Tệp "${curFile?.fileName || curDoc.title}" đã được xóa sạch watermark và lưu đè vĩnh viễn 100% lên Firebase đám mây!`);
+    alert(`✅ Thành công! Tệp "${curFile?.fileName || curDoc.title}" đã được xóa sạch watermark và lưu đè vĩnh viễn lên đám mây!`);
   } catch (err) {
     alert("Lỗi khi lưu tệp sạch lên đám mây: " + err.message);
     if (btn) { btn.innerHTML = origHtml; btn.disabled = false; }
   }
 };
 
-// ============================================================================
-// 10.2. NÂNG CẤP ĐỘC QUYỀN: HIỂN THỊ VĂN BẢN TÁCH BIỆT RIÊNG CHO TỪNG TỆP
-// ============================================================================
+// 10.2. HIỂN THỊ VĂN BẢN TÁCH BIỆT RIÊNG CHO TỪNG TỆP
 export function populateRawTextViewWithPageAnchors(item, kw1, kw2) {
   const rawTextWrapper = document.getElementById('rawTextWrapper');
   if (!rawTextWrapper || !item) return;
@@ -767,14 +777,12 @@ export function populateRawTextViewWithPageAnchors(item, kw1, kw2) {
   const allFiles = item.filesList || [];
   const hasMultipleFiles = allFiles.length > 1;
 
-  // Lọc riêng các trang văn bản thuộc về đúng tệp đang mở trên màn hình
   const allIndexedPages = item.indexedPages || [];
   let fileSpecificPages = [];
 
   if (hasMultipleFiles && activeFileName) {
     fileSpecificPages = allIndexedPages.filter(p => !p.isNote && p.fileName && p.fileName === activeFileName);
     
-    // Nếu chưa gắn thẻ tên file cho tệp này, tìm theo thứ tự tương ứng
     if (fileSpecificPages.length === 0) {
       const fIdx = allFiles.findIndex(f => f.fileName === activeFileName);
       if (fIdx === 0) {
@@ -785,7 +793,6 @@ export function populateRawTextViewWithPageAnchors(item, kw1, kw2) {
     fileSpecificPages = allIndexedPages.filter(p => !p.isNote);
   }
 
-  // Nếu tệp này chưa có văn bản riêng
   if (fileSpecificPages.length === 0) {
     const fileNameDisplay = activeFileName || "tệp này";
     rawTextWrapper.innerHTML = `
@@ -793,13 +800,12 @@ export function populateRawTextViewWithPageAnchors(item, kw1, kw2) {
         <div class="text-2xl">📄</div>
         <h4 class="font-bold text-sm text-slate-800">Chưa có văn bản tra cứu riêng cho "${escapeHtml(fileNameDisplay)}"</h4>
         <p class="text-xs text-slate-500 leading-relaxed">
-          Tệp gốc vẫn xem được bình thường ở nút <strong>"Trang Gốc"</strong>. Khi rảnh, Quản trị viên có thể bấm <strong>"Sửa bài đăng"</strong> để dán hoặc nhập văn bản riêng cho tệp này.
+          Tệp gốc vẫn xem được bình thường ở nút <strong>"Trang Gốc"</strong>. Quản trị viên có thể bấm <strong>"Sửa"</strong> để cập nhật văn bản cho tệp này.
         </p>
       </div>`;
     return;
   }
 
-  // Dựng văn bản sạch sẽ, độc lập, đánh số trang Trang 1, Trang 2... của riêng tệp đó
   let fullHtml = `
     <div class="bg-slate-100/80 border border-slate-200 rounded-lg px-3.5 py-2 mb-6 flex items-center justify-between gap-2">
       <div class="flex items-center gap-2 min-w-0">
@@ -911,7 +917,6 @@ export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
   if (rawTextWrapper) rawTextWrapper.classList.add('hidden'); 
   if (viewerLoading) viewerLoading.classList.remove('hidden');
 
-  // Luôn nạp văn bản riêng biệt cho tệp này
   populateRawTextViewWithPageAnchors(state.activeViewerDoc, pdfState.activeKw1, pdfState.activeKw2);
   renderViewerMatchedPageChips(state.activeViewerDoc, targetPageNum);
 
@@ -1143,7 +1148,7 @@ if (viewerScrollContainerEl) {
   }, { passive: true });
 }
 
-// 14. ĐÓNG TRÌNH XEM TÀI LIỆU (TỰ ĐỘNG LƯU NÉT VẼ LÊN FIREBASE ĐÁM MÂY)
+// 14. Đóng Trình xem tài liệu
 window.closeViewerModal = async () => {
   if (window.saveCurrentDrawingsToCloud) {
     try {
@@ -1183,12 +1188,20 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+// Hàm phóng to / thu nhỏ chung cho các file không phải PDF (Word, Excel, Ảnh, Text)
 function applyNonPdfZoomAndRotation() {
-  const ow = document.getElementById('otherOriginalWrapper'), rw = document.getElementById('rawTextWrapper');
-  if (ow) ow.style.zoom = state.activeDocZoom; 
-  if (rw) rw.style.zoom = state.activeDocZoom;
+  const ow = document.getElementById('otherOriginalWrapper');
+  const rw = document.getElementById('rawTextWrapper');
+  const zoom = state.activeDocZoom || 1.0;
+
+  if (ow) {
+    ow.style.zoom = zoom;
+  }
+  if (rw) {
+    rw.style.zoom = zoom;
+  }
   const zoomLbl = document.getElementById('pdfZoomLabel');
-  if (zoomLbl) zoomLbl.textContent = `${Math.round(state.activeDocZoom * 100)}%`;
+  if (zoomLbl) zoomLbl.textContent = `${Math.round(zoom * 100)}%`;
 }
 
 window.zoomPdf = async (delta) => {
@@ -1199,7 +1212,7 @@ window.zoomPdf = async (delta) => {
     applyLivePdfSlotsScale(newScale);
     scheduleSharpPdfReRenderAtCurrentScale();
   } else {
-    state.activeDocZoom = Math.max(0.5, Math.min(3.0, Number((state.activeDocZoom + delta).toFixed(2))));
+    state.activeDocZoom = Math.max(0.4, Math.min(3.5, Number((state.activeDocZoom + delta).toFixed(2))));
     applyNonPdfZoomAndRotation();
   }
 };
