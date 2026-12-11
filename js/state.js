@@ -1,9 +1,9 @@
 // ========================================================
 // FILE: js/state.js
-// BƯỚC 2A: KHẮC PHỤC TRIỆT ĐỂ LỖI TỰ MỞ THƯ MỤC KHI ĐĂNG NHẬP
-// 1. Mặc định toàn bộ thư mục đều ĐÓNG GỌN GÀNG (openFoldersState = new Set() rỗng 100%)
-// 2. Không nạp trạng thái mở thư mục từ bộ nhớ cũ của máy tính để tránh lỗi tự động mở
-// 3. Chuẩn hóa sẵn các thẻ ưu tiên: "PHM" và "Bản trích" luôn có mặt trong hệ thống
+// QUẢN LÝ TRẠNG THÁI HỆ THỐNG & ĐẠI TỪ ĐIỂN ĐỒNG NGHĨA
+// 1. Mặc định toàn bộ thư mục ĐÓNG GỌN GÀNG (openFoldersState rỗng)
+// 2. Không nạp trạng thái mở thư mục từ cache cũ để tránh lỗi tự bung
+// 3. Chuẩn hóa sẵn thẻ ưu tiên: "PHM" và "Bản trích"
 // ========================================================
 
 import { auth, safeGetLocal, safeSetLocal, toVietnameseLowerNFC, removeAccents } from "./firebase-config.js";
@@ -124,7 +124,7 @@ export const state = {
   // Danh mục thư mục & Trạng thái cây thư mục
   customFolders: ["Tài liệu chung", "Quy trình nghiệp vụ", "Công văn - Triển khai"],
   
-  // KHẮC PHỤC TRIỆT ĐỂ: Mặc định rỗng hoàn toàn, không mở sẵn bất kỳ thư mục nào khi đăng nhập
+  // Mặc định rỗng hoàn toàn, không mở sẵn bất kỳ thư mục nào khi đăng nhập
   openFoldersState: new Set(),
   currentSelectedFolder: "ALL",
   selectedDocIdInTree: null,
@@ -298,7 +298,6 @@ try {
     const parsed = JSON.parse(localSavedFolders);
     if (Array.isArray(parsed) && parsed.length > 0) {
       state.customFolders = parsed;
-      // Không tự động khôi phục openFoldersState để danh mục luôn đóng gọn gàng khi đăng nhập
     }
   }
 
