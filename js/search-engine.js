@@ -1,6 +1,6 @@
 // ========================================================
 // FILE: js/search-engine.js
-// BƯỚC 4.1: TÍCH HỢP TỪ ĐIỂN ĐỒNG NGHĨA VÀO BỘ NÃO TÌM KIẾM & HIGHLIGHT
+// TÍCH HỢP TỪ ĐIỂN ĐỒNG NGHĨA VÀO BỘ NÃO TÌM KIẾM & HIGHLIGHT
 // 1. Tự động mở rộng từ khóa qua 80+ nhóm từ điển đồng nghĩa (vd: "upgrade" <-> "nâng hạng")
 // 2. Coi các từ đồng nghĩa là 1 trong mọi tính năng: Tìm kiếm, Đo khoảng cách ≤ 20 từ, Tô màu PDF & Văn bản
 // 3. Hỗ trợ mở rộng cả khi từ đồng nghĩa nằm trong cụm từ dài (vd: "chính sách upgrade" <-> "chính sách nâng hạng")
