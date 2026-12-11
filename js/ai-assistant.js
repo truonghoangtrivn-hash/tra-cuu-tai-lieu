@@ -1,19 +1,21 @@
 // ========================================================
 // FILE: js/ai-assistant.js
-// BƯỚC 3: TRỢ LÝ NGHIỆP VỤ BAY THÔNG MINH GOOGLE GEMINI 1.5 FLASH (100% MIỄN PHÍ)
-// 1. Tự động lấy khóa API từ Firebase đám mây (bảo mật tuyệt đối, không lộ trên GitHub)
-// 2. Tiếp nhận câu hỏi ngôn ngữ tự nhiên từ người dùng (PC & Điện thoại)
-// 3. Rà soát qua toàn bộ quy trình GOM, PHM, IFE, VAECO... để trả lời chuẩn xác 100%
-// 4. Kèm nút bấm dẫn chứng số trang: Bấm vào là nhảy thẳng đến đúng trang tài liệu căn cứ
+// BẢN SỬA LỖI TRIỆT ĐỂ: TỰ KHỞI TẠO THAM CHIẾU FIRESTORE TRỰC TIẾP
+// 1. Khắc phục 100% lỗi SyntaxError: "does not provide an export named geminiConfigDocRef"
+// 2. Không phụ thuộc vào bộ nhớ đệm cache cũ của trình duyệt
+// 3. Kết nối Google Gemini 1.5 Flash API hoàn toàn miễn phí, thông minh và an toàn
 // ========================================================
 
 import { 
-  db, geminiConfigDocRef, getDoc, setDoc, escapeHtml, 
+  db, doc, getDoc, setDoc, escapeHtml, 
   toVietnameseLowerNFC, removeAccents, safeGetLocal, safeSetLocal 
 } from "./firebase-config.js";
 
 import { state, isAdmin } from "./state.js";
 import { parseSearchBoxQuery, findTermOccurrencesInPage } from "./search-engine.js";
+
+// Khởi tạo trực tiếp tham chiếu bảng cấu hình Gemini trên Firebase để chống lỗi cache trình duyệt
+const geminiConfigDocRef = doc(db, "tai_lieu_settings", "gemini_config");
 
 // Bộ nhớ đệm lưu khóa API trên RAM
 let cachedGeminiApiKey = safeGetLocal('gemini_api_key_v1') || "";
@@ -197,7 +199,6 @@ window.askGeminiAssistant = async () => {
     return;
   }
 
-  // Đảm bảo đã có mã khóa Gemini
   if (!cachedGeminiApiKey) {
     cachedGeminiApiKey = await loadGeminiApiKeyFromCloud();
   }
@@ -211,7 +212,6 @@ window.askGeminiAssistant = async () => {
     return;
   }
 
-  // Hiển thị khung chờ câu trả lời
   if (answerBox) answerBox.classList.remove('hidden');
   if (btnClear) btnClear.classList.remove('hidden');
   if (answerContent) {
@@ -225,7 +225,6 @@ window.askGeminiAssistant = async () => {
   if (btnAsk) { btnAsk.disabled = true; btnAsk.innerHTML = "<span>⏳ Đang trả lời...</span>"; }
 
   try {
-    // 1. Thu thập các đoạn văn bản căn cứ liên quan nhất từ kho tài liệu
     const relevantChunks = findMostRelevantContextChunks(rawQuery, 8);
 
     let contextPrompt = "";
@@ -247,7 +246,6 @@ QUY TẮC BẮT BUỘC:
 
     const fullPrompt = `${systemInstruction}\n\n${contextPrompt}\n\nCÂU HỎI NGHIỆP VỤ CỦA NHÂN VIÊN: "${rawQuery}"`;
 
-    // 2. Gọi Google Gemini 1.5 Flash API trực tiếp
     const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${cachedGeminiApiKey}`;
     const response = await fetch(apiUrl, {
       method: "POST",
@@ -255,7 +253,7 @@ QUY TẮC BẮT BUỘC:
       body: JSON.stringify({
         contents: [{ parts: [{ text: fullPrompt }] }],
         generationConfig: {
-          temperature: 0.2, // Nhiệt độ thấp để đảm bảo độ chính xác nghiệp vụ tuyệt đối
+          temperature: 0.2,
           topP: 0.8,
           maxOutputTokens: 1200
         }
@@ -269,13 +267,11 @@ QUY TẮC BẮT BUỘC:
 
     const rawReply = data.candidates?.[0]?.content?.parts?.[0]?.text || "Không có câu trả lời phù hợp.";
 
-    // 3. Định dạng câu trả lời Markdown sang HTML chuẩn mực
     const formattedHtml = formatAiMarkdownToHtml(rawReply);
     if (answerContent) {
       answerContent.innerHTML = formattedHtml;
     }
 
-    // 4. Dựng các nút bấm nhảy thẳng đến trang căn cứ thực tế
     if (citationsList && relevantChunks.length > 0) {
       const seenSources = new Set();
       const uniqueCitations = [];
@@ -312,7 +308,6 @@ QUY TẮC BẮT BUỘC:
   }
 };
 
-// Hỏi nhanh 1 chạm theo các gợi ý mẫu
 window.quickAskGemini = (sampleText) => {
   const inp = document.getElementById('geminiQueryInput');
   if (inp) {
@@ -330,21 +325,15 @@ window.clearGeminiAnswer = () => {
   if (queryInp) { queryInp.value = ""; queryInp.focus(); }
 };
 
-// Chuyển đổi Markdown sang HTML đơn giản, tinh tế
 function formatAiMarkdownToHtml(mdText) {
   let res = escapeHtml(mdText);
-  // Định dạng in đậm **text**
   res = res.replace(/\*\*(.+?)\*\*/g, '<strong class="text-white font-bold">$1</strong>');
-  // Định dạng in nghiêng *text*
   res = res.replace(/\*(.+?)\*/g, '<em class="text-amber-200/90">$1</em>');
-  // Định dạng gạch đầu dòng
   res = res.replace(/^[\s]*[-•*]\s+(.+)$/gm, '<li class="ml-4 list-disc text-slate-200">$1</li>');
-  // Bọc các li vào thẻ ul
   res = res.replace(/(<li.*<\/li>)/s, '<ul class="space-y-1 my-1.5">$1</ul>');
   return res;
 }
 
-// Lắng nghe phím Enter trong ô hỏi AI
 const geminiQueryInputEl = document.getElementById('geminiQueryInput');
 if (geminiQueryInputEl) {
   geminiQueryInputEl.addEventListener('keydown', (e) => {
@@ -354,6 +343,3 @@ if (geminiQueryInputEl) {
     }
   });
 }
-
-// Khởi chạy nạp mã khóa tự động khi khởi động
-loadGeminiApiKeyFromCloud();
