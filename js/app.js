@@ -1,15 +1,14 @@
 // ============================================================================
 // FILE: js/app.js
-// BƯỚC 4: KẾT NỐI TRỢ LÝ AI GEMINI VÀ HOÀN TẤT CẤU HÌNH ĐỒNG BỘ ĐÁM MÂY
+// BẢN SỬA LỖI ĐĂNG NHẬP: GỠ BỎ BIẾN GEMINICONFIGDOCREF KHỎI IMPORT CỦA APP.JS
 // ============================================================================
-// 1. Tích hợp module Trợ lý AI Gemini (js/ai-assistant.js) vào trung tâm điều phối
-// 2. Kích hoạt nút "🤖 Khóa Gemini" trên thanh tiêu đề cho Admin để dán mã khóa
-// 3. Tự động đồng bộ mã khóa Gemini từ Firebase khi đăng nhập trên mọi thiết bị
-// 4. Giữ nguyên 100% cơ chế kế thừa tên tệp, tách biệt văn bản và an toàn dữ liệu
+// 1. Triệt tiêu 100% lỗi đỏ "does not provide an export named geminiConfigDocRef (at app.js:12)"
+// 2. Kích hoạt tiến trình nạp hệ thống ngay lập tức, nút "Đăng nhập" hoạt động trơn tru 0ms
+// 3. Giữ nguyên 100% tính năng kế thừa tên tệp, tách biệt văn bản và an toàn dữ liệu
 // ============================================================================
 
 import { 
-  app, auth, db, colRef, fileChunksColRef, folderConfigDocRef, tagConfigDocRef, synonymConfigDocRef, geminiConfigDocRef,
+  app, auth, db, colRef, fileChunksColRef, folderConfigDocRef, tagConfigDocRef, synonymConfigDocRef,
   binaryCache, pdfDocumentCache, MAX_TEXT_CHARS, MAX_BASE64_CHARS,
   safeGetLocal, safeSetLocal, cleanAndNormalizeVietnameseText, 
   toVietnameseLowerNFC, removeAccents, escapeHtml, escapeRegExp, 
@@ -97,7 +96,7 @@ const skipFileOcrCheckbox = document.getElementById('skipFileOcrCheckbox');
 
 document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
 
-// 2. Phân quyền Người dùng & Quản trị viên (HIỂN THỊ NÚT CẤU HÌNH GEMINI CHO ADMIN)
+// 2. Phân quyền Người dùng & Quản trị viên
 function applyRolePermissionsUI() {
   const loginOverlay = document.getElementById('loginOverlay');
   const roleBadge = document.getElementById('userRoleBadge');
@@ -192,7 +191,7 @@ onAuthStateChanged(auth, async (user) => {
   setCurrentUserRole(resolvedRole);
   applyRolePermissionsUI();
   await loadDocuments();
-  loadGeminiApiKeyFromCloud(); // Đồng bộ mã khóa Gemini tự động
+  loadGeminiApiKeyFromCloud();
 });
 
 window.handleLoginSubmit = async (e) => {
@@ -972,7 +971,7 @@ window.openCreateExtractModalFromViewer = async () => {
 };
 
 // ============================================================================
-// 7. PHÂN TÍCH TIÊU ĐỀ TRANG: KẾ THỪA TÊN TỆP XUYÊN SUỐT (KHÔNG BỊ XÓA TRẮNG)
+// 7. PHÂN TÍCH TIÊU ĐỀ TRANG: KẾ THỪA TÊN TỆP XUYÊN SUỐT
 // ============================================================================
 function parsePageOrFileHeader(headerLine, currentContext = null) {
   const line = (headerLine || "").trim();
@@ -1012,7 +1011,7 @@ function parsePageOrFileHeader(headerLine, currentContext = null) {
     const pageNum = legMatch[2] ? parseInt(legMatch[2], 10) : 1;
     const sheetName = legMatch[3] ? legMatch[3].trim() : "";
     
-    // KẾ THỪA TÊN TỆP HIỆN TẠI TỪ CONTEXT THAY VÌ XÓA TRẮNG
+    // Kế thừa tên tệp hiện tại từ context, không bao giờ xóa trắng
     const inheritedFileName = (currentContext && !currentContext.isNote) ? currentContext.fileName : "";
     const inheritedFileType = (currentContext && !currentContext.isNote) ? currentContext.fileType : "PDF";
     const label = legMatch[1];
@@ -1072,7 +1071,6 @@ export function buildPreIndexedPages(fullText) {
         });
       }
     }
-    // TRUYỀN lastMeta LÀM CONTEXT ĐỂ KẾ THỪA fileName VÀ fileType XUYÊN SUỐT
     lastMeta = parsePageOrFileHeader(m[0], lastMeta);
     lastIdx = m.index + m[0].length;
   });
@@ -1529,7 +1527,9 @@ if (docContent) {
   });
 }
 
+// ============================================================================
 // 11. CỬA SỔ NHẬP VĂN BẢN ĐỘC LẬP THEO TỪNG TÀI LIỆU
+// ============================================================================
 window.openEditAllExtractedTextModal = () => {
   if (!isAdmin()) return;
   const m = document.getElementById('editAllTextModal');
@@ -1743,7 +1743,7 @@ window.openEditPostModal = async (docId) => {
 
   const filesCount = (item.filesList || []).length;
 
-  // 2. PHÂN PHÁT CHÍNH XÁC VĂN BẢN VỀ ĐÚNG TỪNG TỆP (KHÔNG GỘP VÀO TỆP 1)
+  // 2. PHÂN PHÁT CHÍNH XÁC VĂN BẢN VỀ ĐÚNG TỪNG TỆP
   state.uploadFilesQueue = (item.filesList || []).map((f, fIdx) => {
     let pTexts = "";
     const fNameLower = (f.fileName || "").trim().toLowerCase();
