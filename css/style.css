@@ -1,9 +1,8 @@
 /* ========================================================
    FILE: css/style.css
-   BƯỚC 1: BẢN THIẾT KẾ PHONG CÁCH THƯ VIỆN HARVARD (HARVARD LIBRARY STYLE)
-   - Tông màu chủ đạo: Harvard Crimson (#A51C30), Than chì Slate (#0F172A) & Nền ngọc trai (#F8FAFC)
-   - Phong cách học thuật: Khung thẻ chuẩn mực, tinh tế, độ tương phản cao, chống mỏi mắt
-   - Tương thích 100% trên PC, máy tính bảng và điện thoại di động
+   BẢN THIẾT KẾ PHONG CÁCH THƯ VIỆN HARVARD (HARVARD LIBRARY STYLE)
+   - Tông màu: Harvard Crimson (#A51C30), Than chì Slate (#0F172A) & Nền ngọc trai (#F8FAFC)
+   - Tối ưu hiển thị bảng Word/Excel: Tự động xuống dòng, thu gọn cột STT, đọc mượt mà
    ======================================================== */
 
 :root {
@@ -260,7 +259,7 @@ mark.user-hl-purple {
   background: rgba(165, 28, 48, 0.35);
 }
 
-/* --- 7. BÚT VẼ TỰ DO & KHOANH HỘP ĐỒ HỌA TRÊN CANVAS --- */
+/* --- 7. BÚT VẼ & KHOANH HỘP ĐỒ HỌA TRÊN CANVAS --- */
 .pdf-drawing-canvas {
   position: absolute;
   left: 0; 
@@ -322,23 +321,47 @@ mark.user-hl-purple {
   outline-offset: 2px;
 }
 
-/* --- 8. HIỂN THỊ BẢNG TÍNH EXCEL & WORD --- */
+/* ========================================================
+   --- 8. HIỂN THỊ BẢNG TÍNH EXCEL & WORD TỰ CO GIÃN THÔNG MINH ---
+   (Đã sửa: Bỏ nowrap, tự động xuống dòng và co gọn cột STT)
+   ======================================================== */
+#otherOriginalWrapper.orig-doc-view {
+  max-width: 1120px;
+  width: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+
 .orig-doc-view table {
   border-collapse: collapse;
-  width: max-content;
-  min-width: 100%;
-  margin: 10px 0;
+  width: 100% !important;
+  max-width: 100%;
+  margin: 12px 0 24px 0;
   font-size: 13px;
   background: #FFFFFF;
+  table-layout: auto;
 }
 
 .orig-doc-view th, 
 .orig-doc-view td {
   border: 1px solid #CBD5E1;
-  padding: 7px 10px;
+  padding: 8px 12px;
   text-align: left;
-  line-height: 1.5;
-  white-space: nowrap;
+  line-height: 1.6;
+  white-space: normal !important; /* Tự động xuống dòng, không kéo dãn ngang */
+  word-break: break-word;
+  overflow-wrap: break-word;
+  vertical-align: top;
+  max-width: 420px; /* Khống chế chiều ngang tối đa để không bị bè quá rộng */
+}
+
+/* Cột đầu tiên (STT): Tự động thu gọn hẹp lại và căn giữa */
+.orig-doc-view th:first-child,
+.orig-doc-view td:first-child {
+  width: 50px !important;
+  max-width: 60px !important;
+  text-align: center;
+  white-space: nowrap !important;
 }
 
 .orig-doc-view th { 
@@ -348,8 +371,18 @@ mark.user-hl-purple {
 }
 
 .orig-doc-view p { 
-  margin-bottom: 10px; 
+  margin-bottom: 12px; 
   line-height: 1.75; 
+  word-break: break-word;
+}
+
+@media (max-width: 640px) {
+  .orig-doc-view th, 
+  .orig-doc-view td {
+    padding: 6px 8px;
+    font-size: 11.5px;
+    max-width: 260px;
+  }
 }
 
 /* --- 9. HIỆU ỨNG KÉO THẢ THƯ MỤC KIỂU HARVARD --- */
@@ -359,7 +392,7 @@ mark.user-hl-purple {
   outline: 2px dashed var(--harvard-crimson);
 }
 
-/* --- 10. PHONG CÁCH HỌC THUẬT HARVARD MỚI (NÚT BẤM, THẺ & TRÍCH ĐOẠN) --- */
+/* --- 10. PHONG CÁCH HỌC THUẬT HARVARD MỚI --- */
 .harvard-header {
   background: linear-gradient(135deg, #1E1B18 0%, #111827 50%, #7F1424 100%);
   border-bottom: 2px solid #A51C30;
