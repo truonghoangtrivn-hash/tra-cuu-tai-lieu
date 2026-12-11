@@ -1,10 +1,7 @@
 // ========================================================
 // FILE: js/folder-tree.js
-// SẮP XẾP A-Z, NỀN XEN KẼ ĐẬM RÕ & TỰ ĐỘNG CUỘN ĐẨY THƯ MỤC LÊN ĐẦU
-// 1. Sắp xếp danh mục chuẩn: "Tài liệu chung" ➔ "PHM" ➔ "Bản trích" xếp đầu, toàn bộ thẻ còn lại tự động xếp A-Z
-// 2. Màu nền xen kẽ đậm và dứt khoát hơn (Dòng trắng tinh / Dòng xám rõ nét bg-slate-100)
-// 3. Cơ chế đẩy chiếm trọn màn hình: Khi bấm mở thư mục nào, thư mục đó tự động cuộn lên sát mép trên cùng
-// 4. Cơ chế Accordion: Tự động đóng toàn bộ các thư mục khác để giao diện luôn gọn gàng
+// DÀNH 100% KHÔNG GIAN CHO TỰA ĐỀ BÀI ĐĂNG (ĐÃ BỎ NÚT SỬA/THẺ/X Ở NGOÀI)
+// Các nút quản trị Sửa/Thẻ/Xóa được chuyển trọn vẹn vào trong Trình xem tài liệu
 // ========================================================
 
 import { 
@@ -65,20 +62,18 @@ export function getUnifiedCategoriesList() {
   const pinnedTop = ["Tài liệu chung", "PHM", "Bản trích"];
   const existingTags = state.customTags || [];
 
-  // Lọc ra các thẻ không thuộc nhóm ưu tiên đầu bảng
   const otherTags = existingTags.filter(t => {
     if (!t) return false;
     const lower = t.trim().toLowerCase();
     return !pinnedTop.some(p => p.toLowerCase() === lower);
   });
 
-  // Tự động sắp xếp chuẩn tiếng Việt theo thứ tự Bảng chữ cái A -> Z
   otherTags.sort((a, b) => a.localeCompare(b, 'vi', { sensitivity: 'base' }));
 
   return [...pinnedTop, ...otherTags];
 }
 
-// 4. Dựng cây danh mục bên trái (NỀN XEN KẼ ĐẬM RÕ, TỰ CUỘN ĐẨY LÊN ĐẦU VÀ KHÔNG GIẬT)
+// 4. Dựng cây danh mục bên trái (100% KHÔNG GIAN DÀNH CHO TIÊU ĐỀ BÀI ĐĂNG)
 export function renderFolderTree() {
   const folderTreeContainer = document.getElementById('folderTreeContainer');
   const treeFilterInput = document.getElementById('treeFilterInput');
@@ -107,9 +102,7 @@ export function renderFolderTree() {
     const matchedDocsInThisFolder = docsInFolder.filter(d => state.currentSearchMatchedDocsMap.has(d.id));
     const hasSearchMatchInFolder = matchedDocsInThisFolder.length > 0;
     
-    // Mặc định đóng khi không tìm kiếm, chỉ mở khi người dùng chủ động bấm vào
     const isOpen = state.openFoldersState.has(categoryName) || Boolean(filterMatcher) || hasSearchMatchInFolder;
-    
     const isSelected = isTagSelected(categoryName);
 
     const folderBorderClass = hasSearchMatchInFolder 
@@ -146,7 +139,6 @@ export function renderFolderTree() {
               const isSelectedDoc = state.selectedDocIdInTree === d.id;
               const matchMeta = state.currentSearchMatchedDocsMap.get(d.id);
               
-              // MÀU NỀN XEN KẼ RÕ NÉT VÀ ĐẬM ĐÀ: Dòng chẵn nền trắng, dòng lẻ nền xám xanh rõ ràng
               const isOddRow = (docIdx % 2 !== 0);
               const zebraBaseBg = isOddRow ? 'bg-slate-100/90' : 'bg-white';
               
@@ -169,25 +161,19 @@ export function renderFolderTree() {
               return `
                 <div ${dragItemHtml} 
                      onclick="window.clickFileInTree('${d.id}', ${targetOpenPage}, '${targetFileId || ''}')" 
-                     class="group relative flex items-start justify-between gap-1.5 px-3 py-2 cursor-pointer transition-colors duration-100 hover:bg-rose-100/80 ${docItemStyle}">
+                     class="group relative flex items-center justify-between gap-2 px-3 py-2.5 cursor-pointer transition-colors duration-100 hover:bg-rose-100/80 ${docItemStyle}">
                   
-                  <!-- TỰA ĐỀ BÀI ĐĂNG: XUỐNG DÒNG ÊM ÁI & HIGHLIGHT ĐỎ CRIMSON KHI RÊ CHUỘT -->
-                  <div class="flex-1 min-w-0 pr-0.5">
-                    <span class="block text-[11.5px] leading-snug break-words whitespace-normal font-medium tracking-tight text-slate-800 group-hover:text-[#A51C30] transition-colors duration-100">${escapeHtml(d.title)}</span>
+                  <!-- TỰA ĐỀ BÀI ĐĂNG: CHIẾM TRỌN 100% CHIỀU RỘNG, THOÁNG MẮT, KHÔNG BỊ CHÈN NÚT -->
+                  <div class="flex-1 min-w-0">
+                    <span class="block text-xs leading-relaxed break-words whitespace-normal font-medium tracking-tight text-slate-800 group-hover:text-[#A51C30] transition-colors duration-100">${escapeHtml(d.title)}</span>
                   </div>
 
-                  <!-- PHẦN HUY HIỆU KHỚP & BỘ NÚT QUẢN TRỊ GỌN GÀNG -->
-                  <div class="shrink-0 flex items-center gap-1 pt-0.5 self-start">
-                    ${matchMeta ? `<span class="text-[9.5px] font-extrabold ${matchMeta.isFuzzy ? 'bg-purple-200 text-purple-900' : 'bg-amber-200 text-amber-950'} px-1.5 py-0.2 rounded shrink-0">${matchMeta.pageCount} vị trí</span>` : ''}
-                    
-                    ${adminMode ? `
-                      <div class="opacity-0 group-hover:opacity-100 transition-opacity duration-150 flex items-center gap-0.5" onclick="event.stopPropagation()">
-                        <button type="button" onclick="window.openEditPostModal('${d.id}')" class="text-[9.5px] text-slate-600 hover:text-[#A51C30] bg-white border border-slate-300 px-1 py-0.2 rounded font-bold cursor-pointer shadow-2xs" title="Chỉnh sửa bài đăng">Sửa</button>
-                        <button type="button" onclick="window.openMoveModal('${d.id}')" class="text-[9.5px] text-slate-600 hover:text-sky-700 bg-white border border-slate-300 px-1 py-0.2 rounded font-bold cursor-pointer shadow-2xs" title="Gán thẻ khác">Thẻ</button>
-                        <button type="button" onclick="window.deleteDocument('${d.id}')" class="text-[9.5px] text-slate-400 hover:text-rose-600 bg-white border border-slate-300 px-1 py-0.2 rounded font-bold cursor-pointer shadow-2xs" title="Xóa bài đăng">✕</button>
-                      </div>
-                    ` : ''}
-                  </div>
+                  <!-- CHỈ HIỂN THỊ HUY HIỆU KHỚP KHI TÌM KIẾM (NẾU CÓ) -->
+                  ${matchMeta ? `
+                    <div class="shrink-0 flex items-center gap-1">
+                      <span class="text-[9.5px] font-extrabold ${matchMeta.isFuzzy ? 'bg-purple-200 text-purple-900' : 'bg-amber-200 text-amber-950'} px-1.5 py-0.5 rounded shrink-0">${matchMeta.pageCount} vị trí</span>
+                    </div>
+                  ` : ''}
                 </div>`;
             }).join('')}
           </div>
@@ -198,7 +184,7 @@ export function renderFolderTree() {
   folderTreeContainer.innerHTML = html || `<div class="text-[11px] text-slate-400 italic text-center py-8">Không tìm thấy bài đăng phù hợp.</div>`;
 }
 
-// 5. TƯƠNG TÁC ĐÓNG/MỞ THƯ MỤC: TỰ ĐỘNG CUỘN ĐẨY LÊN TRÊN CÙNG CHIẾM TRỌN MÀN HÌNH (ACCORDION)
+// 5. TƯƠNG TÁC ĐÓNG/MỞ THƯ MỤC: TỰ ĐỘNG CUỘN ĐẨY LÊN TRÊN CÙNG CHIẾM TRỌN MÀN HÌNH
 window.clickFolderHeaderByIdx = (fIdx) => { 
   const categoriesList = getUnifiedCategoriesList();
   const categoryName = categoriesList[fIdx]; 
@@ -206,7 +192,6 @@ window.clickFolderHeaderByIdx = (fIdx) => {
 
   const isOpening = !state.openFoldersState.has(categoryName);
   
-  // Cơ chế Accordion: Đóng toàn bộ các mục khác và chỉ mở mục vừa bấm
   state.openFoldersState.clear();
   if (isOpening) {
     state.openFoldersState.add(categoryName); 
@@ -214,7 +199,6 @@ window.clickFolderHeaderByIdx = (fIdx) => {
   
   window.selectFolder(categoryName); 
 
-  // TỰ ĐỘNG CUỘN ĐẨY THƯ MỤC LÊN VỊ TRÍ TRÊN CÙNG CHIẾM TRỌN MÀN HÌNH
   if (isOpening) {
     setTimeout(() => {
       const folderEl = document.getElementById(`treeFolderCard_${fIdx}`);
