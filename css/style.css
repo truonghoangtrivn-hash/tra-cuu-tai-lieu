@@ -1,8 +1,7 @@
 /* ========================================================
    FILE: css/style.css
    BẢN THIẾT KẾ PHONG CÁCH THƯ VIỆN HARVARD (HARVARD LIBRARY STYLE)
-   - Tông màu: Harvard Crimson (#A51C30), Than chì Slate (#0F172A) & Nền ngọc trai (#F8FAFC)
-   - Tối ưu hiển thị bảng Word/Excel: Tự động xuống dòng, thu gọn cột STT, đọc mượt mà
+   - Tối ưu hiển thị bảng Word/Excel: Tự động xuống dòng, không bị ép đè chữ, đọc mượt mà
    ======================================================== */
 
 :root {
@@ -322,20 +321,20 @@ mark.user-hl-purple {
 }
 
 /* ========================================================
-   --- 8. HIỂN THỊ BẢNG TÍNH EXCEL & WORD TỰ CO GIÃN THÔNG MINH ---
-   (Đã sửa: Bỏ nowrap, tự động xuống dòng và co gọn cột STT)
+   --- 8. HIỂN THỊ BẢNG TÍNH EXCEL & WORD TỰ CO GIÃN CHUẨN XÁC ---
+   (Đã sửa: Chống ép đè chữ, giữ ngắt dòng tự nhiên, độ rộng cột tối ưu)
    ======================================================== */
 #otherOriginalWrapper.orig-doc-view {
-  max-width: 1120px;
-  width: 100%;
+  width: fit-content;
+  min-width: 100%;
   margin: 0 auto;
   box-sizing: border-box;
 }
 
 .orig-doc-view table {
   border-collapse: collapse;
-  width: 100% !important;
-  max-width: 100%;
+  width: max-content;
+  min-width: 100%;
   margin: 12px 0 24px 0;
   font-size: 13px;
   background: #FFFFFF;
@@ -347,21 +346,22 @@ mark.user-hl-purple {
   border: 1px solid #CBD5E1;
   padding: 8px 12px;
   text-align: left;
-  line-height: 1.6;
-  white-space: normal !important; /* Tự động xuống dòng, không kéo dãn ngang */
+  line-height: 1.55;
+  white-space: pre-wrap !important; /* Giữ các ngắt dòng B1, B2... và tự xuống dòng êm */
   word-break: break-word;
   overflow-wrap: break-word;
   vertical-align: top;
-  max-width: 420px; /* Khống chế chiều ngang tối đa để không bị bè quá rộng */
+  min-width: 120px; /* ĐẢM BẢO KHÔNG BAO GIỜ BỊ DẪM ĐÈ CHỮ LÊN NHAU */
+  max-width: 340px; /* THU GỌN VỪA VẶN, KHÔNG BÈ NGANG VÔ HẠN */
+  box-sizing: border-box;
 }
 
-/* Cột đầu tiên (STT): Tự động thu gọn hẹp lại và căn giữa */
+/* Cột số thứ tự (STT) */
 .orig-doc-view th:first-child,
 .orig-doc-view td:first-child {
-  width: 50px !important;
-  max-width: 60px !important;
+  min-width: 48px !important;
+  max-width: 65px !important;
   text-align: center;
-  white-space: nowrap !important;
 }
 
 .orig-doc-view th { 
@@ -381,6 +381,7 @@ mark.user-hl-purple {
   .orig-doc-view td {
     padding: 6px 8px;
     font-size: 11.5px;
+    min-width: 95px;
     max-width: 260px;
   }
 }
