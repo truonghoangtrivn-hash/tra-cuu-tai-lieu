@@ -3,8 +3,8 @@
 // BỘ NHỚ ĐỆM TẦNG SÂU INDEXEDDB (LOCAL-FIRST CACHE)
 // 1. Lưu trữ toàn bộ bài đăng vào ổ cứng cục bộ (vài Gigabyte miễn phí)
 // 2. Mở ứng dụng là hiện ngay lập tức trong 0.02 giây
-// 3. Lưu vĩnh viễn tệp đính kèm đã tải (PDF, Word, Excel, Ảnh)
-// 4. Tiết kiệm 95% hạn mức Firebase Free Tier
+// 3. Tự động dọn sạch bản cũ/bài đã xóa (store.clear) mỗi lần đồng bộ đám mây
+// 4. Lưu vĩnh viễn tệp đính kèm đã tải (PDF, Word, Excel, Ảnh) & tiết kiệm 95% Firebase Quota
 // ========================================================
 
 const DB_NAME = "TraCuuTaiLieu_IndexedDB_v1";
@@ -47,7 +47,7 @@ export function openLocalDatabase() {
   });
 }
 
-// 1. Lưu danh sách bài đăng vào IndexedDB
+// 1. Lưu danh sách bài đăng mới nhất vào IndexedDB (tự động dọn sạch bài cũ/đã xóa)
 export async function saveDocsToLocalDb(docsList) {
   if (!Array.isArray(docsList) || docsList.length === 0) return;
   const db = await openLocalDatabase();
@@ -56,6 +56,7 @@ export async function saveDocsToLocalDb(docsList) {
   try {
     const tx = db.transaction([STORE_DOCS], "readwrite");
     const store = tx.objectStore(STORE_DOCS);
+    store.clear();
     docsList.forEach((d) => {
       const cleanDoc = {
         id: d.id,
