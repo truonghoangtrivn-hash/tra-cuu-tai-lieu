@@ -1,9 +1,9 @@
 // ========================================================
 // FILE: js/search-engine.js
-// NÂNG CẤP ĐẶC TRỊ: HỖ TRỢ TÁCH ĐA TỪ KHÓA BẰNG DẤU PHẨY (,) (TỐI ĐA 5 TỪ KHÓA)
-// 1. Tự động tách các từ khóa ngăn cách bởi dấu phẩy (vd: "15 tuổi, cha mẹ")
-// 2. Từ khóa ô 1 mang màu Vàng, các từ khóa ô 2 (từ khóa 2, 3, 4, 5) mang màu Xanh dạ quang
-// 3. Đo khoảng cách gom cụm gần nhau (Proximity) cho toàn bộ 3, 4, 5 từ khóa
+// NÂNG CẤP ĐẶC TRỊ: MỞ RỘNG NGƯỠNG KHỚP GẦN NHAU LÊN ≤ 50 TỪ
+// 1. Ngưỡng gom cụm Proximity: ≤ 50 từ (bao trọn vẹn cả đoạn văn / điều khoản)
+// 2. Hỗ trợ tách đa từ khóa bằng dấu phẩy (tối đa 5 từ)
+// 3. Giữ nguyên thuật toán xếp hạng BM25 và từ điển đồng nghĩa 30 nhóm
 // ========================================================
 
 import { 
@@ -13,8 +13,8 @@ import {
 
 import { state, getSynonymVariants } from "./state.js";
 
-// Ngưỡng từ khóa nằm sát nhau trong cùng đoạn văn (20 từ)
-export const STRICT_PROXIMITY_WORDS = 20;
+// NGƯỠNG TỪ KHÓA NẰM SÁT NHAU TRONG CÙNG ĐOẠN VĂN: NÂNG LÊN 50 TỪ
+export const STRICT_PROXIMITY_WORDS = 50;
 
 // 1. Nhận diện số linh hoạt & kiểm soát ranh giới từ chặt chẽ
 export function tokenToFlexiblePattern(tk) {
@@ -200,16 +200,12 @@ export function buildPhraseMatcher(rawQuery, forceExactQuote = false) {
   };
 }
 
-// ============================================================================
-// 6. PHÂN TÍCH Ô TÌM KIẾM: TỰ ĐỘNG BÓC TÁCH ĐA TỪ KHÓA BẰNG DẤU PHẨY (,)
-// Hỗ trợ tối đa 5 từ khóa cùng lúc, giữ nguyên ngoặc kép "" cho từng cụm
-// ============================================================================
+// 6. Phân tích ô tìm kiếm: Tách theo dấu phẩy (tối đa 5 từ khóa)
 export function parseSearchBoxQuery(rawQuery, maxTerms = 5) {
   const clean = (rawQuery || "").trim();
   if (!clean) return { raw: "", terms: [] };
   const terms = [], seenKeys = new Set();
 
-  // 1. Tách các cụm nằm trong dấu ngoặc kép ""
   const quotedRegex = /["“]([^"”]+)["”]/g;
   let m;
   while ((m = quotedRegex.exec(clean)) !== null) {
@@ -223,7 +219,6 @@ export function parseSearchBoxQuery(rawQuery, maxTerms = 5) {
     if (matcher) terms.push({ key, text: piece, isQuoted: true, matcher });
   }
 
-  // 2. Với các phần còn lại ngoài dấu ngoặc kép, bóc tách theo dấu phẩy (,) hoặc chấm phẩy (;)
   const remainingText = clean.replace(/["“][^"”]+["”]/g, ',').replace(/["“”]/g, ' ').trim();
   if (remainingText) {
     const rawPieces = remainingText.split(/[,;]+/).map(p => p.trim().replace(/\s+/g, ' ')).filter(Boolean);
@@ -321,7 +316,7 @@ export function countWordsAndBreaksBetween(rawText, endA, startB) {
 
 // ============================================================================
 // 10. THUẬT TOÁN TÌM CỤM GẦN NHAU CHO TOÀN BỘ K TỪ KHÓA (K = 1 ĐẾN 5)
-// Tự động tìm khung cửa sổ hẹp nhất chứa đầy đủ tất cả các từ khóa
+// NGƯỠNG GOM CỤM CHUẨN MỰC: KHOẢNG CÁCH ≤ 50 TỪ
 // ============================================================================
 export function findBestProximityCluster(rawText, termHitGroups) {
   const K = termHitGroups.length;
@@ -377,14 +372,15 @@ export function findBestProximityCluster(rawText, termHitGroups) {
         }
       }
 
-      const isClusterClose = (gapWords <= (STRICT_PROXIMITY_WORDS * (K - 1))) || (sentenceBreaks === 0 && gapWords <= (28 * (K - 1)));
+      // ĐÃ NÂNG NGƯỠNG: Khoảng cách ≤ 50 từ (hoặc cùng câu ≤ 60 từ)
+      const isClusterClose = (gapWords <= (STRICT_PROXIMITY_WORDS * (K - 1))) || (sentenceBreaks === 0 && gapWords <= (60 * (K - 1)));
       if (isClusterClose && winStart >= lastCloseWinEnd) { 
         closeCount++; 
         lastCloseWinEnd = winEnd; 
       }
 
       const isBetter = !best || 
-        (sentenceBreaks === 0 && best.sentenceBreaks > 0 && gapWords <= 30) ||
+        (sentenceBreaks === 0 && best.sentenceBreaks > 0 && gapWords <= 55) ||
         gapWords < best.gapWords ||
         (gapWords === best.gapWords && winHasExact && !best.hasExact) ||
         (gapWords === best.gapWords && sentenceBreaks < best.sentenceBreaks) ||
@@ -409,27 +405,25 @@ export function computeProximityPageScore({ cluster, totalTerms, box1Exact, box2
   const sBreaks = cluster ? cluster.sentenceBreaks : 99;
   const lBreaks = cluster ? cluster.lineBreaks : 99;
 
-  const isCloseMatch = (totalTerms <= 1) || (gap <= (STRICT_PROXIMITY_WORDS * (totalTerms - 1))) || (sBreaks === 0 && gap <= (28 * (totalTerms - 1)));
+  // ĐÃ NÂNG NGƯỠNG: Ưu tiên tối đa cho khoảng cách ≤ 50 từ
+  const isCloseMatch = (totalTerms <= 1) || (gap <= (STRICT_PROXIMITY_WORDS * (totalTerms - 1))) || (sBreaks === 0 && gap <= (60 * (totalTerms - 1)));
   const baseTierScore = isCloseMatch ? 12000 : (isCrossPage ? 3500 : 4000);
 
   let exactBonus = (box1Exact ? 420 : 0) + (box2Exact ? 420 : 0);
   let contextBonus = 0;
   if (totalTerms >= 2 && cluster) {
-    if (lBreaks === 0 && gap <= (14 * (totalTerms - 1))) contextBonus = 450;
+    if (lBreaks === 0 && gap <= (25 * (totalTerms - 1))) contextBonus = 450;
     else if (sBreaks === 0) contextBonus = 320;
-    else if (gap <= (22 * (totalTerms - 1))) contextBonus = 180;
+    else if (gap <= (50 * (totalTerms - 1))) contextBonus = 180;
   }
 
   return {
-    score: baseTierScore + (1200 / (1 + gap * 0.35)) + exactBonus + contextBonus + Math.min(200, (cluster ? (cluster.closeCount || 1) : 1) * 40) + (bm25Secondary * 2.0) - (isCrossPage ? 25 : 0),
+    score: baseTierScore + (1200 / (1 + gap * 0.25)) + exactBonus + contextBonus + Math.min(200, (cluster ? (cluster.closeCount || 1) : 1) * 40) + (bm25Secondary * 2.0) - (isCrossPage ? 25 : 0),
     isCloseMatch
   };
 }
 
-// ============================================================================
-// 12. TÔ MÀU ĐA TỪ KHÓA TRONG VĂN BẢN
-// Ô 1: mark-kw1 (Vàng) • Ô 2 (từ khóa 2, 3, 4, 5): mark-kw2 (Xanh dạ quang)
-// ============================================================================
+// 12. Tô màu đa từ khóa trong văn bản
 export function highlightBothKeywordsInPlainText(rawText, kw1, kw2, allowFuzzyOcr = false) {
   if (!rawText) return "";
   const q1 = parseSearchBoxQuery(kw1, 5);
@@ -464,16 +458,14 @@ export function highlightBothKeywordsInPlainText(rawText, kw1, kw2, allowFuzzyOc
         if (++fCount > 200) break;
         const s = fm.index, e = fm.index + fm[0].length;
         if (s >= 0 && e <= rawText.length) {
-          rawMatches.push({ start: s, end: e, cls, priority: 0, len: e - s });
+          rawMatches.push({ start, end, cls, priority: 0, len: e - s });
         }
         if (rxAscii.lastIndex === fm.index) rxAscii.lastIndex++;
       }
     }
   };
 
-  // Từ khóa ở ô 1: màu Vàng (mark-kw1)
   q1.terms.forEach(t => collectTermMatches(t, "mark-kw1"));
-  // Toàn bộ các từ khóa ở ô 2 (từ khóa 2, 3, 4, 5...): màu Xanh dạ quang (mark-kw2)
   q2.terms.forEach(t => collectTermMatches(t, "mark-kw2"));
 
   if (rawMatches.length === 0) return escapeHtml(rawText);
