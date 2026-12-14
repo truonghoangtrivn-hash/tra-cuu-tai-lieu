@@ -1,6 +1,6 @@
 // ========================================================
 // FILE: js/viewer.js
-// NÂNG CẤP: RÚT GỌN TÊN TỆP THÔNG MINH, KHÔNG THANH TRƯỢT NGANG
+// NÂNG CẤP: HIỂN THỊ CHUẨN ĐẸP TỆP TXT TỪ "NẠP TEXT" + RÚT GỌN TÊN TỆP THÔNG MINH
 // & LUÔN CĂN CHÍNH GIỮA TRỌNG TÂM TOÀN BỘ CỤM 2/3/4/5 TỪ KHÓA
 // ========================================================
 
@@ -50,6 +50,7 @@ let pinchFocalOffsetY = 0;
 let pinchFocalOffsetX = 0;
 
 let currentCleanedPdfBytes = null;
+let currentLoadedTxtContent = "";
 
 function getActiveViewerContentWrapper() {
   const isPdf = ((state.activeViewerFileItem?.fileType || 'PDF').toUpperCase() === 'PDF') && !state.isRawTextMode;
@@ -58,6 +59,23 @@ function getActiveViewerContentWrapper() {
   const otherW = document.getElementById('otherOriginalWrapper');
   if (otherW && !otherW.classList.contains('hidden')) return otherW;
   return document.getElementById('rawTextWrapper') || otherW;
+}
+
+function renderTxtFileIntoOriginalWrapper(fileObj, txtRaw) {
+  const otherOriginalWrapper = document.getElementById('otherOriginalWrapper');
+  if (!otherOriginalWrapper) return;
+  const cleanDisplayName = (fileObj?.fileName || "Văn bản").replace(/\.txt$/i, "");
+  const highlightedHtml = highlightBothKeywordsInPlainText(txtRaw || "", pdfState.activeKw1, pdfState.activeKw2, true);
+  otherOriginalWrapper.innerHTML = `
+    <div class="max-w-4xl mx-auto py-2 px-1 sm:px-4 space-y-4">
+      <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-200">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="text-[11px] font-extrabold text-slate-700 bg-slate-100 border border-slate-300 px-2 py-0.5 rounded shrink-0">TXT</span>
+          <h4 class="font-extrabold text-sm sm:text-base text-slate-900 truncate" title="${escapeHtml(fileObj?.fileName || '')}">${escapeHtml(cleanDisplayName)}</h4>
+        </div>
+      </div>
+      <div class="text-slate-800 text-xs sm:text-sm leading-7 whitespace-pre-wrap break-words font-sans">${highlightedHtml}</div>
+    </div>`;
 }
 
 // 1. TẢI DỮ LIỆU TỆP
@@ -146,11 +164,22 @@ window.downloadOrOpenFile = async (docId, mode = 'download', specificFileId = nu
   if (btnEl) { btnEl.innerHTML = "⏳"; btnEl.disabled = true; }
 
   try {
-    const decoded = await fetchAttachedFileBinary(item, fileIdToGet);
-    if (!decoded) { alert("Không tìm thấy dữ liệu gốc của tệp này."); return; }
-    
-    const bytesToDownload = currentCleanedPdfBytes || decoded.bytes;
-    const blobUrl = URL.createObjectURL(new Blob([bytesToDownload], { type: decoded.mime }));
+    let bytesToDownload = currentCleanedPdfBytes;
+    let mimeToSave = "application/pdf";
+
+    if (!bytesToDownload) {
+      const decoded = await fetchAttachedFileBinary(item, fileIdToGet);
+      if (decoded && decoded.bytes) {
+        bytesToDownload = decoded.bytes;
+        mimeToSave = decoded.mime || mimeToSave;
+      } else if ((targetFileObj?.fileType || "").toUpperCase() === "TXT" && currentLoadedTxtContent) {
+        bytesToDownload = new TextEncoder().encode(currentLoadedTxtContent);
+        mimeToSave = "text/plain;charset=utf-8";
+      }
+    }
+
+    if (!bytesToDownload) { alert("Không tìm thấy dữ liệu gốc của tệp này."); return; }
+    const blobUrl = URL.createObjectURL(new Blob([bytesToDownload], { type: mimeToSave }));
     
     if (mode === 'open') {
       window.open(blobUrl, '_blank');
@@ -183,6 +212,7 @@ window.openOriginalAtPage = async (docId, targetPageNum = 1, targetFileId = null
 
   userExplicitlyClosedFloatingNote = false;
   currentCleanedPdfBytes = null;
+  currentLoadedTxtContent = "";
 
   const searchInput1 = document.getElementById('searchInput1');
   const searchInput2 = document.getElementById('searchInput2');
@@ -358,6 +388,7 @@ window.switchViewerAttachedFile = async (fileId) => {
   if (!fileObj) return;
   pdfState.activeViewerFileItem = fileObj;
   currentCleanedPdfBytes = null;
+  currentLoadedTxtContent = "";
   renderViewerAttachedFilesTabs(state.activeViewerDoc, fileId);
 
   populateRawTextViewWithPageAnchors(state.activeViewerDoc, pdfState.activeKw1, pdfState.activeKw2);
@@ -390,7 +421,8 @@ function syncFloatingNoteBoxForScannedDoc(targetPageNum, isFirstOpen = false) {
   if (!noteBox || !noteContent) return;
 
   const currentDoc = state.activeViewerDoc;
-  if (!currentDoc) {
+  const currentFileType = (state.activeViewerFileItem?.fileType || "").toUpperCase();
+  if (!currentDoc || currentFileType === "TXT") {
     noteBox.classList.add('hidden');
     if (noteBtn) noteBtn.classList.add('hidden');
     return;
@@ -527,7 +559,10 @@ async function scrollToMatchCenter(targetPageNum, keyword) {
       }
     }
   } else {
-    const wrapper = document.getElementById('otherOriginalWrapper') || document.getElementById('rawTextWrapper');
+    if (currentFileType === 'TXT' && !state.isRawTextMode && currentLoadedTxtContent) {
+      renderTxtFileIntoOriginalWrapper(state.activeViewerFileItem, currentLoadedTxtContent);
+    }
+    const wrapper = state.isRawTextMode ? document.getElementById('rawTextWrapper') : document.getElementById('otherOriginalWrapper');
     if (wrapper) {
       const marks = wrapper.querySelectorAll('mark');
       if (marks.length > 0) {
@@ -551,11 +586,31 @@ window.executeInDocSearch = async () => {
 
   if (!rawTerm) {
     if (countBadge) countBadge.textContent = "0 vị trí";
+    if ((state.activeViewerFileItem?.fileType || "").toUpperCase() === "TXT" && !state.isRawTextMode && currentLoadedTxtContent) {
+      pdfState.activeKw1 = "";
+      renderTxtFileIntoOriginalWrapper(state.activeViewerFileItem, currentLoadedTxtContent);
+    }
     return;
   }
 
   pdfState.activeKw1 = rawTerm;
   pdfState.activeKw2 = "";
+
+  const currentFileType = (state.activeViewerFileItem?.fileType || "").toUpperCase();
+  if (currentFileType === "TXT" && !state.isRawTextMode && currentLoadedTxtContent) {
+    renderTxtFileIntoOriginalWrapper(state.activeViewerFileItem, currentLoadedTxtContent);
+    const otherW = document.getElementById('otherOriginalWrapper');
+    const marks = otherW ? otherW.querySelectorAll('mark') : [];
+    if (marks.length > 0) {
+      inDocMatchingPagesList = Array.from({ length: marks.length }, (_, i) => i);
+      inDocCurrentMatchIndex = 0;
+      if (countBadge) countBadge.textContent = `1/${marks.length} vị trí`;
+      marks[0].scrollIntoView({ behavior: 'auto', block: 'center' });
+    } else {
+      if (countBadge) countBadge.textContent = "0 vị trí";
+    }
+    return;
+  }
 
   const q = parseSearchBoxQuery(rawTerm);
   const currentFileName = state.activeViewerFileItem?.fileName || "";
@@ -599,6 +654,16 @@ window.navigateInDocSearchResult = async (delta) => {
 
   inDocCurrentMatchIndex = (inDocCurrentMatchIndex + delta + total) % total;
   if (countBadge) countBadge.textContent = `${inDocCurrentMatchIndex + 1}/${total} vị trí`;
+
+  if ((state.activeViewerFileItem?.fileType || "").toUpperCase() === "TXT" && !state.isRawTextMode) {
+    const otherW = document.getElementById('otherOriginalWrapper');
+    const marks = otherW ? otherW.querySelectorAll('mark') : [];
+    if (marks[inDocCurrentMatchIndex]) {
+      marks[inDocCurrentMatchIndex].scrollIntoView({ behavior: 'auto', block: 'center' });
+      return;
+    }
+  }
+
   await scrollToMatchCenter(inDocMatchingPagesList[inDocCurrentMatchIndex], pdfState.activeKw1);
 };
 
@@ -785,7 +850,6 @@ window.goToPdfPageWithOffset = async (val, scrollRatio = 0.42) => {
 
       await renderSinglePdfPageSlot(clamped, true);
 
-      // CĂN CHÍNH XÁC TRỌNG TÂM CỤM CHUNG CỦA TẤT CẢ TỪ KHÓA VÀO ĐÚNG 50% MÀN HÌNH
       const bounds = getCombinedHighlightBoundsInSlot(slotEl);
       if (bounds) {
         const clusterCenterYInSlot = bounds.centerY;
@@ -801,6 +865,10 @@ window.goToPdfPageWithOffset = async (val, scrollRatio = 0.42) => {
         updateActivePageIndicators(clamped);
       }, 150);
     }
+  } else if (currentFileType === 'TXT' && !state.isRawTextMode) {
+    const otherW = document.getElementById('otherOriginalWrapper');
+    const firstMark = otherW?.querySelector('mark');
+    if (firstMark) firstMark.scrollIntoView({ behavior: 'auto', block: 'center' });
   } else {
     scrollToRawPageAnchor(p);
   }
@@ -959,6 +1027,7 @@ export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
   state.activeDocZoom = 1.0;
   state.isRawTextMode = false;
   currentCleanedPdfBytes = null;
+  currentLoadedTxtContent = "";
 
   setupMobilePinchToZoomGesture();
 
@@ -1023,6 +1092,43 @@ export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
       state.isRawTextMode = true; 
       if (switchModeBtn) switchModeBtn.textContent = "Trang Gốc"; 
       scrollToRawPageAnchor(targetPageNum);
+      return;
+    }
+
+    // HIỂN THỊ TỨC THÌ & CHUẨN ĐẸP CHO TỆP VĂN BẢN (.TXT TỪ NẠP TEXT HOẶC UPLOAD)
+    if (currentFileType === 'TXT') {
+      let txtContent = "";
+      const activeFileNameLower = (fileObj.fileName || "").trim().toLowerCase();
+      const matchedTxtPages = (state.activeViewerDoc?.indexedPages || []).filter(
+        p => !p.isNote && p.fileName && p.fileName.trim().toLowerCase() === activeFileNameLower
+      );
+      if (matchedTxtPages.length > 0) {
+        txtContent = matchedTxtPages.map(p => (p.rawText || "").trim()).filter(Boolean).join("\n\n");
+      }
+
+      if (!txtContent) {
+        const decodedTxt = await fetchAttachedFileBinary(state.activeViewerDoc, fileObj.fileId, (msg) => {
+          if (thisSessionId === activeViewerLoadSessionId && viewerLoadingText) {
+            viewerLoadingText.textContent = msg;
+          }
+        });
+        if (thisSessionId !== activeViewerLoadSessionId) return;
+        if (decodedTxt && decodedTxt.bytes) {
+          txtContent = cleanAndNormalizeVietnameseText(new TextDecoder('utf-8').decode(decodedTxt.bytes));
+        }
+      }
+
+      currentLoadedTxtContent = txtContent || "";
+      renderTxtFileIntoOriginalWrapper(fileObj, currentLoadedTxtContent || "(Tệp văn bản trống)");
+      const zoomLbl = document.getElementById('pdfZoomLabel');
+      if (zoomLbl) zoomLbl.textContent = "100%";
+
+      if (viewerLoading) viewerLoading.classList.add('hidden');
+      if (otherOriginalWrapper) otherOriginalWrapper.classList.remove('hidden');
+      setTimeout(() => {
+        const m = otherOriginalWrapper?.querySelector('mark');
+        if (m) m.scrollIntoView({ behavior: 'auto', block: 'center' });
+      }, 100);
       return;
     }
 
