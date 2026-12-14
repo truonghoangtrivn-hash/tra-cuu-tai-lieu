@@ -324,8 +324,8 @@
               <button type="button" onclick="window.pasteFromClipboardToNote()" class="h-7 px-2.5 rounded-md bg-[#A51C30] hover:bg-[#801424] text-white text-[11px] font-bold shadow-sm flex items-center gap-1 cursor-pointer transition">
                 <span>📋 Dán từ Clipboard</span>
               </button>
-              <button type="button" id="loadTxtForUploadBtn" onclick="window.triggerUploadTxtImport()" class="h-7 px-2.5 rounded-md bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition">
-                <span>📄 Nạp file .txt</span>
+              <button type="button" id="loadTxtForUploadBtn" onclick="window.openQuickTextModal()" class="h-7 px-2.5 rounded-md bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition" title="Mở khung nhập văn bản để tự động tạo thành 1 tệp đính kèm riêng">
+                <span>📝 Nạp text</span>
               </button>
               <input type="file" id="uploadTxtFileInput" accept=".txt" class="hidden">
               <span id="charCount" class="text-[11px] italic text-slate-500 ml-1">0 ký tự</span>
@@ -424,6 +424,49 @@
       <div class="px-4 sm:px-6 py-3 bg-white border-t border-slate-200 flex justify-between items-center shrink-0">
         <span id="editAllFooterSummary" class="text-xs text-slate-500 italic">Văn bản từng tệp sẽ được lưu và tra cứu chính xác.</span>
         <button type="button" onclick="window.closeEditAllTextModal()" class="h-9 px-6 rounded-lg bg-[#A51C30] hover:bg-[#801424] active:bg-[#600e1a] text-white text-xs font-bold shadow-sm transition cursor-pointer">
+          Đóng / Hoàn tất
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 6: KHUNG NẠP TEXT THÀNH TỆP ĐỘC LẬP (TỰ ĐỘNG LƯU) -->
+  <div id="quickTextFileModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-[3px] hidden items-center justify-center p-2.5 sm:p-4 z-[80]">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden border border-slate-200">
+      <div class="bg-gradient-to-r from-slate-900 to-[#7F1424] text-white px-4 sm:px-6 py-3.5 flex justify-between items-center shrink-0 border-b border-[#A51C30]">
+        <div>
+          <h3 class="font-extrabold text-sm sm:text-base tracking-tight flex items-center gap-2">
+            <span>📝 Nạp text thành tệp riêng biệt</span>
+          </h3>
+          <p class="text-[11px] text-slate-300">Tự động lưu thành 1 tệp độc lập nằm chung hàng với các tệp khác trong bài đăng</p>
+        </div>
+        <button type="button" onclick="window.closeQuickTextModal()" class="text-slate-300 hover:text-white text-2xl font-bold leading-none cursor-pointer">&times;</button>
+      </div>
+
+      <div class="p-4 sm:p-5 flex-1 flex flex-col overflow-y-auto space-y-3.5 bg-slate-50">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Tên tệp văn bản <span class="font-normal italic text-slate-400">(Để trống sẽ tự đặt tên ngắn gọn)</span></label>
+          <input type="text" id="quickTextFileNameInput" placeholder="Ví dụ: Tóm tắt quy định, Chỉ đạo bổ sung, Phụ lục..." class="w-full border border-slate-300 bg-white rounded-lg px-3 py-2 text-base sm:text-sm font-semibold text-slate-800 placeholder:font-normal placeholder:italic focus:outline-none focus:border-[#A51C30] focus:ring-2 focus:ring-rose-100 transition">
+        </div>
+
+        <div class="flex-1 flex flex-col space-y-1.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label class="block text-xs font-bold text-slate-700">Nội dung văn bản</label>
+            <div class="flex items-center gap-2 flex-wrap">
+              <button type="button" onclick="window.pasteFromClipboardToQuickText()" class="h-7 px-2.5 rounded-md bg-[#A51C30] hover:bg-[#801424] text-white text-[11px] font-bold shadow-sm flex items-center gap-1 cursor-pointer transition">
+                <span>📋 Dán từ Clipboard</span>
+              </button>
+              <span id="quickTextCharCount" class="text-[11px] font-semibold text-slate-500">0 ký tự</span>
+              <span id="quickTextAutoSaveStatus" class="text-[11px] text-slate-500 font-bold bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md whitespace-nowrap">Chưa nhập nội dung</span>
+            </div>
+          </div>
+          <textarea id="quickTextFileContentInput" rows="12" placeholder="Nhập hoặc dán (Ctrl + V) nội dung văn bản vào đây. Hệ thống sẽ tự động lưu thành 1 tệp riêng..." class="w-full flex-1 min-h-[220px] border border-slate-300 bg-white rounded-xl p-3 text-xs sm:text-sm leading-relaxed text-slate-900 placeholder:italic focus:outline-none focus:border-[#A51C30] focus:ring-2 focus:ring-rose-100 resize-y"></textarea>
+        </div>
+      </div>
+
+      <div class="px-4 sm:px-6 py-3 bg-white border-t border-slate-200 flex justify-between items-center shrink-0">
+        <span class="text-[11px] text-slate-500 italic">Tự động lưu tức thì thành tệp .txt ngay khi bạn nhập.</span>
+        <button type="button" onclick="window.closeQuickTextModal()" class="h-9 px-6 rounded-lg bg-[#A51C30] hover:bg-[#801424] active:bg-[#600e1a] text-white text-xs font-bold shadow-sm transition cursor-pointer">
           Đóng / Hoàn tất
         </button>
       </div>
