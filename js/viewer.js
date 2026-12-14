@@ -1,6 +1,7 @@
 // ========================================================
 // FILE: js/viewer.js
-// NÂNG CẤP ĐẶC TRỊ: LUÔN CĂN CHÍNH GIỮA TRỌNG TÂM TOÀN BỘ CỤM 2/3/4/5 TỪ KHÓA
+// NÂNG CẤP: RÚT GỌN TÊN TỆP THÔNG MINH, KHÔNG THANH TRƯỢT NGANG
+// & LUÔN CĂN CHÍNH GIỮA TRỌNG TÂM TOÀN BỘ CỤM 2/3/4/5 TỪ KHÓA
 // ========================================================
 
 import { 
@@ -349,6 +350,7 @@ export function renderViewerAttachedFilesTabs(docItem, activeFileId) {
       </button>`;
   }).join('');
 }
+
 window.switchViewerAttachedFile = async (fileId) => {
   if (!state.activeViewerDoc) return;
   const files = state.activeViewerDoc.filesList || [];
@@ -990,7 +992,7 @@ export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
   }
 
   if (activeFileMetaBadge) {
-    activeFileMetaBadge.textContent = fileObj ? `${fileObj.fileName} (${(fileObj.fileSize / 1024).toFixed(0)} KB)` : "Văn bản trực tiếp";
+    activeFileMetaBadge.textContent = "";
   }
 
   syncFloatingNoteBoxForScannedDoc(targetPageNum, true);
@@ -1125,8 +1127,8 @@ pdfState.onPageChangeCallback = (newPageNum) => {
     const isCurrent = parseInt(btn.dataset.page, 10) === newPageNum && (!btn.dataset.filename || btn.dataset.filename === state.activeViewerFileItem?.fileName);
     const isDistant = btn.dataset.distant === "1";
     btn.className = isCurrent 
-      ? "page-chip-btn bg-amber-400 text-slate-950 font-extrabold px-2.5 py-0.5 rounded text-[11px] sm:text-xs shadow shrink-0 cursor-pointer" 
-      : `page-chip-btn ${isDistant ? 'bg-slate-900 text-slate-400 border-slate-800' : 'bg-slate-800 text-slate-200 border-slate-700'} hover:bg-slate-700 border px-2.5 py-0.5 rounded text-[11px] sm:text-xs shrink-0 cursor-pointer`;
+      ? "page-chip-btn bg-amber-400 text-slate-950 font-extrabold px-2 py-0.5 rounded text-[11px] sm:text-xs shadow cursor-pointer" 
+      : `page-chip-btn ${isDistant ? 'bg-slate-900 text-slate-400 border-slate-800' : 'bg-slate-800 text-slate-200 border-slate-700'} hover:bg-slate-700 border px-2 py-0.5 rounded text-[11px] sm:text-xs cursor-pointer`;
   });
 
   const slotEl = document.getElementById(`pdf-page-slot-${newPageNum}`);
@@ -1217,6 +1219,7 @@ export function renderViewerMatchedPageChips(item, activePage) {
 
     return `<button type="button" title="${escapeHtml(fullTooltip)}" data-page="${rp.pageNum}" data-filename="${escapeHtml(rp.pageObj?.fileName || '')}" data-distant="${isDistant ? '1' : '0'}" onclick="window.goToMatchedPosition(${rp.pageNum}, '${targetFileIdParam}')" class="page-chip-btn ${cls} px-2 py-0.5 rounded text-[11px] sm:text-xs transition cursor-pointer">${isBest ? '★ ' : ''}${escapeHtml(chipLabel)}</button>`;
   }).join('');
+}
 
 // BẤM CHIP TRANG -> CĂN CHÍNH XÁC TRỌNG TÂM CỤM TẤT CẢ CÁC TỪ KHÓA
 window.goToMatchedPosition = async (pageNum, targetFileId) => {
