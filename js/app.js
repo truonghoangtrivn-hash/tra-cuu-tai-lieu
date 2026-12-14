@@ -1,6 +1,7 @@
 // ============================================================================
 // FILE: js/app.js
-// NÂNG CẤP: NẠP TEXT TỰ ĐỘNG LƯU THÀNH TỆP ĐỘC LẬP + INDEXEDDB 0.02s
+// NÂNG CẤP: CHỈ MỤC TÌM KIẾM TOÀN DIỆN MỌI VỊ TRÍ (TIÊU ĐỀ, THẺ, TÊN TỆP, GHI CHÚ TRANG)
+// + NẠP TEXT TỰ ĐỘNG LƯU THÀNH TỆP ĐỘC LẬP + INDEXEDDB 0.02s
 // ============================================================================
 
 import { 
@@ -844,14 +845,16 @@ async function rebuildExtractedPdfAndTextInQueue() {
   const cleanSrcName = (extractSourceFile?.fileName || extractSourceDoc.title || "Tai_lieu").replace(/\.pdf$/i, "");
   const extractedFileName = `Trich_${cleanSrcName}_${pageRangeStr}.pdf`;
 
-  const sourcePages = extractSourceDoc.indexedPages || [];
+  const sourcePages = (extractSourceDoc.indexedPages || []).filter(
+    p => !p.isNote && !p.isPageAnnotation && !p.isFileNameBlock && !p.isMetaBlock
+  );
   const extractedTextBlocks = [];
 
   sortedPages.forEach((origPageNum, newIdx) => {
     const newPageNum = newIdx + 1;
     const matchedP = sourcePages.find(p => 
-      !p.isNote && p.pageNum === origPageNum && (!extractSourceFile || !p.fileName || p.fileName === extractSourceFile.fileName)
-    ) || sourcePages.find(p => !p.isNote && p.pageNum === origPageNum);
+      p.pageNum === origPageNum && (!extractSourceFile || !p.fileName || p.fileName === extractSourceFile.fileName)
+    ) || sourcePages.find(p => p.pageNum === origPageNum);
 
     if (matchedP && matchedP.rawText && matchedP.rawText.trim()) {
       extractedTextBlocks.push(`[Trang ${newPageNum}]\n${matchedP.rawText.trim()}`);
@@ -918,7 +921,8 @@ window.openCreateExtractModalFromViewer = async () => {
 
   const curFile = state.activeViewerFileItem || pdfState.activeViewerFileItem || (curDoc.filesList?.[0] || null);
   const curPage = parseInt(pdfState.activePdfPage || 1, 10);
-  const totalPages = pdfState.activePdfInstance?.numPages || (curDoc.indexedPages?.length || 1);
+  const realContentPages = (curDoc.indexedPages || []).filter(p => !p.isPageAnnotation && !p.isFileNameBlock && !p.isMetaBlock);
+  const totalPages = pdfState.activePdfInstance?.numPages || (realContentPages.length || 1);
 
   state.uploadSessionCounter++;
   state.activeUploadSessionId = state.uploadSessionCounter;
@@ -974,7 +978,7 @@ window.openCreateExtractModalFromViewer = async () => {
   await rebuildExtractedPdfAndTextInQueue();
 };
 
-// 7. PHÂN TÍCH TIÊU ĐỀ TRANG
+// 7. PHÂN TÍCH TIÊU ĐỀ TRANG & XÂY CHỈ MỤC TÌM KIẾM TOÀN DIỆN MỌI VỊ TRÍ
 function parsePageOrFileHeader(headerLine, currentContext = null) {
   const line = (headerLine || "").trim();
   if (/^\[Ghi chú văn bản\]/i.test(line)) {
@@ -1088,6 +1092,122 @@ export function buildPreIndexedPages(fullText) {
   return pageBlocks;
 }
 
+// Xây bộ chỉ mục toàn diện: Nội dung trang + Ghi chú văn bản + Ghi chú theo trang + Tên tệp đính kèm + Tiêu đề/Chủ đề
+export function buildFullSearchIndexForDoc(docItem) {
+  const basePages = buildPreIndexedPages(docItem.content || "");
+  const filesList = Array.isArray(docItem.filesList) ? docItem.filesList : [];
+  const annots = Array.isArray(docItem.annotations) ? docItem.annotations : [];
+
+  // 1. Chỉ mục cho tất cả Ghi chú theo trang (📌 cột bên trái)
+  annots.forEach((ann) => {
+    const noteBody = cleanAndNormalizeVietnameseText(((ann.note || "") + (ann.text ? (" " + ann.text) : "")).trim());
+    if (!noteBody) return;
+    const pNum = parseInt(ann.pageNum || 1, 10) || 1;
+    const matchedFileObj = filesList.find(f =>
+      (ann.fileId && f.fileId === ann.fileId) ||
+      (ann.fileName && f.fileName && f.fileName.trim() === ann.fileName.trim())
+    );
+    const annFileName = (ann.fileName || matchedFileObj?.fileName || "").trim();
+    const rawNoteText = `Ghi chú Trang ${pNum}: ${noteBody}`;
+    const nfcLower = toVietnameseLowerNFC(rawNoteText);
+    basePages.push({
+      pageLabel: `Ghi chú Trang ${pNum}`,
+      displayLabel: annFileName ? `${annFileName} • Ghi chú Trang ${pNum}` : `Ghi chú Trang ${pNum}`,
+      pageNum: pNum,
+      sheetName: "",
+      fileName: annFileName,
+      fileId: ann.fileId || matchedFileObj?.fileId || "",
+      fileType: "NOTE",
+      isNote: false,
+      isPageAnnotation: true,
+      annotationId: ann.id || "",
+      annotationScrollRatio: ann.scrollRatioInPage !== undefined ? ann.scrollRatioInPage : 0.35,
+      rawText: rawNoteText,
+      nfcLowerText: nfcLower,
+      asciiLowerText: removeAccents(rawNoteText),
+      length: Math.max(1, nfcLower.length)
+    });
+  });
+
+  // 2. Chỉ mục cho Tên từng tệp đính kèm (cho phép gõ tên tệp mở thẳng sang tab tệp đó)
+  filesList.forEach((f) => {
+    const fName = cleanAndNormalizeVietnameseText((f.fileName || "").trim());
+    if (!fName) return;
+    const cleanNameNoExt = fName.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ").trim();
+    const rawSearchSrc = `${fName} ${cleanNameNoExt}`;
+    const nfcLower = toVietnameseLowerNFC(rawSearchSrc);
+    basePages.push({
+      pageLabel: fName,
+      displayLabel: `Tệp: ${fName}`,
+      pageNum: 1,
+      sheetName: "",
+      fileName: fName,
+      fileId: f.fileId || "",
+      fileType: (f.fileType || "FILE").toUpperCase(),
+      isNote: false,
+      isFileNameBlock: true,
+      rawText: `Tệp đính kèm: ${fName}`,
+      nfcLowerText: nfcLower,
+      asciiLowerText: removeAccents(rawSearchSrc),
+      length: Math.max(1, nfcLower.length)
+    });
+  });
+
+  // 3. Chỉ mục tổng hợp Tiêu đề + Chủ đề/Thẻ + Danh sách tệp đính kèm
+  const docTags = Array.isArray(docItem.tags) && docItem.tags.length > 0
+    ? docItem.tags
+    : (docItem.tag ? [docItem.tag] : (docItem.category ? [docItem.category] : ["Tài liệu chung"]));
+
+  const titleClean = cleanAndNormalizeVietnameseText(docItem.title || "");
+  const allFileNamesSearch = filesList.map(f => {
+    const n = (f.fileName || "").trim();
+    return `${n} ${n.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ")}`.trim();
+  }).join(" | ");
+
+  const metaDisplayText = [
+    titleClean ? `Tiêu đề: ${titleClean}` : "",
+    docTags.length > 0 ? `Chủ đề: ${docTags.join(", ")}` : "",
+    filesList.length > 0 ? `Tệp: ${filesList.map(f => f.fileName).join(", ")}` : ""
+  ].filter(Boolean).join(" • ");
+
+  const metaSearchSource = cleanAndNormalizeVietnameseText(
+    `${titleClean} ${titleClean.replace(/[_-]+/g, " ")} ${docTags.join(" ")} ${allFileNamesSearch}`
+  );
+  const metaNfc = toVietnameseLowerNFC(metaSearchSource);
+  const metaAscii = removeAccents(metaSearchSource);
+
+  docItem.metaHeaderNfc = metaNfc;
+  docItem.metaHeaderAscii = metaAscii;
+
+  basePages.push({
+    pageLabel: "Thông tin bài đăng",
+    displayLabel: "Tiêu đề / Chủ đề",
+    pageNum: 1,
+    sheetName: "",
+    fileName: filesList[0]?.fileName || "",
+    fileId: filesList[0]?.fileId || "",
+    fileType: "META",
+    isNote: false,
+    isMetaBlock: true,
+    rawText: metaDisplayText || titleClean,
+    nfcLowerText: metaNfc,
+    asciiLowerText: metaAscii,
+    length: Math.max(1, metaNfc.length)
+  });
+
+  return basePages;
+}
+
+// Cho phép cập nhật tức thì chỉ mục của 1 bài đăng (vd: ngay sau khi thêm/sửa/xóa ghi chú theo trang)
+window.refreshDocSearchIndex = (docItem) => {
+  if (!docItem) return;
+  docItem.indexedPages = buildFullSearchIndexForDoc(docItem);
+  try {
+    saveDocsToLocalDb(state.allDocuments);
+  } catch (e) {}
+  performSearch();
+};
+
 // 8. BỘ KIỂM TRA SỨC KHỎE DỮ LIỆU TỰ ĐỘNG
 export function runStartupDataHealthCheck() {
   if (!isAdmin() || !errorBox) return;
@@ -1144,8 +1264,10 @@ export async function loadDocuments() {
         group.content = cleanAndNormalizeVietnameseText(group.content || "");
         group.nfcTitle = toVietnameseLowerNFC(group.title); 
         group.asciiTitle = removeAccents(group.title);
-        group.indexedPages = buildPreIndexedPages(group.content);
-        group.indexedPages.forEach(p => { sumLengths += p.length; countPages++; });
+        group.indexedPages = buildFullSearchIndexForDoc(group);
+        group.indexedPages.forEach(p => {
+          if (!p.isMetaBlock && !p.isFileNameBlock) { sumLengths += p.length; countPages++; }
+        });
         return group;
       });
 
@@ -1266,8 +1388,10 @@ export async function loadDocuments() {
       group.content = cleanAndNormalizeVietnameseText(group.parts.map(p => p.text).join("\n"));
       group.nfcTitle = toVietnameseLowerNFC(group.title); 
       group.asciiTitle = removeAccents(group.title);
-      group.indexedPages = buildPreIndexedPages(group.content);
-      group.indexedPages.forEach(p => { sumLengths += p.length; countPages++; });
+      group.indexedPages = buildFullSearchIndexForDoc(group);
+      group.indexedPages.forEach(p => {
+        if (!p.isMetaBlock && !p.isFileNameBlock) { sumLengths += p.length; countPages++; }
+      });
 
       (group.tags || [group.tag]).forEach(t => {
         if (t && t !== "Tài liệu chung" && !state.customTags.includes(t)) {
@@ -1716,7 +1840,6 @@ if (quickTextContentInpEl) {
   quickTextContentInpEl.addEventListener('input', scheduleQuickTextAutoSave);
 }
 
-// Giữ tương thích nếu nơi khác gọi triggerUploadTxtImport
 window.triggerUploadTxtImport = () => {
   window.openQuickTextModal();
 };
@@ -1951,7 +2074,7 @@ window.openEditPostModal = async (docId) => {
       pTexts = fileContentMap.get(fNameLower);
     } else {
       const matchedPages = (item.indexedPages || []).filter(p => {
-        if (p.isNote) return false;
+        if (p.isNote || p.isPageAnnotation || p.isFileNameBlock || p.isMetaBlock) return false;
         if (filesCount === 1) return true;
         if (p.fileName && p.fileName.trim().toLowerCase() === fNameLower) return true;
         return false;
@@ -2218,7 +2341,6 @@ if (saveBtn) {
         let totalChunks = fItem.totalChunks || 0;
 
         if (fItem.base64Full) {
-          // Nếu đang sửa lại 1 tệp TXT cũ -> xóa chunk cũ trước khi lưu chunk mới
           if (fItem.isExisting && (fItem.type || "").toUpperCase() === "TXT") {
             try {
               const oldSnap = await getDocs(query(fileChunksColRef, where("fileChunkKey", "==", fileChunkKey)));
