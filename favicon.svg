@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <!-- Vòng tròn nền xanh pastel phóng to tối đa che kín icon -->
+  <circle cx="50" cy="50" r="49" fill="#8EAFCE"/>
+  
+  <!-- Cuốn sách 1 (Dưới cùng - Xanh Navy đậm) -->
+  <path d="M 6 62 C 6 56 12 52 20 52 L 94 52 L 94 78 L 20 78 C 12 78 6 74 6 62 Z" fill="#254B73" stroke="#1B3755" stroke-width="2"/>
+  <path d="M 22 55 L 90 55 L 85 75 L 22 75 Z" fill="#FFFFFF"/>
+  <line x1="36" y1="65" x2="72" y2="65" stroke="#CBD5E1" stroke-width="2.5" stroke-linecap="round"/>
+  <!-- Dải ruy băng đỏ rủ xuống dài và to rõ -->
+  <path d="M 16 62 L 16 95 L 25 87 L 34 95 L 34 62 Z" fill="#D34053"/>
+
+  <!-- Cuốn sách 2 (Màu đỏ mận) -->
+  <rect x="12" y="43" width="76" height="15" rx="2.5" fill="#C84858" stroke="#A73342" stroke-width="1.8"/>
+  <rect x="58" y="46" width="24" height="9" rx="2" fill="#E2E8F0"/>
+
+  <!-- Cuốn sách 3 (Màu xám đen + Ruột sách trắng) -->
+  <rect x="17" y="30" width="66" height="15" rx="5" fill="#25292E" stroke="#16181B" stroke-width="1.8"/>
+  <rect x="22" y="33" width="57" height="9" rx="3" fill="#FFFFFF"/>
+  <line x1="38" y1="37.5" x2="62" y2="37.5" stroke="#94A3B8" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- Cuốn sách 4 (Trên cùng - Màu xanh ngọc) -->
+  <rect x="28" y="19" width="48" height="13" rx="4" fill="#1F9473" stroke="#156C54" stroke-width="1.8"/>
+  <rect x="34" y="21.5" width="38" height="8" rx="2.5" fill="#FFFFFF"/>
+  <!-- Ruy băng nhỏ cuốn trên -->
+  <rect x="38" y="19" width="6" height="8" fill="#3B82A6"/>
+</svg>
