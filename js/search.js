@@ -1,9 +1,8 @@
 // ========================================================
 // FILE: js/search.js
-// NÂNG CẤP ĐẶC TRỊ: TINH GIẢN KẾT QUẢ & NỀN XEN KẼ DỄ NHẬN BIẾT
-// 1. Chỉ giữ lại Số thứ tự + Tên tài liệu + Vị trí trang + Đoạn trích dẫn
-// 2. Nền xen kẽ (Zebra cards) rõ rệt, phân biệt rành mạch từng bài đăng
-// 3. Tiêu đề chuẩn: "Kết quả khớp gần nhau:"
+// NÂNG CẤP TOÀN DIỆN: TÌM KIẾM Ở MỌI VỊ TRÍ (NỘI DUNG TRANG,
+// GHI CHÚ VĂN BẢN, GHI CHÚ THEO TRANG, TÊN TỆP ĐÍNH KÈM, TIÊU ĐỀ & CHỦ ĐỀ)
+// + HỖ TRỢ GHÉP CHÉO TỪ KHÓA GIỮA TIÊU ĐỀ/TÊN TỆP VÀ NỘI DUNG BÊN TRONG
 // ========================================================
 
 import { 
@@ -378,11 +377,31 @@ window.saveCurrentSearchInputsToHistory = () => {
   if (s2 && s2.value.trim()) saveSearchTermToHistory(2, s2.value);
 };
 
-// 7. Nhãn vị trí trang (Lọc bỏ tên tệp mã hóa dài ngoằng)
+// 7. Nhãn vị trí trang / ghi chú / tên tệp / chủ đề
 export function formatProximityBadgeLabel(bestMatch, docItem = null) {
   if (!bestMatch) return `Trang 1`;
   const pageObj = bestMatch.pageObj;
   const fileName = (pageObj?.fileName || "").trim();
+  const isCleanFileName = fileName && !/^[a-f0-9]{20,}\.[a-z0-9]+$/i.test(fileName) && !fileName.startsWith("file_");
+
+  if (pageObj?.isPageAnnotation) {
+    const pStr = `📌 Ghi chú • Trang ${bestMatch.pageNum || 1}`;
+    const hasMulti = (docItem?.filesList || []).length > 1;
+    if (hasMulti && isCleanFileName) {
+      const shortFn = fileName.replace(/\.[^/.]+$/, "").slice(0, 24);
+      return `${shortFn} • ${pStr}`;
+    }
+    return pStr;
+  }
+
+  if (pageObj?.isFileNameBlock) {
+    const shortFn = (fileName || "Tệp đính kèm").replace(/\.[^/.]+$/, "");
+    return `📎 Tên tệp: ${shortFn.length > 32 ? shortFn.slice(0, 31) + '…' : shortFn}`;
+  }
+
+  if (pageObj?.isMetaBlock) {
+    return `🏷️ Tiêu đề / Chủ đề`;
+  }
 
   let pageStr = `Trang ${bestMatch.pageNum || 1}`;
   if (pageObj?.sheetName) pageStr = `Sheet: ${pageObj.sheetName}`;
@@ -391,8 +410,7 @@ export function formatProximityBadgeLabel(bestMatch, docItem = null) {
     pageStr = `Trang ${bestMatch.pageNum}-${bestMatch.crossNextPage || (bestMatch.pageNum + 1)}`;
   }
 
-  // Nếu là tên tệp hash mã hóa dài (dạng ccdf2c69fadaa...) -> Bỏ qua, chỉ hiện Trang
-  if (fileName && !/^[a-f0-9]{20,}\.[a-z0-9]+$/i.test(fileName) && !fileName.startsWith("file_")) {
+  if (isCleanFileName) {
     return `${fileName} • ${pageStr}`;
   }
   return pageStr;
@@ -427,12 +445,18 @@ function findSentenceBoundaries(text, startChar, endChar, maxLookback = 180, max
   return { s, e };
 }
 
-// 8. Trích đoạn ngữ cảnh
+// 8. Trích đoạn ngữ cảnh (hỗ trợ cả Ghi chú theo trang, Tên tệp, Tiêu đề/Chủ đề & Ghép chéo)
 export function buildProximitySnippetHtml(bestMatch, kw1, kw2) {
-  const text = bestMatch?.snippetSourceText || "", c = bestMatch?.cluster;
-  if (!text || !c) return "";
-  let rawSnippet = "";
+  const text = (bestMatch?.snippetSourceText || "").trim();
+  const pageObj = bestMatch?.pageObj;
+  const c = bestMatch?.cluster;
+  if (!text) return "";
 
+  if (pageObj?.isPageAnnotation || pageObj?.isFileNameBlock || pageObj?.isMetaBlock || !c || text.length <= 360) {
+    return highlightBothKeywordsInPlainText(text.replace(/\s+/g, ' ').trim(), kw1, kw2, true);
+  }
+
+  let rawSnippet = "";
   if (c.endChar - c.startChar <= 320) {
     const { s, e } = findSentenceBoundaries(text, c.startChar, c.endChar, 180, 240);
     rawSnippet = (s > 0 ? "... " : "") + text.slice(s, e).replace(/\s+/g, ' ').trim() + (e < text.length ? " ..." : "");
@@ -448,7 +472,7 @@ export function buildProximitySnippetHtml(bestMatch, kw1, kw2) {
   return highlightBothKeywordsInPlainText(rawSnippet, kw1, kw2, true);
 }
 
-// 9. Thuật toán tra cứu
+// 9. Thuật toán tra cứu toàn diện mọi vị trí + ghép chéo Tiêu đề/Chủ đề/Tên tệp với Nội dung/Ghi chú
 export function performSearch() {
   if (!auth.currentUser) return;
   const searchInput1 = document.getElementById('searchInput1');
@@ -516,7 +540,7 @@ export function performSearch() {
     filteredDocs.forEach(d => {
       const pCache = (d.indexedPages || []).map(p => combinedTerms.map((tObj, tIdx) => { 
         const res = findTermOccurrencesInPage(p, tObj); 
-        if (res.hits.length > 0 && !res.isFuzzy) termDocFreqs[tIdx]++; 
+        if (res.hits.length > 0 && !res.isFuzzy && !p.isMetaBlock && !p.isFileNameBlock) termDocFreqs[tIdx]++; 
         return res; 
       }));
       docPageTermCache.set(d.id, pCache);
@@ -528,28 +552,102 @@ export function performSearch() {
     filteredDocs.forEach(d => {
       const pages = d.indexedPages || [], pCache = docPageTermCache.get(d.id) || [], exactMatches = [], fuzzyMatches = [];
 
+      // Kiểm tra trước những từ khóa nào khớp ở cấp Tiêu đề + Chủ đề/Thẻ (áp dụng cho cả bài đăng)
+      const docTagsStr = (Array.isArray(d.tags) ? d.tags : [d.tag, d.category]).filter(Boolean).join(" ");
+      const titleAndTagsRaw = `${d.title || ""} ${(d.title || "").replace(/[_-]+/g, " ")} ${docTagsStr}`;
+      const titleTagsObj = {
+        rawText: titleAndTagsRaw,
+        nfcLowerText: toVietnameseLowerNFC(titleAndTagsRaw),
+        asciiLowerText: removeAccents(titleAndTagsRaw)
+      };
+      const titleTagMatchPerTerm = combinedTerms.map(tObj => findTermOccurrencesInPage(titleTagsObj, tObj));
+
+      // Kiểm tra từng tên tệp đính kèm khớp với từ khóa nào (áp dụng cho các trang thuộc đúng tệp đó)
+      const fileNameMatchMap = new Map();
+      (d.filesList || []).forEach(f => {
+        const fn = (f.fileName || "").trim();
+        if (!fn) return;
+        const fnRaw = `${fn} ${fn.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ")}`;
+        const fnObj = { rawText: fnRaw, nfcLowerText: toVietnameseLowerNFC(fnRaw), asciiLowerText: removeAccents(fnRaw) };
+        fileNameMatchMap.set(fn, combinedTerms.map(tObj => findTermOccurrencesInPage(fnObj, tObj)));
+      });
+
       for (let i = 0; i < pages.length; i++) {
         const pObj = pages[i], perTerm = pCache[i];
-        let allPresent = true, anyFuzzy = false, bm25Secondary = 0; 
+        let allDirectPresent = true, anyFuzzy = false, bm25Secondary = 0; 
         const hitGroups = [], docLen = pObj.length || 1;
 
         for (let t = 0; t < K; t++) {
           const r = perTerm[t]; 
-          if (r.hits.length === 0) { allPresent = false; break; }
+          if (r.hits.length === 0) { allDirectPresent = false; break; }
           if (r.isFuzzy) anyFuzzy = true; 
           hitGroups.push(r.hits);
           const tf = r.hits.length;
           bm25Secondary += termIdfs[t] * ((tf * (BM25_K1 + 1)) / (tf + BM25_K1 * (1 - BM25_B + BM25_B * (docLen / state.avgPageLengthGlobal))));
         }
 
-        if (allPresent) {
+        if (allDirectPresent) {
           const cluster = findBestProximityCluster(pObj.rawText, hitGroups);
           if (cluster) {
             const box1Exact = q1.terms.length > 0 ? (hitGroups[0] ? hitGroups[0].some(h => h.isExact) : false) : false;
             const box2Exact = q2.terms.length > 0 ? (hitGroups[K - 1] ? hitGroups[K - 1].some(h => h.isExact) : false) : false;
             const scored = computeProximityPageScore({ cluster, totalTerms: K, box1Exact, box2Exact, bm25Secondary, isCrossPage: false });
-            const matchObj = { pageObj: pObj, pageNum: pObj.pageNum, score: scored.score, isCloseMatch: scored.isCloseMatch, cluster, isCrossPage: false, snippetSourceText: pObj.rawText };
+
+            // Điều chỉnh trọng số ưu tiên: Trang nội dung & Ghi chú trang luôn được ưu tiên chọn làm vị trí mở trước khối Tiêu đề chung
+            let adjustedScore = scored.score;
+            if (pObj.isPageAnnotation) adjustedScore += 320;
+            else if (pObj.isFileNameBlock) adjustedScore -= 700;
+            else if (pObj.isMetaBlock) adjustedScore -= 1100;
+
+            const matchObj = {
+              pageObj: pObj, pageNum: pObj.pageNum, score: adjustedScore,
+              isCloseMatch: scored.isCloseMatch, cluster, isCrossPage: false,
+              snippetSourceText: pObj.rawText
+            };
             if (!anyFuzzy) exactMatches.push(matchObj); else fuzzyMatches.push(matchObj);
+          }
+        } else if (K >= 2 && !pObj.isMetaBlock && !pObj.isFileNameBlock) {
+          // GHÉP CHÉO THÔNG MINH: Một số từ khóa khớp Tiêu đề / Chủ đề / Tên tệp của trang này + phần còn lại khớp trực tiếp trong trang / Ghi chú trang!
+          const fileMatches = pObj.fileName ? fileNameMatchMap.get(pObj.fileName) : null;
+          const directHitGroups = [];
+          let satisfiedAll = true, crossAnyFuzzy = false, directCount = 0;
+
+          for (let t = 0; t < K; t++) {
+            const rPage = perTerm[t];
+            if (rPage.hits.length > 0) {
+              directCount++;
+              if (rPage.isFuzzy) crossAnyFuzzy = true;
+              directHitGroups.push(rPage.hits);
+            } else {
+              const rTitle = titleTagMatchPerTerm[t];
+              const rFile = fileMatches ? fileMatches[t] : null;
+              const matchedTitle = rTitle && rTitle.hits.length > 0;
+              const matchedFile = rFile && rFile.hits.length > 0;
+              if (!matchedTitle && !matchedFile) {
+                satisfiedAll = false;
+                break;
+              }
+              const exactViaHeader = (matchedTitle && !rTitle.isFuzzy) || (matchedFile && !rFile.isFuzzy);
+              if (!exactViaHeader) crossAnyFuzzy = true;
+            }
+          }
+
+          if (satisfiedAll && directCount >= 1) {
+            const cluster = findBestProximityCluster(pObj.rawText, directHitGroups);
+            if (cluster) {
+              const scored = computeProximityPageScore({
+                cluster, totalTerms: directHitGroups.length,
+                box1Exact: true, box2Exact: true, bm25Secondary: 1.5, isCrossPage: false
+              });
+              // Xếp ngay trong tầng khớp gần nhau, chỉ thấp hơn nhẹ so với trang có đủ cả K từ trực tiếp bên trong
+              const crossScore = (scored.score - 450) + (pObj.isPageAnnotation ? 320 : 0);
+              const crossMatchObj = {
+                pageObj: pObj, pageNum: pObj.pageNum, score: crossScore,
+                isCloseMatch: scored.isCloseMatch, cluster, isCrossPage: false,
+                isCrossField: true, snippetSourceText: pObj.rawText
+              };
+              if (!crossAnyFuzzy) exactMatches.push(crossMatchObj); else fuzzyMatches.push(crossMatchObj);
+            }
           }
         }
       }
@@ -558,7 +656,8 @@ export function performSearch() {
         const singlePageMatchedNums = new Set(exactMatches.map(m => `${m.pageObj.fileName || ''}__${m.pageNum}`));
         for (let i = 0; i < pages.length - 1; i++) {
           const pA = pages[i], pB = pages[i + 1];
-          if ((pA.fileName || "") !== (pB.fileName || "") || pA.isNote || pB.isNote) continue;
+          if (pA.isNote || pB.isNote || pA.isPageAnnotation || pB.isPageAnnotation || pA.isFileNameBlock || pB.isFileNameBlock || pA.isMetaBlock || pB.isMetaBlock) continue;
+          if ((pA.fileName || "") !== (pB.fileName || "")) continue;
           if (singlePageMatchedNums.has(`${pA.fileName || ''}__${pA.pageNum}`) && singlePageMatchedNums.has(`${pB.fileName || ''}__${pB.pageNum}`)) continue;
 
           const perA = pCache[i], perB = pCache[i + 1]; 
@@ -634,13 +733,14 @@ export function performSearch() {
       const buildRankedPagesForViewer = (matchesList) => {
         const res = [], seenP = new Set();
         matchesList.forEach(m => {
-          const k1 = `${m.pageObj?.fileName || ''}__${m.pageNum}`;
+          if (m.pageObj?.isMetaBlock || m.pageObj?.isFileNameBlock) return;
+          const k1 = `${m.pageObj?.fileName || ''}__${m.pageNum}__${m.pageObj?.isPageAnnotation ? 'ANN' : 'PG'}`;
           if (!seenP.has(k1)) {
             seenP.add(k1);
             res.push({ pageNum: m.pageNum, pageObj: m.pageObj, isCloseMatch: m.isCloseMatch, gapWords: m.cluster.gapWords });
           }
           if (m.isCrossPage && m.crossNextPage) {
-            const k2 = `${m.pageObj?.fileName || ''}__${m.crossNextPage}`;
+            const k2 = `${m.pageObj?.fileName || ''}__${m.crossNextPage}__PG`;
             if (!seenP.has(k2)) {
               seenP.add(k2);
               res.push({ pageNum: m.crossNextPage, pageObj: m.crossNextPageObj || m.pageObj, isCloseMatch: m.isCloseMatch, gapWords: m.cluster.gapWords });
@@ -650,13 +750,18 @@ export function performSearch() {
         return res;
       };
 
+      const resolveMatchingFileId = (bestMatch) => {
+        if (bestMatch?.pageObj?.fileId) return bestMatch.pageObj.fileId;
+        const foundF = (d.filesList || []).find(f => f.fileName === bestMatch?.pageObj?.fileName) || (d.filesList ? d.filesList[0] : null);
+        return foundF ? foundF.fileId : null;
+      };
+
       if (exactMatches.length > 0) {
         exactMatches.sort((a, b) => b.score - a.score || a.pageNum - b.pageNum);
         const bestMatch = exactMatches[0];
-        const matchingFile = (d.filesList || []).find(f => f.fileName === bestMatch.pageObj.fileName) || (d.filesList ? d.filesList[0] : null);
         state.currentSearchMatchedDocsMap.set(d.id, {
           firstPageNum: bestMatch.pageNum, 
-          firstFileId: matchingFile ? matchingFile.fileId : null,
+          firstFileId: resolveMatchingFileId(bestMatch),
           pageCount: exactMatches.length, 
           isFuzzy: false,
           rankedPages: buildRankedPagesForViewer(exactMatches)
@@ -666,10 +771,9 @@ export function performSearch() {
       } else if (fuzzyMatches.length > 0) {
         fuzzyMatches.sort((a, b) => b.score - a.score || a.pageNum - b.pageNum);
         const bestMatch = fuzzyMatches[0];
-        const matchingFile = (d.filesList || []).find(f => f.fileName === bestMatch.pageObj.fileName) || (d.filesList ? d.filesList[0] : null);
         state.currentSearchMatchedDocsMap.set(d.id, {
           firstPageNum: bestMatch.pageNum, 
-          firstFileId: matchingFile ? matchingFile.fileId : null,
+          firstFileId: resolveMatchingFileId(bestMatch),
           pageCount: fuzzyMatches.length, 
           isFuzzy: true,
           rankedPages: buildRankedPagesForViewer(fuzzyMatches)
@@ -698,13 +802,10 @@ export function performSearch() {
 
 window.performSearch = performSearch;
 
-// ============================================================================
-// 10. THẺ KẾT QUẢ TINH GIẢN & NỀN XEN KẼ DỄ PHÂN BIỆT (CHỈ GIỮ TÊN TÀI LIỆU)
-// ============================================================================
+// 10. THẺ KẾT QUẢ TINH GIẢN & NỀN XEN KẼ DỄ PHÂN BIỆT
 export function renderCompactDocRowHtml(itemObj, rankIdx) {
-  const { doc: d, isFuzzyCard, bestMatch } = itemObj;
+  const { doc: d, bestMatch } = itemObj;
   const bestPageNum = bestMatch ? bestMatch.pageNum : 1;
-  const isClose = bestMatch ? bestMatch.isCloseMatch : true;
   
   const searchInput1 = document.getElementById('searchInput1');
   const searchInput2 = document.getElementById('searchInput2');
@@ -714,18 +815,24 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
   const snippetHtml = buildProximitySnippetHtml(bestMatch, kw1Val, kw2Val);
   const pageLabel = formatProximityBadgeLabel(bestMatch, d);
 
-  const targetFileObj = (d.filesList || []).find(f => f.fileName === bestMatch?.pageObj?.fileName) || (d.filesList ? d.filesList[0] : null);
+  const targetFileObj = (bestMatch?.pageObj?.fileId ? (d.filesList || []).find(f => f.fileId === bestMatch.pageObj.fileId) : null)
+    || (d.filesList || []).find(f => f.fileName === bestMatch?.pageObj?.fileName)
+    || (d.filesList ? d.filesList[0] : null);
   const targetFileId = targetFileObj ? targetFileObj.fileId : '';
 
-  // NỀN XEN KẼ RÕ RỆT: Thẻ chẵn nền trắng, thẻ lẻ nền xám sáng nhẹ
   const isOdd = (rankIdx % 2 !== 0);
   const cardBgClass = isOdd 
     ? 'bg-slate-100/80 border-slate-300' 
     : 'bg-white border-slate-200';
 
+  const isAnnMatch = Boolean(bestMatch?.pageObj?.isPageAnnotation);
+  const badgeStyle = isAnnMatch
+    ? 'text-amber-900 bg-amber-100 border-amber-300'
+    : 'text-slate-700 bg-white hover:bg-slate-100 border-slate-300';
+
   const directNotePage = (d.indexedPages || []).find(p => p.isNote);
   let noteBoxHtml = "";
-  if (directNotePage && directNotePage.rawText && directNotePage.rawText.trim()) {
+  if (directNotePage && directNotePage.rawText && directNotePage.rawText.trim() && !bestMatch?.pageObj?.isNote) {
     const highlightedNote = highlightBothKeywordsInPlainText(directNotePage.rawText.trim(), kw1Val, kw2Val, true);
     noteBoxHtml = `
       <div class="bg-white/80 border border-slate-200 rounded-lg p-2.5 text-xs text-slate-800 space-y-1">
@@ -740,31 +847,27 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
     <div onclick="window.saveCurrentSearchInputsToHistory(); if(window.openOriginalAtPage) window.openOriginalAtPage('${d.id}', ${bestPageNum}, '${targetFileId}')" 
          class="harvard-result-card group cursor-pointer rounded-xl border ${cardBgClass} hover:border-[#A51C30] hover:shadow-md px-4 py-3.5 space-y-2.5 transition-all duration-150">
       
-      <!-- HÀNG TIÊU ĐỀ TINH GIẢN: CHỈ GIỮ LẠI SỐ THỨ TỰ + TÊN TÀI LIỆU TO RÕ + VỊ TRÍ TRANG -->
       <div class="flex items-center justify-between gap-3">
         <div class="flex items-center gap-2.5 min-w-0 flex-1">
           <span class="text-xs font-black text-[#A51C30] bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md shrink-0">#${rankIdx + 1}</span>
-          <span class="font-bold text-slate-900 group-hover:text-[#A51C30] text-sm sm:text-base break-words transition flex-1 tracking-tight">${escapeHtml(d.title)}</span>
+          <span class="font-bold text-slate-900 group-hover:text-[#A51C30] text-sm sm:text-base break-words transition flex-1 tracking-tight">${highlightBothKeywordsInPlainText(d.title, kw1Val, kw2Val, true)}</span>
         </div>
         <div class="shrink-0">
-          <span class="text-xs font-extrabold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 px-2.5 py-1 rounded-md transition shadow-2xs">${escapeHtml(pageLabel)}</span>
+          <span class="text-xs font-extrabold border px-2.5 py-1 rounded-md transition shadow-2xs ${badgeStyle}">${escapeHtml(pageLabel)}</span>
         </div>
       </div>
 
       ${noteBoxHtml}
 
-      <!-- ĐOẠN TRÍCH NGỮ CẢNH CÓ TÔ MÀU TỪ KHÓA -->
       ${snippetHtml ? `
-        <div class="text-xs text-slate-700 bg-white border-l-4 border-[#A51C30] border-t border-r border-b border-slate-200 rounded-r-lg px-3.5 py-2.5 leading-relaxed shadow-2xs">
+        <div class="text-xs text-slate-700 bg-white border-l-4 ${isAnnMatch ? 'border-amber-500' : 'border-[#A51C30]'} border-t border-r border-b border-slate-200 rounded-r-lg px-3.5 py-2.5 leading-relaxed shadow-2xs">
           <div class="line-clamp-3 sm:line-clamp-4 font-normal text-slate-800">${snippetHtml}</div>
         </div>
       ` : ''}
     </div>`;
 }
 
-// ============================================================================
-// 11. TIÊU ĐỀ KẾT QUẢ ĐÃ ĐỒNG BỘ: "Kết quả khớp gần nhau:"
-// ============================================================================
+// 11. HIỂN THỊ KẾT QUẢ
 export function renderResults(closeItems, distantItems, fuzzyItems) {
   const resultsList = document.getElementById('resultsList');
   if (!resultsList) return;
