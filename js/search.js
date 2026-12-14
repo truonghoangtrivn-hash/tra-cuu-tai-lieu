@@ -1,9 +1,6 @@
 // ========================================================
 // FILE: js/search.js
-// SỬA LỖI: CHO PHÉP TÙY Ý BỎ CHỌN THẺ TỰ ĐỘNG, KHÔNG BỊ KHOÁ THẺ
-// 1. Khi từ khoá trùng tên thẻ -> Tự động gợi ý chọn thẻ
-// 2. Nếu người dùng bấm bỏ thẻ hoặc chọn thẻ khác -> Tôn trọng 100%, KHÔNG tự ép chọn lại
-// 3. Hiển thị rõ ràng tên tệp & số trang trong từng bài đăng
+// NÂNG CẤP ĐẶC TRỊ: THỰC THI TÌM KIẾM ĐA TỪ KHÓA TÁCH BẰNG DẤU PHẨY (,) (TỐI ĐA 5 TỪ)
 // ========================================================
 
 import { 
@@ -26,12 +23,11 @@ import {
   highlightBothKeywordsInPlainText, debounce 
 } from "./search-engine.js";
 
-// Biến ghi nhớ các thẻ do hệ thống tự động kích hoạt theo từ khóa
 let autoDetectedTagsFromKeywords = new Set();
 let lastQueryForAutoTag = "";
 let userDismissedAutoTags = new Set();
 
-// 1. Huy hiệu Thẻ nghiệp vụ tối giản chuẩn học thuật Harvard
+// 1. Huy hiệu Thẻ nghiệp vụ
 export function getTagBadgeMini(tagName) {
   if (!tagName) return "";
   const t = tagName.toLowerCase();
@@ -47,7 +43,7 @@ export function getTagBadgeMini(tagName) {
   return `<span class="text-[10px] font-bold text-slate-600 bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-md shrink-0">${escapeHtml(tagName)}</span>`;
 }
 
-// 2. DỰNG HÀNG NÚT BẤM THẺ NGANG: "Tất cả thẻ" ➔ "PHM" ➔ "Bản trích" ➔ CÁC THẺ CÒN LẠI XẾP A-Z
+// 2. DỰNG HÀNG NÚT BẤM THẺ NGANG
 export function renderTagFilterPills() {
   const container = document.getElementById('dynamicTagsList');
   const btnAll = document.getElementById('tagBtn-ALL');
@@ -83,7 +79,6 @@ export function renderTagFilterPills() {
   });
 
   otherTags.sort((a, b) => a.localeCompare(b, 'vi', { sensitivity: 'base' }));
-
   const displayTagsList = [...pinnedList, ...otherTags];
 
   container.innerHTML = displayTagsList.map(tag => {
@@ -103,18 +98,15 @@ export function renderTagFilterPills() {
   }).join('');
 }
 
-// 3. Chọn / Bỏ chọn Thẻ lọc tra cứu (TÔN TRỌNG THAO TÁC NGƯỜI DÙNG)
+// 3. Chọn / Bỏ chọn Thẻ lọc tra cứu
 window.selectTagFilter = (tagName) => {
   if (tagName === "ALL" || tagName === "Tất cả") {
-    // Người dùng bấm "Tất cả thẻ" -> Đưa toàn bộ các thẻ tự nhận diện vào danh sách bỏ qua
     autoDetectedTagsFromKeywords.forEach(t => userDismissedAutoTags.add(t));
     autoDetectedTagsFromKeywords.clear();
   } else if (state.currentSelectedTags.has(tagName)) {
-    // Thẻ này đang được chọn mà người dùng bấm vào -> Tức là muốn BỎ CHỌN thẻ này
     userDismissedAutoTags.add(tagName);
     autoDetectedTagsFromKeywords.delete(tagName);
   } else {
-    // Người dùng chủ động chọn lại thẻ này
     userDismissedAutoTags.delete(tagName);
   }
 
@@ -123,7 +115,7 @@ window.selectTagFilter = (tagName) => {
   performSearch();
 };
 
-// 4. Tạo, Sửa tên & Xóa Thẻ nghiệp vụ
+// 4. Tạo, Sửa tên & Xóa Thẻ
 window.promptCreateTag = async (fromUploadModal = false) => {
   if (!isAdmin()) return;
   const name = prompt("Nhập tên Thẻ nghiệp vụ mới (vd: VAECO, Chỉ đạo khẩn, SOP...):");
@@ -135,9 +127,7 @@ window.promptCreateTag = async (fromUploadModal = false) => {
     updateCustomTags(state.customTags);
     try {
       await setDoc(tagConfigDocRef, { tags: state.customTags, updatedAt: Date.now() }, { merge: true });
-    } catch (e) {
-      console.error("Lỗi đồng bộ thẻ lên Firebase:", e);
-    }
+    } catch (e) {}
   }
 
   renderTagFilterPills();
@@ -221,9 +211,7 @@ window.promptDeleteTagByName = async (tagName) => {
 
   try {
     await setDoc(tagConfigDocRef, { tags: state.customTags, updatedAt: Date.now() }, { merge: true });
-  } catch (e) {
-    console.error("Lỗi xóa thẻ trên Firebase:", e);
-  }
+  } catch (e) {}
 
   renderTagFilterPills();
   if (window.renderFolderTree) window.renderFolderTree();
@@ -241,11 +229,10 @@ window.promptDeleteTag = (tagIdx) => {
   if (tagName) window.promptDeleteTagByName(tagName);
 };
 
-// 5. Tự động bật thẻ khi từ khóa trùng tên thẻ (KHÔNG ÉP BUỘC NẾU NGƯỜI DÙNG ĐÃ BỎ)
+// 5. Tự động nhận diện Thẻ từ từ khóa
 function autoDetectAndActivateTagsFromKeywords(kw1, kw2) {
   const combinedRaw = `${kw1 || ""} ${kw2 || ""}`.trim();
   
-  // Nếu từ khóa trong ô tìm kiếm không thay đổi (ví dụ người dùng vừa bấm đổi thẻ), KHÔNG can thiệp
   if (combinedRaw === lastQueryForAutoTag) {
     return;
   }
@@ -271,7 +258,7 @@ function autoDetectAndActivateTagsFromKeywords(kw1, kw2) {
 
   state.customTags.forEach(tag => {
     if (!tag || tag === "Tài liệu chung") return;
-    if (userDismissedAutoTags.has(tag)) return; // Bỏ qua nếu người dùng đã chủ động tắt thẻ này
+    if (userDismissedAutoTags.has(tag)) return;
 
     const tagNfc = toVietnameseLowerNFC(tag);
     const tagAscii = removeAccents(tag);
@@ -296,7 +283,7 @@ function autoDetectAndActivateTagsFromKeywords(kw1, kw2) {
   }
 }
 
-// 6. Quản lý Lịch sử tìm kiếm & Gợi ý
+// 6. Quản lý Lịch sử tìm kiếm
 function cleanupNoisyHistoryList(arr) {
   if (!Array.isArray(arr)) return [];
   const filtered = arr
@@ -388,9 +375,6 @@ window.saveCurrentSearchInputsToHistory = () => {
   if (s2 && s2.value.trim()) saveSearchTermToHistory(2, s2.value);
 };
 
-// ============================================================================
-// 7. ĐỊNH DẠNG NHÃN VỊ TRÍ TRANG: GHI RÕ TÊN TỆP VÀ SỐ TRANG CỤ THỂ
-// ============================================================================
 export function formatProximityBadgeLabel(bestMatch, docItem = null) {
   if (!bestMatch) return `Trang 1`;
   const pageObj = bestMatch.pageObj;
@@ -411,7 +395,6 @@ export function formatProximityBadgeLabel(bestMatch, docItem = null) {
   return pageStr;
 }
 
-// 8. Tìm ranh giới câu trọn vẹn
 function findSentenceBoundaries(text, startChar, endChar, maxLookback = 180, maxLookahead = 220) {
   let s = Math.max(0, startChar - maxLookback);
   if (s > 0) {
@@ -441,7 +424,7 @@ function findSentenceBoundaries(text, startChar, endChar, maxLookback = 180, max
   return { s, e };
 }
 
-// 9. Trích đoạn ngữ cảnh trọn câu (Smart Snippet)
+// 7. Trích đoạn ngữ cảnh
 export function buildProximitySnippetHtml(bestMatch, kw1, kw2) {
   const text = bestMatch?.snippetSourceText || "", c = bestMatch?.cluster;
   if (!text || !c) return "";
@@ -462,7 +445,9 @@ export function buildProximitySnippetHtml(bestMatch, kw1, kw2) {
   return highlightBothKeywordsInPlainText(rawSnippet, kw1, kw2, true);
 }
 
-// 10. Thuật toán tra cứu 2 từ khóa kết hợp (Lọc Đa Thẻ)
+// ============================================================================
+// 8. THUẬT TOÁN TRA CỨU ĐA TỪ KHÓA TÁCH BẰNG DẤU PHẨY (LOGIC AND CHO TỐI ĐA 5 TỪ)
+// ============================================================================
 export function performSearch() {
   if (!auth.currentUser) return;
   const searchInput1 = document.getElementById('searchInput1');
@@ -482,12 +467,29 @@ export function performSearch() {
 
     autoDetectAndActivateTagsFromKeywords(kw1, kw2);
 
-    const q1 = parseSearchBoxQuery(kw1), q2 = parseSearchBoxQuery(kw2);
+    // Tự động phân tách đa từ khóa từ ô 1 và ô 2 (tối đa 5 từ)
+    const q1 = parseSearchBoxQuery(kw1, 5);
+    const q2 = parseSearchBoxQuery(kw2, 5);
     state.currentSearchMatchedDocsMap.clear();
 
     const combinedTerms = [], seenTermKeys = new Set();
-    q1.terms.forEach(t => { if (!seenTermKeys.has(t.key)) { seenTermKeys.add(t.key); combinedTerms.push({ ...t, boxNum: 1 }); } });
-    q2.terms.forEach(t => { if (!seenTermKeys.has(t.key)) { seenTermKeys.add(t.key); combinedTerms.push({ ...t, boxNum: 2 }); } });
+    
+    // Nạp từ khóa ô 1 (Vàng)
+    q1.terms.forEach(t => { 
+      if (!seenTermKeys.has(t.key) && combinedTerms.length < 5) { 
+        seenTermKeys.add(t.key); 
+        combinedTerms.push({ ...t, boxNum: 1 }); 
+      } 
+    });
+
+    // Nạp toàn bộ các từ khóa ô 2 (Xanh dạ quang: từ khóa 2, 3, 4, 5...)
+    q2.terms.forEach(t => { 
+      if (!seenTermKeys.has(t.key) && combinedTerms.length < 5) { 
+        seenTermKeys.add(t.key); 
+        combinedTerms.push({ ...t, boxNum: 2 }); 
+      } 
+    });
+
     const K = combinedTerms.length;
 
     if (K === 0) { 
@@ -525,6 +527,7 @@ export function performSearch() {
     const termIdfs = termDocFreqs.map(df => Math.max(0.1, Math.log(1 + (state.totalPagesGlobal - df + 0.5) / (df + 0.5))));
     const exactCloseItems = [], exactDistantItems = [], fuzzyOcrMatchedItems = [];
 
+    // BẮT BUỘC THỎA MÃN ĐỒNG THỜI TẤT CẢ K TỪ KHÓA (K = 1 đến 5)
     filteredDocs.forEach(d => {
       const pages = d.indexedPages || [], pCache = docPageTermCache.get(d.id) || [], exactMatches = [], fuzzyMatches = [];
 
@@ -554,6 +557,7 @@ export function performSearch() {
         }
       }
 
+      // Khớp vắt qua 2 trang liền kề
       if (K >= 2) {
         const singlePageMatchedNums = new Set(exactMatches.map(m => `${m.pageObj.fileName || ''}__${m.pageNum}`));
         for (let i = 0; i < pages.length - 1; i++) {
@@ -686,7 +690,7 @@ export function performSearch() {
     const selectedTagsListStr = isSearchAllTags ? "" : Array.from(state.currentSelectedTags).join(", ");
     const tagNotice = selectedTagsListStr ? ` trong thẻ "<strong>${escapeHtml(selectedTagsListStr)}</strong>"` : "";
     if (resultCount) {
-      resultCount.innerHTML = `Tìm thấy <strong class="text-[#A51C30]">${totalExact}</strong> bài đăng khớp${tagNotice}`;
+      resultCount.innerHTML = `Tìm thấy <strong class="text-[#A51C30]">${totalExact}</strong> bài đăng khớp (${K} từ khóa)${tagNotice}`;
     }
 
     renderFolderTree(); 
@@ -698,9 +702,7 @@ export function performSearch() {
 
 window.performSearch = performSearch;
 
-// ============================================================================
-// 11. THẺ KẾT QUẢ TỐI GIẢN CHUẨN HARVARD: CHỈ RÕ TÊN TỆP VÀ SỐ TRANG CỤ THỂ
-// ============================================================================
+// 9. Thẻ kết quả
 export function renderCompactDocRowHtml(itemObj, rankIdx) {
   const { doc: d, isFuzzyCard, bestMatch } = itemObj;
   const bestPageNum = bestMatch ? bestMatch.pageNum : 1;
@@ -713,7 +715,6 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
   const kw2Val = searchInput2 ? searchInput2.value.trim() : "";
 
   const snippetHtml = buildProximitySnippetHtml(bestMatch, kw1Val, kw2Val);
-  
   const pageLabel = formatProximityBadgeLabel(bestMatch, d);
 
   const cardBorderAccent = isFuzzyCard 
@@ -810,7 +811,7 @@ export function renderResults(closeItems, distantItems, fuzzyItems) {
 
   let html = "";
   if (closeItems.length > 0) {
-    html += `<div class="space-y-2.5"><div class="text-xs font-extrabold text-[#A51C30] uppercase tracking-wider px-1">Kết quả khớp gần nhau (≤ 20 từ):</div>${closeItems.map((it, i) => renderCompactDocRowHtml(it, i)).join('')}</div>`;
+    html += `<div class="space-y-2.5"><div class="text-xs font-extrabold text-[#A51C30] uppercase tracking-wider px-1">Kết quả khớp gần nhau:</div>${closeItems.map((it, i) => renderCompactDocRowHtml(it, i)).join('')}</div>`;
   }
   if (distantItems.length > 0) {
     html += `<div class="pt-3 space-y-2.5"><div class="text-xs font-bold text-slate-500 uppercase tracking-wider px-1">Kết quả cùng trang / 2 trang liền kề:</div>${distantItems.map((it, i) => renderCompactDocRowHtml(it, i)).join('')}</div>`;
@@ -821,7 +822,7 @@ export function renderResults(closeItems, distantItems, fuzzyItems) {
   resultsList.innerHTML = html;
 }
 
-// 12. Gắn bộ lắng nghe sự kiện tra cứu
+// 10. Gắn bộ lắng nghe sự kiện
 const debouncedSearch = debounce(performSearch, 140);
 const sInp1 = document.getElementById('searchInput1');
 const sInp2 = document.getElementById('searchInput2');
@@ -844,6 +845,5 @@ if (sInp2) {
   });
 }
 
-// Khởi tạo hiển thị thẻ và nạp lịch sử
 renderTagFilterPills();
 renderSearchHistoryDatalists();
