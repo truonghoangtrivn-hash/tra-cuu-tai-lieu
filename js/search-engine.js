@@ -1,9 +1,8 @@
 // ========================================================
 // FILE: js/search-engine.js
-// NÂNG CẤP ĐẶC TRỊ: MỞ RỘNG NGƯỠNG KHỚP GẦN NHAU LÊN ≤ 50 TỪ
-// 1. Ngưỡng gom cụm Proximity: ≤ 50 từ (bao trọn vẹn cả đoạn văn / điều khoản)
-// 2. Hỗ trợ tách đa từ khóa bằng dấu phẩy (tối đa 5 từ)
-// 3. Giữ nguyên thuật toán xếp hạng BM25 và từ điển đồng nghĩa 30 nhóm
+// NÂNG CẤP ĐẶC TRỊ: BỘ LỌC CỤM GẦN NHAU (CHỐNG HIGHLIGHT RÁC TRÀN LAN)
+// 1. Chỉ gom và xác định các vị trí từ khóa thỏa mãn NGUYÊN TẮC 3 (≤ 50 từ)
+// 2. Loại bỏ hoàn toàn highlight cho các từ khóa đứng cô lập ở xa
 // ========================================================
 
 import { 
@@ -13,7 +12,7 @@ import {
 
 import { state, getSynonymVariants } from "./state.js";
 
-// NGƯỠNG TỪ KHÓA NẰM SÁT NHAU TRONG CÙNG ĐOẠN VĂN: NÂNG LÊN 50 TỪ
+// Ngưỡng khoảng cách gần nhau: ≤ 50 từ
 export const STRICT_PROXIMITY_WORDS = 50;
 
 // 1. Nhận diện số linh hoạt & kiểm soát ranh giới từ chặt chẽ
@@ -315,21 +314,14 @@ export function countWordsAndBreaksBetween(rawText, endA, startB) {
 }
 
 // ============================================================================
-// 10. THUẬT TOÁN TÌM CỤM GẦN NHAU CHO TOÀN BỘ K TỪ KHÓA (K = 1 ĐẾN 5)
-// NGƯỠNG GOM CỤM CHUẨN MỰC: KHOẢNG CÁCH ≤ 50 TỪ
+// 10. THUẬT TOÁN TÌM TẤT CẢ CỤM GẦN NHAU (ĐỂ CHỈ HIGHLIGHT ĐÚNG VỊ TRÍ GẦN)
+// Loại bỏ hoàn toàn các từ đứng cô lập ở xa (> 50 từ)
 // ============================================================================
-export function findBestProximityCluster(rawText, termHitGroups) {
+export function findQualifyingProximityClusters(rawText, termHitGroups, maxGapWords = STRICT_PROXIMITY_WORDS) {
   const K = termHitGroups.length;
-  if (K === 0) return null;
-  for (let t = 0; t < K; t++) if (!termHitGroups[t] || termHitGroups[t].length === 0) return null;
-  if (K === 1) {
-    const exactHit = termHitGroups[0].find(h => h.isExact) || termHitGroups[0][0];
-    return { 
-      gapWords: 0, lineBreaks: 0, sentenceBreaks: 0, 
-      startChar: exactHit.pos, endChar: exactHit.end, 
-      closeCount: termHitGroups[0].length, repHits: [exactHit], 
-      hasExact: Boolean(exactHit.isExact) 
-    };
+  if (K <= 1) return [];
+  for (let t = 0; t < K; t++) {
+    if (!termHitGroups[t] || termHitGroups[t].length === 0) return [];
   }
 
   const events = [];
@@ -342,7 +334,9 @@ export function findBestProximityCluster(rawText, termHitGroups) {
   events.sort((a, b) => a.pos - b.pos || a.end - b.end);
 
   const counts = new Int32Array(K);
-  let covered = 0, left = 0, best = null, closeCount = 0, lastCloseWinEnd = -1;
+  let covered = 0, left = 0;
+  const qualifyingClusters = [];
+  let best = null;
 
   for (let right = 0; right < events.length; right++) {
     if (counts[events[right].termIdx] === 0) covered++;
@@ -372,23 +366,16 @@ export function findBestProximityCluster(rawText, termHitGroups) {
         }
       }
 
-      // ĐÃ NÂNG NGƯỠNG: Khoảng cách ≤ 50 từ (hoặc cùng câu ≤ 60 từ)
-      const isClusterClose = (gapWords <= (STRICT_PROXIMITY_WORDS * (K - 1))) || (sentenceBreaks === 0 && gapWords <= (60 * (K - 1)));
-      if (isClusterClose && winStart >= lastCloseWinEnd) { 
-        closeCount++; 
-        lastCloseWinEnd = winEnd; 
+      // Kiểm tra thỏa mãn điều kiện gần nhau (≤ 50 từ)
+      const isClusterClose = (gapWords <= (maxGapWords * (K - 1))) || (sentenceBreaks === 0 && gapWords <= (60 * (K - 1)));
+      const clusterObj = { gapWords, lineBreaks, sentenceBreaks, startChar: winStart, endChar: winEnd, repHits, hasExact: winHasExact, isClusterClose };
+
+      if (isClusterClose) {
+        qualifyingClusters.push(clusterObj);
       }
 
-      const isBetter = !best || 
-        (sentenceBreaks === 0 && best.sentenceBreaks > 0 && gapWords <= 55) ||
-        gapWords < best.gapWords ||
-        (gapWords === best.gapWords && winHasExact && !best.hasExact) ||
-        (gapWords === best.gapWords && sentenceBreaks < best.sentenceBreaks) ||
-        (gapWords === best.gapWords && sentenceBreaks === best.sentenceBreaks && lineBreaks < best.lineBreaks) ||
-        (gapWords === best.gapWords && sentenceBreaks === best.sentenceBreaks && lineBreaks === best.lineBreaks && (winEnd - winStart) < (best.endChar - best.startChar));
-
-      if (isBetter) {
-        best = { gapWords, lineBreaks, sentenceBreaks, startChar: winStart, endChar: winEnd, repHits, hasExact: winHasExact };
+      if (!best || gapWords < best.gapWords) {
+        best = clusterObj;
       }
 
       counts[events[left].termIdx]--;
@@ -396,7 +383,26 @@ export function findBestProximityCluster(rawText, termHitGroups) {
       left++;
     }
   }
-  return best ? { ...best, closeCount: Math.max(1, closeCount) } : null;
+
+  // Nếu có cụm thỏa mãn ≤ 50 từ -> Trả về danh sách cụm đó
+  if (qualifyingClusters.length > 0) {
+    return qualifyingClusters;
+  }
+  // Nếu cả trang không có cụm nào ≤ 50 từ -> Trả về cụm tốt nhất để không bị mất kết quả
+  return best ? [best] : [];
+}
+
+export function findBestProximityCluster(rawText, termHitGroups) {
+  const clusters = findQualifyingProximityClusters(rawText, termHitGroups, STRICT_PROXIMITY_WORDS);
+  if (clusters.length === 0) {
+    if (termHitGroups.length === 1 && termHitGroups[0]?.length > 0) {
+      const h = termHitGroups[0][0];
+      return { gapWords: 0, lineBreaks: 0, sentenceBreaks: 0, startChar: h.pos, endChar: h.end, closeCount: 1, repHits: [h], hasExact: Boolean(h.isExact) };
+    }
+    return null;
+  }
+  clusters.sort((a, b) => a.gapWords - b.gapWords);
+  return { ...clusters[0], closeCount: clusters.length };
 }
 
 // 11. Tính điểm phân tầng
@@ -405,7 +411,6 @@ export function computeProximityPageScore({ cluster, totalTerms, box1Exact, box2
   const sBreaks = cluster ? cluster.sentenceBreaks : 99;
   const lBreaks = cluster ? cluster.lineBreaks : 99;
 
-  // ĐÃ NÂNG NGƯỠNG: Ưu tiên tối đa cho khoảng cách ≤ 50 từ
   const isCloseMatch = (totalTerms <= 1) || (gap <= (STRICT_PROXIMITY_WORDS * (totalTerms - 1))) || (sBreaks === 0 && gap <= (60 * (totalTerms - 1)));
   const baseTierScore = isCloseMatch ? 12000 : (isCrossPage ? 3500 : 4000);
 
