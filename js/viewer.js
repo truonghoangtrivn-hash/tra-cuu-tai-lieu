@@ -1,9 +1,9 @@
 // ========================================================
 // FILE: js/viewer.js
-// NÂNG CẤP ĐẶC TRỊ: KHÓA NEO TRANG & CĂN GIỮA HIGHLIGHT KHI PHÓNG TO / THU NHỎ
-// 1. Giữ nguyên 100% trang đang đọc khi bấm zoom +/- (không nhảy trang)
-// 2. Tự động căn giữa hộp Highlight vào tầm mắt người đọc
-// 3. Mặc định độ lớn 120% vừa vặn, tối ưu cho tài liệu hơn 600 trang
+// NÂNG CẤP ĐẶC TRỊ: LUÔN CĂN CHÍNH GIỮA HIGHLIGHT KHI CHUYỂN CHIP TRANG
+// 1. Bấm vào bất kỳ chip nào (Trang 74, 28, 72, 73...) -> Ô highlight luôn nằm ngay giữa màn hình
+// 2. Không cần phải cuộn tay tìm kiếm kể cả khi từ khóa nằm ở đáy trang
+// 3. Khóa neo chống trôi trang và giữ nguyên độ lớn 120%
 // ========================================================
 
 import { 
@@ -665,8 +665,10 @@ export function setupMobilePinchToZoomGesture() {
   }, { passive: true });
 }
 
-// 9. NHẢY TỚI TRANG & VỊ TRÍ
-window.goToPdfPageWithOffset = async (val, scrollRatio = 0.35) => {
+// ============================================================================
+// 9. NHẢY TỚI TRANG & CĂN CHÍNH XÁC VÀO TÂM HIGHLIGHT (50% TẦM MẮT)
+// ============================================================================
+window.goToPdfPageWithOffset = async (val, scrollRatio = 0.42) => {
   const p = parseInt(val, 10);
   if (isNaN(p)) return;
   pdfState.activePdfPage = p;
@@ -692,11 +694,27 @@ window.goToPdfPageWithOffset = async (val, scrollRatio = 0.35) => {
       pdfState.isProgrammaticScrolling = true;
       viewerScrollEl.style.scrollBehavior = 'auto';
 
-      const targetTop = slotEl.offsetTop + (slotEl.offsetHeight * scrollRatio) - (viewerScrollEl.clientHeight / 2);
-      viewerScrollEl.scrollTop = Math.max(0, targetTop);
+      // 1. Vẽ trang đích và yêu cầu tự động căn giữa vào highlight
+      await renderSinglePdfPageSlot(clamped, true);
 
-      await renderSinglePdfPageSlot(clamped, false);
-      setTimeout(() => { pdfState.isProgrammaticScrolling = false; }, 350);
+      // 2. Tìm ô Highlight trên trang và đưa thẳng vào 50% giữa màn hình
+      const targetBox = slotEl.querySelector('[data-best-cluster="1"]') || 
+                        slotEl.querySelector('.pdf-hl-box-kw1, .pdf-hl-box-kw2');
+      if (targetBox) {
+        const boxRect = targetBox.getBoundingClientRect();
+        const containerRect = viewerScrollEl.getBoundingClientRect();
+        const boxCenterInContainer = (boxRect.top - containerRect.top) + (boxRect.height / 2);
+        const desiredScrollTop = viewerScrollEl.scrollTop + boxCenterInContainer - Math.round(viewerScrollEl.clientHeight / 2);
+        viewerScrollEl.scrollTop = Math.max(0, desiredScrollTop);
+      } else {
+        const targetTop = slotEl.offsetTop + (slotEl.offsetHeight * scrollRatio) - Math.round(viewerScrollEl.clientHeight / 2);
+        viewerScrollEl.scrollTop = Math.max(0, targetTop);
+      }
+
+      setTimeout(() => { 
+        pdfState.isProgrammaticScrolling = false; 
+        updateActivePageIndicators(clamped);
+      }, 150);
     }
   } else {
     scrollToRawPageAnchor(p);
@@ -1112,16 +1130,20 @@ export function renderViewerMatchedPageChips(item, activePage) {
   }).join('');
 }
 
+// ============================================================================
+// BẤM VÀO BẤT KỲ CHIP TRANG NÀO -> TỰ ĐỘNG CĂN GIỮA Ô HIGHLIGHT VÀO ĐÚNG 50% MÀN HÌNH
+// ============================================================================
 window.goToMatchedPosition = async (pageNum, targetFileId) => {
   if (targetFileId && state.activeViewerFileItem?.fileId !== targetFileId) {
     await window.switchViewerAttachedFile(targetFileId);
   }
-  await window.goToPdfPage(pageNum);
+  // Tự động căn tâm Highlight vào đúng tầm mắt (không cuộn lên đầu trang)
+  await window.goToPdfPageWithOffset(pageNum, 0.42);
 };
 
 // 14. Chuyển trang PDF
 window.goToPdfPage = async (val) => {
-  await window.goToPdfPageWithOffset(val, 0.35);
+  await window.goToPdfPageWithOffset(val, 0.42);
 };
 
 const viewerScrollContainerEl = document.getElementById('viewerScrollContainer');
@@ -1205,17 +1227,13 @@ function applyNonPdfZoomAndRotation() {
   if (zoomLbl) zoomLbl.textContent = `${Math.round(zoom * 100)}%`;
 }
 
-// ============================================================================
-// 16. THUẬT TOÁN KHÓA NEO TÂM KHI ZOOM: GIỮ ĐÚNG TRANG & CĂN GIỮA HIGHLIGHT
-// Tuyệt đối không bị nhảy trang (như từ Trang 74 sang 83) khi bấm +/-
-// ============================================================================
+// 16. KHÓA NEO TÂM KHI ZOOM: GIỮ ĐÚNG TRANG & CĂN GIỮA HIGHLIGHT
 window.zoomPdf = async (delta) => {
   if ((state.activeViewerFileItem?.fileType || "").toUpperCase() === 'PDF' && pdfState.activePdfInstance && !state.isRawTextMode) {
     const oldScale = pdfState.activePdfScale;
     const newScale = Math.max(0.35, Math.min(3.5, Number((oldScale + delta).toFixed(2))));
     if (newScale === oldScale) return;
 
-    // Ghi nhớ trang hiện tại và vị trí highlight/tầm mắt trước khi đổi kích thước
     const curPage = pdfState.activePdfPage || 1;
     const slotEl = document.getElementById(`pdf-page-slot-${curPage}`);
     const container = document.getElementById('viewerScrollContainer');
@@ -1231,26 +1249,22 @@ window.zoomPdf = async (delta) => {
       }
     }
 
-    // Đổi kích thước toàn bộ các trang PDF
     pdfState.activePdfScale = newScale;
     applyLivePdfSlotsScale(newScale);
 
-    // KHÓA NEO TÂM CUỘN: Tự động bù trừ độ cao để giữ nguyên đúng trang đang đọc
     if (slotEl && container) {
       pdfState.isProgrammaticScrolling = true;
       container.style.scrollBehavior = 'auto';
 
       if (bestBox) {
-        // Căn giữa hộp highlight vào giữa tầm mắt người đọc
         const prevRenderedScale = parseFloat(slotEl.dataset.renderedScale) || oldScale;
         const scaleRatio = newScale / prevRenderedScale;
         const boxTopInSlot = parseFloat(bestBox.style.top || "0") * scaleRatio;
         const boxHeightInSlot = parseFloat(bestBox.style.height || "20") * scaleRatio;
-        const desiredScrollTop = slotEl.offsetTop + boxTopInSlot + (boxHeightInSlot / 2) - Math.round(container.clientHeight * 0.42);
+        const desiredScrollTop = slotEl.offsetTop + boxTopInSlot + (boxHeightInSlot / 2) - Math.round(container.clientHeight / 2);
         container.scrollTop = Math.max(0, desiredScrollTop);
       } else {
-        // Căn đúng vị trí dòng bạn đang đọc trong trang
-        const desiredScrollTop = slotEl.offsetTop + (slotEl.offsetHeight * currentRatioInPage) - Math.round(container.clientHeight * 0.42);
+        const desiredScrollTop = slotEl.offsetTop + (slotEl.offsetHeight * currentRatioInPage) - Math.round(container.clientHeight / 2);
         container.scrollTop = Math.max(0, desiredScrollTop);
       }
 
@@ -1286,7 +1300,7 @@ window.resetViewerZoom = async () => {
         const scaleRatio = pdfState.activePdfScale / prevRenderedScale;
         const boxTopInSlot = parseFloat(bestBox.style.top || "0") * scaleRatio;
         const boxHeightInSlot = parseFloat(bestBox.style.height || "20") * scaleRatio;
-        const desiredScrollTop = slotEl.offsetTop + boxTopInSlot + (boxHeightInSlot / 2) - Math.round(container.clientHeight * 0.42);
+        const desiredScrollTop = slotEl.offsetTop + boxTopInSlot + (boxHeightInSlot / 2) - Math.round(container.clientHeight / 2);
         container.scrollTop = Math.max(0, desiredScrollTop);
       } else {
         container.scrollTop = Math.max(0, slotEl.offsetTop - 16);
