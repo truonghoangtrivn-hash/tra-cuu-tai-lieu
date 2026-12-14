@@ -1,6 +1,6 @@
 // ============================================================================
 // FILE: js/app.js
-// NÂNG CẤP ĐẶC TRỊ: NẠP TỨC THÌ 0.02s QUA INDEXEDDB & TIẾT KIỆM 95% FIREBASE QUOTA
+// NÂNG CẤP: NẠP TEXT TỰ ĐỘNG LƯU THÀNH TỆP ĐỘC LẬP + INDEXEDDB 0.02s
 // ============================================================================
 
 import { 
@@ -50,6 +50,11 @@ import {
 
 let userManualFullTextOverride = null;
 let selectedUploadTags = new Set(["Tài liệu chung"]);
+
+// Trạng thái khung "📝 Nạp text" tự động lưu thành tệp riêng
+let activeQuickTextFileId = null;
+let activeQuickTextAutoName = "";
+let quickTextAutoSaveTimer = null;
 
 // Trạng thái chế độ "✂️ Tạo bản trích"
 let isExtractModeActive = false;
@@ -228,6 +233,7 @@ window.handleLoginSubmit = async (e) => {
 window.handleLogout = async () => {
   if (window.closeViewerModal) window.closeViewerModal(); 
   if (window.closeSynonymsModal) window.closeSynonymsModal();
+  if (window.closeQuickTextModal) window.closeQuickTextModal();
   await window.closeUploadModal(); 
   if (window.closeMoveModal) window.closeMoveModal(); 
   if (window.closeEditAllTextModal) window.closeEditAllTextModal();
@@ -1129,9 +1135,7 @@ export async function loadDocuments() {
   if (!auth.currentUser) return;
   if (errorBox) errorBox.classList.add('hidden');
 
-  // ==========================================================================
   // TẦNG 1: NẠP TỨC THÌ TỪ INDEXEDDB TRÌNH DUYỆT (0.02 GIÂY)
-  // ==========================================================================
   try {
     const cachedDocs = await getDocsFromLocalDb();
     if (Array.isArray(cachedDocs) && cachedDocs.length > 0) {
@@ -1170,9 +1174,7 @@ export async function loadDocuments() {
     console.warn("Lỗi nạp nhanh từ IndexedDB:", e);
   }
 
-  // ==========================================================================
   // TẦNG 2: ĐỒNG BỘ NGẦM TỪ FIREBASE ĐÁM MÂY & GHI ĐỆM VÀO INDEXEDDB
-  // ==========================================================================
   try {
     const [snapshotRes, tagSnapRes, synSnapRes] = await Promise.allSettled([
       getDocs(colRef), 
@@ -1280,9 +1282,7 @@ export async function loadDocuments() {
     loadedDocs.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
     setAllDocuments(loadedDocs);
 
-    // Lưu ngay bản cập nhật mới nhất vào IndexedDB cho các lần truy cập tiếp theo
     saveDocsToLocalDb(loadedDocs);
-
     updateCustomTags(state.customTags);
 
     if (totalDocsCountBadge) totalDocsCountBadge.textContent = `${state.allDocuments.length}`;
@@ -1406,7 +1406,7 @@ export function renderUploadQueueUI() {
         <div class="flex items-center gap-2 min-w-0 flex-1">
           ${getFileBadgeMini(item.type)}
           <span class="font-medium text-slate-800 truncate" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</span>
-          <span class="text-[11px] text-slate-400 shrink-0">(${(item.size / 1024).toFixed(0)} KB)</span>
+          <span class="text-[11px] text-slate-400 shrink-0">(${Math.max(1, Math.round((item.size || 0) / 1024))} KB)</span>
         </div>
         <div class="flex items-center gap-1.5 shrink-0 ml-auto">
           ${statusBadgeHtml}
@@ -1541,33 +1541,185 @@ window.pasteFromClipboardToNote = async () => {
   }
 };
 
-window.triggerUploadTxtImport = () => { 
-  if (isAdmin()) { 
-    const inp = document.getElementById('uploadTxtFileInput'); 
-    if (inp) { inp.value = ""; inp.click(); }
-  } 
+// ============================================================================
+// 10.5. KHUNG "📝 NẠP TEXT" TỰ ĐỘNG LƯU THÀNH 1 TỆP .TXT ĐỘC LẬP
+// ============================================================================
+function generateNextQuickTextDefaultName() {
+  const existingNames = new Set(
+    (state.uploadFilesQueue || []).map(f => (f.name || "").trim().toLowerCase())
+  );
+  let num = 1;
+  while (existingNames.has(`văn bản ${num}.txt`)) {
+    num++;
+  }
+  return `Văn bản ${num}.txt`;
+}
+
+function syncQuickTextToQueue() {
+  const nameInp = document.getElementById('quickTextFileNameInput');
+  const contentInp = document.getElementById('quickTextFileContentInput');
+  const countEl = document.getElementById('quickTextCharCount');
+  const statusEl = document.getElementById('quickTextAutoSaveStatus');
+  if (!contentInp) return;
+
+  const rawText = cleanAndNormalizeVietnameseText(contentInp.value || "");
+  const trimmedText = rawText.trim();
+
+  if (countEl) countEl.textContent = `${rawText.length.toLocaleString()} ký tự`;
+
+  if (!trimmedText) {
+    if (activeQuickTextFileId) {
+      state.uploadFilesQueue = state.uploadFilesQueue.filter(f => f.fileId !== activeQuickTextFileId);
+      activeQuickTextFileId = null;
+      renderUploadQueueUI();
+    }
+    if (statusEl) {
+      statusEl.textContent = "Chưa nhập nội dung";
+      statusEl.className = "text-[11px] text-slate-500 font-bold bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md whitespace-nowrap";
+    }
+    return;
+  }
+
+  const rawName = (nameInp ? nameInp.value.trim() : "").replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim();
+  let finalFileName = "";
+  if (rawName) {
+    finalFileName = rawName.toLowerCase().endsWith(".txt") ? rawName : `${rawName}.txt`;
+  } else {
+    if (!activeQuickTextAutoName) {
+      activeQuickTextAutoName = generateNextQuickTextDefaultName();
+    }
+    finalFileName = activeQuickTextAutoName;
+  }
+
+  const utf8Bytes = new TextEncoder().encode(trimmedText);
+  const base64Full = uint8ArrayToBase64DataUrl(utf8Bytes, "text/plain;charset=utf-8");
+
+  let existingItem = activeQuickTextFileId
+    ? state.uploadFilesQueue.find(f => f.fileId === activeQuickTextFileId)
+    : null;
+
+  if (!existingItem) {
+    const newId = "f_txt_" + Date.now() + "_" + Math.random().toString(36).substring(2, 6);
+    activeQuickTextFileId = newId;
+    existingItem = {
+      fileId: newId,
+      name: finalFileName,
+      size: utf8Bytes.byteLength,
+      type: "TXT",
+      base64Full,
+      extractedText: trimmedText,
+      status: "done",
+      statusMsg: "Hoàn tất"
+    };
+    state.uploadFilesQueue.push(existingItem);
+  } else {
+    existingItem.name = finalFileName;
+    existingItem.size = utf8Bytes.byteLength;
+    existingItem.base64Full = base64Full;
+    existingItem.extractedText = trimmedText;
+    existingItem.status = "done";
+    existingItem.statusMsg = "Hoàn tất";
+  }
+
+  if (statusEl) {
+    statusEl.textContent = `✓ Đã lưu tệp: ${finalFileName}`;
+    statusEl.className = "text-[11px] text-emerald-700 font-extrabold bg-emerald-50 border border-emerald-300 px-2 py-0.5 rounded-md whitespace-nowrap";
+  }
+
+  renderUploadQueueUI();
+}
+
+function scheduleQuickTextAutoSave() {
+  const statusEl = document.getElementById('quickTextAutoSaveStatus');
+  if (statusEl) {
+    statusEl.textContent = "⏳ Đang lưu...";
+    statusEl.className = "text-[11px] text-amber-800 font-extrabold bg-amber-50 border border-amber-300 px-2 py-0.5 rounded-md whitespace-nowrap";
+  }
+  clearTimeout(quickTextAutoSaveTimer);
+  quickTextAutoSaveTimer = setTimeout(() => {
+    syncQuickTextToQueue();
+  }, 150);
+}
+
+window.openQuickTextModal = () => {
+  if (!isAdmin()) return;
+  clearTimeout(quickTextAutoSaveTimer);
+  activeQuickTextFileId = null;
+  activeQuickTextAutoName = "";
+
+  const m = document.getElementById('quickTextFileModal');
+  const nameInp = document.getElementById('quickTextFileNameInput');
+  const contentInp = document.getElementById('quickTextFileContentInput');
+  const countEl = document.getElementById('quickTextCharCount');
+  const statusEl = document.getElementById('quickTextAutoSaveStatus');
+
+  if (nameInp) nameInp.value = "";
+  if (contentInp) contentInp.value = "";
+  if (countEl) countEl.textContent = "0 ký tự";
+  if (statusEl) {
+    statusEl.textContent = "Chưa nhập nội dung";
+    statusEl.className = "text-[11px] text-slate-500 font-bold bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md whitespace-nowrap";
+  }
+
+  if (m) {
+    m.classList.remove('hidden');
+    m.classList.add('flex');
+  }
+  setTimeout(() => nameInp?.focus(), 80);
 };
 
-const uploadTxtInp = document.getElementById('uploadTxtFileInput');
-if (uploadTxtInp) {
-  uploadTxtInp.addEventListener('change', async (e) => {
-    if (!isAdmin()) return;
-    const txtFile = e.target.files[0]; 
-    if (!txtFile) return;
-    try {
-      const cleaned = cleanAndNormalizeVietnameseText(await txtFile.text()).trim();
-      if (docContent) {
-        docContent.value = (docContent.value ? (docContent.value + "\n\n") : "") + cleaned;
-        if (charCount) charCount.textContent = `${docContent.value.length.toLocaleString()} ký tự`;
-        discoverSynonymSuggestionsFromText(cleaned, `Tệp .txt: ${txtFile.name}`);
-      }
-    } catch (err) { 
-      alert("Lỗi khi đọc file .txt: " + err.message); 
-    } finally { 
-      e.target.value = ""; 
-    }
-  });
+window.closeQuickTextModal = () => {
+  clearTimeout(quickTextAutoSaveTimer);
+  syncQuickTextToQueue();
+
+  const contentInp = document.getElementById('quickTextFileContentInput');
+  const nameInp = document.getElementById('quickTextFileNameInput');
+  if (contentInp && contentInp.value.trim()) {
+    discoverSynonymSuggestionsFromText(
+      contentInp.value.trim(),
+      `Tệp text: ${nameInp?.value.trim() || activeQuickTextAutoName || 'Văn bản'}`
+    );
+  }
+
+  activeQuickTextFileId = null;
+  activeQuickTextAutoName = "";
+
+  const m = document.getElementById('quickTextFileModal');
+  if (m) {
+    m.classList.add('hidden');
+    m.classList.remove('flex');
+  }
+  renderUploadQueueUI();
+};
+
+window.pasteFromClipboardToQuickText = async () => {
+  const contentInp = document.getElementById('quickTextFileContentInput');
+  if (!contentInp) return;
+  try {
+    const text = await navigator.clipboard.readText();
+    if (!text) { alert("Clipboard đang trống!"); return; }
+    const cleaned = cleanAndNormalizeVietnameseText(text);
+    contentInp.value = (contentInp.value ? (contentInp.value + "\n\n") : "") + cleaned;
+    syncQuickTextToQueue();
+  } catch (err) {
+    alert("Vui lòng bấm chuột vào ô Nội dung và nhấn Ctrl + V để dán!");
+    contentInp.focus();
+  }
+};
+
+const quickTextNameInpEl = document.getElementById('quickTextFileNameInput');
+const quickTextContentInpEl = document.getElementById('quickTextFileContentInput');
+if (quickTextNameInpEl) {
+  quickTextNameInpEl.addEventListener('input', scheduleQuickTextAutoSave);
 }
+if (quickTextContentInpEl) {
+  quickTextContentInpEl.addEventListener('input', scheduleQuickTextAutoSave);
+}
+
+// Giữ tương thích nếu nơi khác gọi triggerUploadTxtImport
+window.triggerUploadTxtImport = () => {
+  window.openQuickTextModal();
+};
 
 if (docContent) {
   docContent.addEventListener('input', () => { 
@@ -1606,7 +1758,7 @@ window.openEditAllExtractedTextModal = () => {
               <span class="text-xs font-black text-slate-400 w-5">#${fIdx + 1}</span>
               ${getFileBadgeMini(fItem.type)}
               <span class="font-bold text-xs sm:text-sm text-slate-800 truncate" title="${escapeHtml(fItem.name)}">${escapeHtml(fItem.name)}</span>
-              <span class="text-[11px] text-slate-400 shrink-0">(${(fItem.size / 1024).toFixed(0)} KB)</span>
+              <span class="text-[11px] text-slate-400 shrink-0">(${Math.max(1, Math.round((fItem.size || 0) / 1024))} KB)</span>
             </div>
             <div class="flex items-center gap-2 shrink-0">
               <span id="charCountBadge_f_${fIdx}" class="text-[11px] font-bold ${charLen > 0 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'} px-2 py-0.5 rounded-md">
@@ -1639,6 +1791,12 @@ window.openEditAllExtractedTextModal = () => {
         clearTimeout(timer);
         timer = setTimeout(() => {
           fItem.extractedText = ta.value;
+          if ((fItem.type || "").toUpperCase() === "TXT") {
+            const cleanedTxt = cleanAndNormalizeVietnameseText(ta.value || "").trim();
+            const utf8Bytes = new TextEncoder().encode(cleanedTxt);
+            fItem.size = utf8Bytes.byteLength;
+            fItem.base64Full = uint8ArrayToBase64DataUrl(utf8Bytes, "text/plain;charset=utf-8");
+          }
           const len = ta.value.length;
           if (badge) {
             badge.textContent = `${len.toLocaleString()} ký tự`;
@@ -1830,6 +1988,9 @@ window.openEditPostModal = async (docId) => {
 function resetUploadFormFields() {
   state.editingPostDocId = null;
   userManualFullTextOverride = null;
+  activeQuickTextFileId = null;
+  activeQuickTextAutoName = "";
+  clearTimeout(quickTextAutoSaveTimer);
   isExtractModeActive = false;
   extractSourceDoc = null;
   extractSourceFile = null;
@@ -2057,6 +2218,16 @@ if (saveBtn) {
         let totalChunks = fItem.totalChunks || 0;
 
         if (fItem.base64Full) {
+          // Nếu đang sửa lại 1 tệp TXT cũ -> xóa chunk cũ trước khi lưu chunk mới
+          if (fItem.isExisting && (fItem.type || "").toUpperCase() === "TXT") {
+            try {
+              const oldSnap = await getDocs(query(fileChunksColRef, where("fileChunkKey", "==", fileChunkKey)));
+              for (const oldChunk of oldSnap.docs) {
+                await deleteDoc(doc(db, "tai_lieu_file_chunks", oldChunk.id));
+              }
+            } catch (e) {}
+          }
+
           const rawChunks = [];
           for (let i = 0; i < fItem.base64Full.length; i += MAX_BASE64_CHARS) {
             rawChunks.push(fItem.base64Full.substring(i, i + MAX_BASE64_CHARS));
