@@ -1,7 +1,9 @@
 // ========================================================
 // FILE: js/folder-tree.js
-// DÀNH 100% KHÔNG GIAN CHO TỰA ĐỀ BÀI ĐĂNG (ĐÃ BỎ NÚT SỬA/THẺ/X Ở NGOÀI)
-// Các nút quản trị Sửa/Thẻ/Xóa được chuyển trọn vẹn vào trong Trình xem tài liệu
+// NÂNG CẤP ĐẶC TRỊ: TÁCH BIỆT HOÀN TOÀN CÂY DANH MỤC VÀ BỘ LỌC TÌM KIẾM
+// 1. Cột bên trái chỉ thuần túy duyệt danh mục và xem bài đăng, KHÔNG can thiệp kết quả tìm kiếm
+// 2. Chỉ những lựa chọn ở phần Tra cứu (hàng nút Thẻ, từ khóa) mới lọc kết quả
+// 3. Giữ nguyên 100% tựa đề thoáng mắt, nền xen kẽ và hiệu ứng tự cuộn
 // ========================================================
 
 import { 
@@ -10,13 +12,11 @@ import {
 } from "./firebase-config.js";
 
 import { 
-  state, isAdmin, updateCustomTags, isTagSelected, 
-  toggleSelectedTag, setSelectedFolder 
+  state, isAdmin, updateCustomTags, isTagSelected 
 } from "./state.js";
 
 import { buildPhraseMatcher } from "./search-engine.js";
 
-// Dọn dẹp popup cũ nếu còn sót lại
 const oldTip = document.getElementById('treeHoverTooltipBox');
 if (oldTip) oldTip.remove();
 
@@ -57,7 +57,7 @@ export function getDocEffectiveTags(d) {
   return cleanTags.length > 0 ? cleanTags : ["Tài liệu chung"];
 }
 
-// 3. LẤY DANH MỤC THỐNG NHẤT: "Tài liệu chung" ➔ "PHM" ➔ "Bản trích" XẾP ĐẦU, CÁC THẺ CÒN LẠI XẾP A-Z
+// 3. Lấy danh mục thống nhất: Tài liệu chung ➔ PHM ➔ Bản trích ➔ A-Z
 export function getUnifiedCategoriesList() {
   const pinnedTop = ["Tài liệu chung", "PHM", "Bản trích"];
   const existingTags = state.customTags || [];
@@ -69,11 +69,10 @@ export function getUnifiedCategoriesList() {
   });
 
   otherTags.sort((a, b) => a.localeCompare(b, 'vi', { sensitivity: 'base' }));
-
   return [...pinnedTop, ...otherTags];
 }
 
-// 4. Dựng cây danh mục bên trái (100% KHÔNG GIAN DÀNH CHO TIÊU ĐỀ BÀI ĐĂNG)
+// 4. Dựng cây danh mục bên trái (Thuần túy để duyệt xem bài đăng)
 export function renderFolderTree() {
   const folderTreeContainer = document.getElementById('folderTreeContainer');
   const treeFilterInput = document.getElementById('treeFilterInput');
@@ -103,11 +102,10 @@ export function renderFolderTree() {
     const hasSearchMatchInFolder = matchedDocsInThisFolder.length > 0;
     
     const isOpen = state.openFoldersState.has(categoryName) || Boolean(filterMatcher) || hasSearchMatchInFolder;
-    const isSelected = isTagSelected(categoryName);
 
     const folderBorderClass = hasSearchMatchInFolder 
       ? 'border-amber-400 bg-amber-50/25 shadow-sm ring-1 ring-amber-200/70' 
-      : (isSelected ? 'border-[#A51C30] bg-rose-50/40 shadow-sm ring-1 ring-rose-200' : 'border-slate-300 bg-white');
+      : (isOpen ? 'border-[#A51C30]/70 bg-rose-50/20 shadow-xs' : 'border-slate-300 bg-white');
 
     const dragEventsHtml = adminMode 
       ? `ondragover="window.onFolderDragOver(event, this)" ondragleave="window.onFolderDragLeave(event, this)" ondrop="window.onFolderDropByIdx(event, this, ${fIndex})"` 
@@ -120,13 +118,13 @@ export function renderFolderTree() {
         <div class="flex items-center justify-between px-3 py-2 cursor-pointer hover:bg-slate-50 transition-colors bg-white select-none" onclick="window.clickFolderHeaderByIdx(${fIndex})">
           <div class="flex items-center gap-2 min-w-0 flex-1">
             <span class="text-[10px] text-slate-500 w-3 font-bold">${isOpen ? '▼' : '▶'}</span>
-            <span class="font-extrabold text-xs sm:text-sm ${hasSearchMatchInFolder ? 'text-amber-900' : (isSelected ? 'text-[#A51C30]' : 'text-slate-800')} truncate">
+            <span class="font-extrabold text-xs sm:text-sm ${hasSearchMatchInFolder ? 'text-amber-900' : (isOpen ? 'text-[#A51C30]' : 'text-slate-800')} truncate">
               ${isDefaultCategory ? '📁' : '🏷️'} ${escapeHtml(categoryName)}
             </span>
           </div>
           <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
             ${hasSearchMatchInFolder ? `<span class="text-[10px] font-extrabold bg-amber-200/90 text-amber-950 px-2 py-0.5 rounded-full">${matchedDocsInThisFolder.length} khớp</span>` : ''}
-            <span class="text-[11px] font-bold ${docsInFolder.length > 0 ? (isSelected ? 'bg-[#A51C30] text-white' : 'bg-slate-200 text-slate-700') : 'bg-slate-100 text-slate-400'} px-2 py-0.5 rounded-full">${docsInFolder.length}</span>
+            <span class="text-[11px] font-bold ${docsInFolder.length > 0 ? (isOpen ? 'bg-[#A51C30] text-white' : 'bg-slate-200 text-slate-700') : 'bg-slate-100 text-slate-400'} px-2 py-0.5 rounded-full">${docsInFolder.length}</span>
             ${(adminMode && !isDefaultCategory) ? `
               <button type="button" onclick="window.promptRenameCategoryByIdx(${fIndex})" class="text-slate-400 hover:text-[#A51C30] text-xs px-1.5 py-0.5 rounded hover:bg-slate-100 cursor-pointer" title="Đổi tên thẻ">Sửa</button>
               <button type="button" onclick="window.promptDeleteCategoryByIdx(${fIndex})" class="text-slate-400 hover:text-rose-600 text-xs px-1.5 py-0.5 rounded hover:bg-rose-50 cursor-pointer" title="Xóa thẻ">Xóa</button>
@@ -162,13 +160,9 @@ export function renderFolderTree() {
                 <div ${dragItemHtml} 
                      onclick="window.clickFileInTree('${d.id}', ${targetOpenPage}, '${targetFileId || ''}')" 
                      class="group relative flex items-center justify-between gap-2 px-3 py-2.5 cursor-pointer transition-colors duration-100 hover:bg-rose-100/80 ${docItemStyle}">
-                  
-                  <!-- TỰA ĐỀ BÀI ĐĂNG: CHIẾM TRỌN 100% CHIỀU RỘNG, THOÁNG MẮT, KHÔNG BỊ CHÈN NÚT -->
                   <div class="flex-1 min-w-0">
                     <span class="block text-xs leading-relaxed break-words whitespace-normal font-medium tracking-tight text-slate-800 group-hover:text-[#A51C30] transition-colors duration-100">${escapeHtml(d.title)}</span>
                   </div>
-
-                  <!-- CHỈ HIỂN THỊ HUY HIỆU KHỚP KHI TÌM KIẾM (NẾU CÓ) -->
                   ${matchMeta ? `
                     <div class="shrink-0 flex items-center gap-1">
                       <span class="text-[9.5px] font-extrabold ${matchMeta.isFuzzy ? 'bg-purple-200 text-purple-900' : 'bg-amber-200 text-amber-950'} px-1.5 py-0.5 rounded shrink-0">${matchMeta.pageCount} vị trí</span>
@@ -184,7 +178,9 @@ export function renderFolderTree() {
   folderTreeContainer.innerHTML = html || `<div class="text-[11px] text-slate-400 italic text-center py-8">Không tìm thấy bài đăng phù hợp.</div>`;
 }
 
-// 5. TƯƠNG TÁC ĐÓNG/MỞ THƯ MỤC: TỰ ĐỘNG CUỘN ĐẨY LÊN TRÊN CÙNG CHIẾM TRỌN MÀN HÌNH
+// ============================================================================
+// 5. ĐÓNG / MỞ ACCORDION BÊN TRÁI: THUẦN TÚY XEM BÀI, KHÔNG LỌC KẾT QUẢ TÌM KIẾM
+// ============================================================================
 window.clickFolderHeaderByIdx = (fIdx) => { 
   const categoriesList = getUnifiedCategoriesList();
   const categoryName = categoriesList[fIdx]; 
@@ -196,8 +192,9 @@ window.clickFolderHeaderByIdx = (fIdx) => {
   if (isOpening) {
     state.openFoldersState.add(categoryName); 
   }
-  
-  window.selectFolder(categoryName); 
+
+  // Chỉ dựng lại cây danh mục, TUYỆT ĐỐI KHÔNG can thiệp vào bộ lọc tìm kiếm
+  renderFolderTree();
 
   if (isOpening) {
     setTimeout(() => {
@@ -212,28 +209,14 @@ window.clickFolderHeaderByIdx = (fIdx) => {
 };
 
 window.selectFolder = (categoryName) => {
-  const targetTag = (categoryName === "ALL" || categoryName === "Tất cả danh mục" || categoryName === "Tất cả") ? "ALL" : categoryName;
-  toggleSelectedTag(targetTag);
-
-  if (targetTag !== "ALL") {
+  // Chỉ đóng/mở thư mục bên trái, không đổi bộ lọc tìm kiếm
+  if (categoryName === "ALL" || categoryName === "Tất cả danh mục" || categoryName === "Tất cả") {
     state.openFoldersState.clear();
-    state.openFoldersState.add(targetTag);
+  } else {
+    state.openFoldersState.clear();
+    state.openFoldersState.add(categoryName);
   }
-
-  const btnAll = document.getElementById('btnFolderAll');
-  if (btnAll) {
-    const isAll = isTagSelected("ALL");
-    btnAll.className = isAll 
-      ? 'font-extrabold text-[#A51C30] underline cursor-pointer py-0.5' 
-      : 'font-semibold text-slate-600 hover:text-[#A51C30] hover:underline cursor-pointer py-0.5';
-  }
-
-  if (window.renderTagFilterPills) {
-    window.renderTagFilterPills();
-  }
-
   renderFolderTree();
-  if (window.performSearch) window.performSearch();
 };
 
 window.expandAllFolders = (expand) => { 
