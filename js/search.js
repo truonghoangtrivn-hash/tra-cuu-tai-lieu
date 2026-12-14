@@ -1,6 +1,6 @@
 // ========================================================
 // FILE: js/search.js
-// NÂNG CẤP ĐẶC TRỊ: THỰC THI TÌM KIẾM ĐA TỪ KHÓA TÁCH BẰNG DẤU PHẨY (,) (TỐI ĐA 5 TỪ)
+// NÂNG CẤP ĐẶC TRỊ: ĐỒNG BỘ HIỂN THỊ KẾT QUẢ KHỚP GẦN NHAU (≤ 50 TỪ)
 // ========================================================
 
 import { 
@@ -446,7 +446,7 @@ export function buildProximitySnippetHtml(bestMatch, kw1, kw2) {
 }
 
 // ============================================================================
-// 8. THUẬT TOÁN TRA CỨU ĐA TỪ KHÓA TÁCH BẰNG DẤU PHẨY (LOGIC AND CHO TỐI ĐA 5 TỪ)
+// 8. THUẬT TOÁN TRA CỨU ĐA TỪ KHÓA (NGƯỠNG GẦN NHAU ≤ 50 TỪ)
 // ============================================================================
 export function performSearch() {
   if (!auth.currentUser) return;
@@ -467,14 +467,12 @@ export function performSearch() {
 
     autoDetectAndActivateTagsFromKeywords(kw1, kw2);
 
-    // Tự động phân tách đa từ khóa từ ô 1 và ô 2 (tối đa 5 từ)
     const q1 = parseSearchBoxQuery(kw1, 5);
     const q2 = parseSearchBoxQuery(kw2, 5);
     state.currentSearchMatchedDocsMap.clear();
 
     const combinedTerms = [], seenTermKeys = new Set();
     
-    // Nạp từ khóa ô 1 (Vàng)
     q1.terms.forEach(t => { 
       if (!seenTermKeys.has(t.key) && combinedTerms.length < 5) { 
         seenTermKeys.add(t.key); 
@@ -482,7 +480,6 @@ export function performSearch() {
       } 
     });
 
-    // Nạp toàn bộ các từ khóa ô 2 (Xanh dạ quang: từ khóa 2, 3, 4, 5...)
     q2.terms.forEach(t => { 
       if (!seenTermKeys.has(t.key) && combinedTerms.length < 5) { 
         seenTermKeys.add(t.key); 
@@ -527,7 +524,6 @@ export function performSearch() {
     const termIdfs = termDocFreqs.map(df => Math.max(0.1, Math.log(1 + (state.totalPagesGlobal - df + 0.5) / (df + 0.5))));
     const exactCloseItems = [], exactDistantItems = [], fuzzyOcrMatchedItems = [];
 
-    // BẮT BUỘC THỎA MÃN ĐỒNG THỜI TẤT CẢ K TỪ KHÓA (K = 1 đến 5)
     filteredDocs.forEach(d => {
       const pages = d.indexedPages || [], pCache = docPageTermCache.get(d.id) || [], exactMatches = [], fuzzyMatches = [];
 
@@ -557,7 +553,6 @@ export function performSearch() {
         }
       }
 
-      // Khớp vắt qua 2 trang liền kề
       if (K >= 2) {
         const singlePageMatchedNums = new Set(exactMatches.map(m => `${m.pageObj.fileName || ''}__${m.pageNum}`));
         for (let i = 0; i < pages.length - 1; i++) {
@@ -800,6 +795,7 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
     </div>`;
 }
 
+// 10. HIỂN THỊ KẾT QUẢ ĐỒNG BỘ TIÊU ĐỀ: ≤ 50 TỪ
 export function renderResults(closeItems, distantItems, fuzzyItems) {
   const resultsList = document.getElementById('resultsList');
   if (!resultsList) return;
@@ -811,7 +807,7 @@ export function renderResults(closeItems, distantItems, fuzzyItems) {
 
   let html = "";
   if (closeItems.length > 0) {
-    html += `<div class="space-y-2.5"><div class="text-xs font-extrabold text-[#A51C30] uppercase tracking-wider px-1">Kết quả khớp gần nhau:</div>${closeItems.map((it, i) => renderCompactDocRowHtml(it, i)).join('')}</div>`;
+    html += `<div class="space-y-2.5"><div class="text-xs font-extrabold text-[#A51C30] uppercase tracking-wider px-1">Kết quả khớp gần nhau (≤ 50 từ):</div>${closeItems.map((it, i) => renderCompactDocRowHtml(it, i)).join('')}</div>`;
   }
   if (distantItems.length > 0) {
     html += `<div class="pt-3 space-y-2.5"><div class="text-xs font-bold text-slate-500 uppercase tracking-wider px-1">Kết quả cùng trang / 2 trang liền kề:</div>${distantItems.map((it, i) => renderCompactDocRowHtml(it, i)).join('')}</div>`;
@@ -822,7 +818,7 @@ export function renderResults(closeItems, distantItems, fuzzyItems) {
   resultsList.innerHTML = html;
 }
 
-// 10. Gắn bộ lắng nghe sự kiện
+// 11. Gắn bộ lắng nghe sự kiện
 const debouncedSearch = debounce(performSearch, 140);
 const sInp1 = document.getElementById('searchInput1');
 const sInp2 = document.getElementById('searchInput2');
