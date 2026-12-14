@@ -1,9 +1,9 @@
 // ========================================================
 // FILE: js/viewer.js
-// NÂNG CẤP ĐẶC TRỊ: KHÓA CHỐNG XUNG ĐỘNG ĐA LUỒNG & NẠP TÀI LIỆU 350+ TRANG SIÊU TỐC
-// 1. Chống xung đột khi URL khôi phục trang song song với kết quả tìm kiếm
-// 2. Nạp cMaps giải mã phông chữ hàng không chuẩn quốc tế
-// 3. Tắt ngay bảng Loading, mở bung tài liệu trong 1 giây
+// NÂNG CẤP ĐẶC TRỊ: KHÓA NEO TRANG & CĂN GIỮA HIGHLIGHT KHI PHÓNG TO / THU NHỎ
+// 1. Giữ nguyên 100% trang đang đọc khi bấm zoom +/- (không nhảy trang)
+// 2. Tự động căn giữa hộp Highlight vào tầm mắt người đọc
+// 3. Mặc định độ lớn 120% vừa vặn, tối ưu cho tài liệu hơn 600 trang
 // ========================================================
 
 import { 
@@ -36,7 +36,6 @@ let inDocMatchingPagesList = [];
 let inDocCurrentMatchIndex = -1;
 let userExplicitlyClosedFloatingNote = false;
 
-// Khóa phiên chống xung đột đa luồng
 let activeViewerLoadSessionId = 0;
 
 let isPinchingNow = false;
@@ -116,7 +115,6 @@ export async function fetchAttachedFileBinary(docItem, fileId, onProgress) {
 
   if (!snap || snap.empty) return null;
 
-  // Lọc chính xác các chunk theo đúng fileId nếu có
   let targetChunksDocs = snap.docs;
   if (fileId && fileId !== 'file_legacy') {
     const filteredByFile = targetChunksDocs.filter(d => d.data()?.fileId === fileId);
@@ -174,7 +172,7 @@ window.downloadOrOpenFile = async (docId, mode = 'download', specificFileId = nu
   }
 };
 
-// 3. Mở Trình đọc tài liệu (Có chốt khóa phiên chống xung đột)
+// 3. Mở Trình đọc tài liệu
 window.openOriginalAtPage = async (docId, targetPageNum = 1, targetFileId = null) => {
   const item = state.allDocuments.find(x => x.id === docId || x.docGroupId === docId); 
   if (!item) return;
@@ -557,7 +555,7 @@ export function setupMobilePinchToZoomGesture() {
       if (initialPinchDistance < 8) return;
 
       const isPdf = ((state.activeViewerFileItem?.fileType || 'PDF').toUpperCase() === 'PDF') && !state.isRawTextMode;
-      initialScaleOnPinch = isPdf ? (pdfState.activePdfScale || 1.0) : (state.activeDocZoom || 1.0);
+      initialScaleOnPinch = isPdf ? (pdfState.activePdfScale || 1.20) : (state.activeDocZoom || 1.0);
 
       const wrapper = getActiveViewerContentWrapper();
       if (!wrapper) return;
@@ -844,11 +842,8 @@ export function scrollToRawPageAnchor(pageNum) {
   }, 60);
 }
 
-// ============================================================================
-// 12. DỰNG NỘI DUNG TÀI LIỆU SIÊU TỐC (CHỐNG NGHẼN & TỰ ĐỘNG THOÁT LOADING)
-// ============================================================================
+// 12. DỰNG NỘI DUNG TÀI LIỆU SIÊU TỐC
 export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
-  // Tăng mã phiên để tự động hủy các lệnh cũ đang chạy dở
   activeViewerLoadSessionId++;
   const thisSessionId = activeViewerLoadSessionId;
 
@@ -934,7 +929,6 @@ export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
       }
     });
 
-    // Nếu người dùng đã chuyển sang mở tài liệu khác -> Thoát ngay lập tức
     if (thisSessionId !== activeViewerLoadSessionId) return;
 
     if (!decoded || !decoded.bytes || decoded.bytes.byteLength < 50) {
@@ -952,7 +946,6 @@ export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
       if (thisSessionId !== activeViewerLoadSessionId) return;
       if (viewerLoadingText) viewerLoadingText.textContent = `Đang mở trang PDF ${targetPageNum}...`;
 
-      // NẠP PDF VỚI GÓI PHÔNG CMAPS CHUẨN QUỐC TẾ (CHỐNG TREO TÀI LIỆU DÀY)
       const loadingTask = window.pdfjsLib.getDocument({
         data: pdfBytesToRender.slice(0),
         cMapUrl: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/cmaps/',
@@ -965,7 +958,6 @@ export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
       pdfState.activePdfInstance = loadedPdf;
       pdfState.activePdfScale = await computeOptimalInitialPdfScale(pdfState.activePdfInstance, pdfState.activeViewerRotation || 0);
 
-      // TẮT NGAY VÒNG XOAY LOADING VÀ HIỆN BẢNG VẼ TỨC THÌ
       if (viewerLoading) viewerLoading.classList.add('hidden'); 
       if (pdfCanvasWrapper) {
         pdfCanvasWrapper.classList.remove('hidden'); 
@@ -1020,7 +1012,6 @@ export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
     state.isRawTextMode = true; 
     scrollToRawPageAnchor(targetPageNum);
   } finally {
-    // Đảm bảo không bao giờ bị kẹt vòng xoay
     if (thisSessionId === activeViewerLoadSessionId && viewerLoading && !viewerLoading.classList.contains('hidden') && pdfState.activePdfInstance) {
       viewerLoading.classList.add('hidden');
     }
@@ -1214,12 +1205,61 @@ function applyNonPdfZoomAndRotation() {
   if (zoomLbl) zoomLbl.textContent = `${Math.round(zoom * 100)}%`;
 }
 
+// ============================================================================
+// 16. THUẬT TOÁN KHÓA NEO TÂM KHI ZOOM: GIỮ ĐÚNG TRANG & CĂN GIỮA HIGHLIGHT
+// Tuyệt đối không bị nhảy trang (như từ Trang 74 sang 83) khi bấm +/-
+// ============================================================================
 window.zoomPdf = async (delta) => {
   if ((state.activeViewerFileItem?.fileType || "").toUpperCase() === 'PDF' && pdfState.activePdfInstance && !state.isRawTextMode) {
-    const oldScale = pdfState.activePdfScale, newScale = Math.max(0.35, Math.min(3.5, Number((oldScale + delta).toFixed(2))));
+    const oldScale = pdfState.activePdfScale;
+    const newScale = Math.max(0.35, Math.min(3.5, Number((oldScale + delta).toFixed(2))));
     if (newScale === oldScale) return;
+
+    // Ghi nhớ trang hiện tại và vị trí highlight/tầm mắt trước khi đổi kích thước
+    const curPage = pdfState.activePdfPage || 1;
+    const slotEl = document.getElementById(`pdf-page-slot-${curPage}`);
+    const container = document.getElementById('viewerScrollContainer');
+
+    let currentRatioInPage = 0.42;
+    let bestBox = null;
+
+    if (slotEl && container) {
+      bestBox = slotEl.querySelector('[data-best-cluster="1"]') || slotEl.querySelector('.pdf-hl-box-kw1, .pdf-hl-box-kw2');
+      if (slotEl.offsetHeight > 0) {
+        const relY = (container.scrollTop + container.clientHeight * 0.42) - slotEl.offsetTop;
+        currentRatioInPage = Math.max(0, Math.min(1, relY / slotEl.offsetHeight));
+      }
+    }
+
+    // Đổi kích thước toàn bộ các trang PDF
     pdfState.activePdfScale = newScale;
     applyLivePdfSlotsScale(newScale);
+
+    // KHÓA NEO TÂM CUỘN: Tự động bù trừ độ cao để giữ nguyên đúng trang đang đọc
+    if (slotEl && container) {
+      pdfState.isProgrammaticScrolling = true;
+      container.style.scrollBehavior = 'auto';
+
+      if (bestBox) {
+        // Căn giữa hộp highlight vào giữa tầm mắt người đọc
+        const prevRenderedScale = parseFloat(slotEl.dataset.renderedScale) || oldScale;
+        const scaleRatio = newScale / prevRenderedScale;
+        const boxTopInSlot = parseFloat(bestBox.style.top || "0") * scaleRatio;
+        const boxHeightInSlot = parseFloat(bestBox.style.height || "20") * scaleRatio;
+        const desiredScrollTop = slotEl.offsetTop + boxTopInSlot + (boxHeightInSlot / 2) - Math.round(container.clientHeight * 0.42);
+        container.scrollTop = Math.max(0, desiredScrollTop);
+      } else {
+        // Căn đúng vị trí dòng bạn đang đọc trong trang
+        const desiredScrollTop = slotEl.offsetTop + (slotEl.offsetHeight * currentRatioInPage) - Math.round(container.clientHeight * 0.42);
+        container.scrollTop = Math.max(0, desiredScrollTop);
+      }
+
+      setTimeout(() => {
+        pdfState.isProgrammaticScrolling = false;
+        updateActivePageIndicators(curPage);
+      }, 150);
+    }
+
     scheduleSharpPdfReRenderAtCurrentScale();
   } else {
     state.activeDocZoom = Math.max(0.4, Math.min(3.5, Number((state.activeDocZoom + delta).toFixed(2))));
@@ -1229,8 +1269,35 @@ window.zoomPdf = async (delta) => {
 
 window.resetViewerZoom = async () => {
   if ((state.activeViewerFileItem?.fileType || "").toUpperCase() === 'PDF' && pdfState.activePdfInstance && !state.isRawTextMode) {
+    const curPage = pdfState.activePdfPage || 1;
+    const slotEl = document.getElementById(`pdf-page-slot-${curPage}`);
+    const container = document.getElementById('viewerScrollContainer');
+    const bestBox = slotEl ? (slotEl.querySelector('[data-best-cluster="1"]') || slotEl.querySelector('.pdf-hl-box-kw1, .pdf-hl-box-kw2')) : null;
+
     pdfState.activePdfScale = await computeOptimalInitialPdfScale(pdfState.activePdfInstance, pdfState.activeViewerRotation || 0);
     applyLivePdfSlotsScale(pdfState.activePdfScale);
+
+    if (slotEl && container) {
+      pdfState.isProgrammaticScrolling = true;
+      container.style.scrollBehavior = 'auto';
+
+      if (bestBox) {
+        const prevRenderedScale = parseFloat(slotEl.dataset.renderedScale) || 1.20;
+        const scaleRatio = pdfState.activePdfScale / prevRenderedScale;
+        const boxTopInSlot = parseFloat(bestBox.style.top || "0") * scaleRatio;
+        const boxHeightInSlot = parseFloat(bestBox.style.height || "20") * scaleRatio;
+        const desiredScrollTop = slotEl.offsetTop + boxTopInSlot + (boxHeightInSlot / 2) - Math.round(container.clientHeight * 0.42);
+        container.scrollTop = Math.max(0, desiredScrollTop);
+      } else {
+        container.scrollTop = Math.max(0, slotEl.offsetTop - 16);
+      }
+
+      setTimeout(() => {
+        pdfState.isProgrammaticScrolling = false;
+        updateActivePageIndicators(curPage);
+      }, 150);
+    }
+
     scheduleSharpPdfReRenderAtCurrentScale();
   } else {
     state.activeDocZoom = 1.0;
