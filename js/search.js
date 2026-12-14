@@ -1,6 +1,6 @@
 // ========================================================
 // FILE: js/search.js
-// NÂNG CẤP ĐẶC TRỊ: ĐỒNG BỘ HIỂN THỊ KẾT QUẢ KHỚP GẦN NHAU (≤ 50 TỪ)
+// NÂNG CẤP ĐẶC TRỊ: ĐỒNG BỘ HIỂN THỊ KẾT QUẢ KHỚP GẦN NHAU (≤ 100 TỪ)
 // ========================================================
 
 import { 
@@ -446,7 +446,7 @@ export function buildProximitySnippetHtml(bestMatch, kw1, kw2) {
 }
 
 // ============================================================================
-// 8. THUẬT TOÁN TRA CỨU ĐA TỪ KHÓA (NGƯỠNG GẦN NHAU ≤ 50 TỪ)
+// 8. THUẬT TOÁN TRA CỨU ĐA TỪ KHÓA (NGƯỠNG GẦN NHAU ≤ 100 TỪ)
 // ============================================================================
 export function performSearch() {
   if (!auth.currentUser) return;
@@ -524,6 +524,7 @@ export function performSearch() {
     const termIdfs = termDocFreqs.map(df => Math.max(0.1, Math.log(1 + (state.totalPagesGlobal - df + 0.5) / (df + 0.5))));
     const exactCloseItems = [], exactDistantItems = [], fuzzyOcrMatchedItems = [];
 
+    // BẮT BUỘC THỎA MÃN ĐỒNG THỜI TẤT CẢ K TỪ KHÓA
     filteredDocs.forEach(d => {
       const pages = d.indexedPages || [], pCache = docPageTermCache.get(d.id) || [], exactMatches = [], fuzzyMatches = [];
 
@@ -795,7 +796,7 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
     </div>`;
 }
 
-// 10. HIỂN THỊ KẾT QUẢ ĐỒNG BỘ TIÊU ĐỀ: ≤ 50 TỪ
+// 10. HIỂN THỊ KẾT QUẢ ĐỒNG BỘ TIÊU ĐỀ: ≤ 100 TỪ
 export function renderResults(closeItems, distantItems, fuzzyItems) {
   const resultsList = document.getElementById('resultsList');
   if (!resultsList) return;
@@ -807,7 +808,7 @@ export function renderResults(closeItems, distantItems, fuzzyItems) {
 
   let html = "";
   if (closeItems.length > 0) {
-    html += `<div class="space-y-2.5"><div class="text-xs font-extrabold text-[#A51C30] uppercase tracking-wider px-1">Kết quả khớp gần nhau (≤ 50 từ):</div>${closeItems.map((it, i) => renderCompactDocRowHtml(it, i)).join('')}</div>`;
+    html += `<div class="space-y-2.5"><div class="text-xs font-extrabold text-[#A51C30] uppercase tracking-wider px-1">Kết quả khớp gần nhau (≤ 100 từ):</div>${closeItems.map((it, i) => renderCompactDocRowHtml(it, i)).join('')}</div>`;
   }
   if (distantItems.length > 0) {
     html += `<div class="pt-3 space-y-2.5"><div class="text-xs font-bold text-slate-500 uppercase tracking-wider px-1">Kết quả cùng trang / 2 trang liền kề:</div>${distantItems.map((it, i) => renderCompactDocRowHtml(it, i)).join('')}</div>`;
