@@ -1,6 +1,9 @@
 // ========================================================
 // FILE: js/pdf-engine.js
-// NÂNG CẤP ĐẶC TRỊ: BẢO VỆ TIẾN TRÌNH VẼ CANVAS & TĂNG TỐC TÀI LIỆU 350+ TRANG
+// NÂNG CẤP ĐẶC TRỊ: MẶC ĐỊNH ZOOM 120% & CĂN GIỮA HIGHLIGHT KHI ZOOM
+// 1. Độ lớn mặc định khi mở tài liệu: 120% (thay vì 135%)
+// 2. Tự động căn giữa hộp Highlight vào giữa màn hình khi thay đổi độ lớn
+// 3. Khóa chống trôi trang đối với tài liệu dày (hơn 600 trang như PHM)
 // ========================================================
 
 import { 
@@ -13,11 +16,11 @@ import {
   findQualifyingProximityClusters, STRICT_PROXIMITY_WORDS 
 } from "./search-engine.js";
 
-// 1. Quản lý trạng thái PDF
+// 1. Quản lý trạng thái PDF: MẶC ĐỊNH ĐỘ LỚN 120%
 export const pdfState = {
   activePdfInstance: null,
   activePdfPage: 1,
-  activePdfScale: 1.35,
+  activePdfScale: 1.20,
   activeViewerRotation: 0,
   activeKw1: "",
   activeKw2: "",
@@ -121,7 +124,7 @@ export async function removeWatermarkFromPdfBytes(pdfInput) {
 
 window.removeWatermarkFromPdfBytes = removeWatermarkFromPdfBytes;
 
-// 2. Tính tỷ lệ hiển thị
+// 2. Tính tỷ lệ hiển thị tối ưu: MẶC ĐỊNH 120% CHO MÁY TÍNH
 export async function computeOptimalInitialPdfScale(pdfInstance, rotationDeg = 0) {
   const viewerScrollEl = document.getElementById('viewerScrollContainer');
   try {
@@ -130,11 +133,11 @@ export async function computeOptimalInitialPdfScale(pdfInstance, rotationDeg = 0
     const unitVp = samplePage.getViewport({ scale: 1.0, rotation: ((samplePage.rotate || 0) + rotationDeg) % 360 });
     pdfState.pdfUnitWidth = unitVp.width;
     pdfState.pdfUnitHeight = unitVp.height;
-    if (window.innerWidth >= 768) return 1.35;
+    if (window.innerWidth >= 768) return 1.20;
     const containerW = Math.max(280, (viewerScrollEl?.clientWidth || window.innerWidth) - 12);
-    return Math.max(0.45, Math.min(1.35, Number((containerW / Math.max(1, unitVp.width)).toFixed(2))));
+    return Math.max(0.45, Math.min(1.20, Number((containerW / Math.max(1, unitVp.width)).toFixed(2))));
   } catch (e) {
-    return window.innerWidth >= 768 ? 1.35 : 0.66;
+    return window.innerWidth >= 768 ? 1.20 : 0.66;
   }
 }
 
@@ -314,7 +317,8 @@ export function redrawPageDrawings(pageNum) {
   });
 }
 
-function lockScrollToSlotOrHighlight(slotEl, bestClusterBoxEl, renderScaleSnapshot) {
+// 6. CĂN GIỮA MÀN HÌNH CHÍNH XÁC VÀO VỊ TRÍ HIGHLIGHT (KHÓA NEO TÂM)
+export function lockScrollToSlotOrHighlight(slotEl, bestClusterBoxEl, renderScaleSnapshot) {
   const viewerScrollEl = document.getElementById('viewerScrollContainer');
   if (!viewerScrollEl || !slotEl) return;
 
@@ -322,7 +326,9 @@ function lockScrollToSlotOrHighlight(slotEl, bestClusterBoxEl, renderScaleSnapsh
   if (bestClusterBoxEl) {
     const scaleRatio = pdfState.activePdfScale / (renderScaleSnapshot || pdfState.activePdfScale);
     const boxTopInSlot = parseFloat(bestClusterBoxEl.style.top || "0") * scaleRatio;
-    const targetTop = slotEl.offsetTop + boxTopInSlot - Math.round(viewerScrollEl.clientHeight * 0.35);
+    const boxHeightInSlot = parseFloat(bestClusterBoxEl.style.height || "20") * scaleRatio;
+    // Căn hộp highlight vào đúng 40% chiều cao màn hình để mắt nhìn tự nhiên nhất
+    const targetTop = slotEl.offsetTop + boxTopInSlot + (boxHeightInSlot / 2) - Math.round(viewerScrollEl.clientHeight * 0.42);
     viewerScrollEl.scrollTop = Math.max(0, targetTop);
   } else {
     viewerScrollEl.scrollTop = Math.max(0, slotEl.offsetTop - 16);
@@ -345,7 +351,6 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
     return;
   }
 
-  // Nếu đang có tiến trình vẽ trang này dở dang -> Hủy để tránh nghẽn
   if (pdfState.pdfActiveRenderTasks.has(pageNum)) {
     try {
       pdfState.pdfActiveRenderTasks.get(pageNum).cancel();
@@ -377,7 +382,6 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
     try {
       await renderTask.promise;
     } catch (renderErr) {
-      // Bắt lỗi hủy vẽ an toàn, không làm đơ ứng dụng
       if (renderErr?.name === 'RenderingCancelledException') {
         slotEl.dataset.rendering = "false";
         return;
@@ -486,7 +490,6 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
     const q2 = parseSearchBoxQuery(pdfState.activeKw2, 5);
     const pdfKws = [], seenPdfTerm = new Set();
 
-    // Từ khóa ô 1: Viền và nền Vàng (pdf-hl-box-kw1)
     q1.terms.forEach(t => { 
       if (!seenPdfTerm.has(t.key) && pdfKws.length < 5) { 
         seenPdfTerm.add(t.key); 
@@ -494,7 +497,6 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
       } 
     });
 
-    // Toàn bộ từ khóa ô 2 (từ khóa 2, 3, 4, 5...): Viền và nền Xanh dạ quang (pdf-hl-box-kw2)
     q2.terms.forEach(t => { 
       if (!seenPdfTerm.has(t.key) && pdfKws.length < 5) { 
         seenPdfTerm.add(t.key); 
@@ -628,6 +630,7 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
         }
       }
 
+      // CHỈ GIỮ LẠI CÁC TỪ KHÓA NẰM TRONG CỤM GẦN NHAU (≤ 100 TỪ)
       const boxesToDraw = mergedBoxRects.filter(rect => {
         if (pdfKws.length <= 1) return true;
         if (qualifyingClusters.length === 0) return false;
