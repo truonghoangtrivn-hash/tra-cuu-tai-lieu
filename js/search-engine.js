@@ -1,9 +1,9 @@
 // ========================================================
 // FILE: js/search-engine.js
-// TÍCH HỢP TỪ ĐIỂN ĐỒNG NGHĨA VÀO BỘ NÃO TÌM KIẾM & HIGHLIGHT
-// 1. Tự động mở rộng từ khóa qua 80+ nhóm từ điển đồng nghĩa (vd: "upgrade" <-> "nâng hạng")
-// 2. Coi các từ đồng nghĩa là 1 trong mọi tính năng: Tìm kiếm, Đo khoảng cách ≤ 20 từ, Tô màu PDF & Văn bản
-// 3. Hỗ trợ mở rộng cả khi từ đồng nghĩa nằm trong cụm từ dài (vd: "chính sách upgrade" <-> "chính sách nâng hạng")
+// NÂNG CẤP ĐẶC TRỊ: HỖ TRỢ TÁCH ĐA TỪ KHÓA BẰNG DẤU PHẨY (,) (TỐI ĐA 5 TỪ KHÓA)
+// 1. Tự động tách các từ khóa ngăn cách bởi dấu phẩy (vd: "15 tuổi, cha mẹ")
+// 2. Từ khóa ô 1 mang màu Vàng, các từ khóa ô 2 (từ khóa 2, 3, 4, 5) mang màu Xanh dạ quang
+// 3. Đo khoảng cách gom cụm gần nhau (Proximity) cho toàn bộ 3, 4, 5 từ khóa
 // ========================================================
 
 import { 
@@ -58,7 +58,7 @@ export function generatePermutations(arr) {
   return [arr, [...arr.slice(mid), ...arr.slice(0, mid)]];
 }
 
-// 3. Nối các từ (Chế độ nguyên văn 100% vs Chế độ linh hoạt có từ đệm)
+// 3. Nối các từ
 export function buildPermutedSequencePattern(tokens, isExactOrder = false) {
   if (tokens.length === 0) return "";
   let result = tokenToFlexiblePattern(tokens[0]);
@@ -81,11 +81,9 @@ export function buildPermutedSequencePattern(tokens, isExactOrder = false) {
 export function expandPhraseWithSynonyms(cleanPhrase) {
   const variantsSet = new Set([cleanPhrase]);
 
-  // 4.1. Tra cứu trực tiếp nguyên cụm từ trong từ điển
   const directVariants = getSynonymVariants(cleanPhrase);
   directVariants.forEach(v => variantsSet.add(v));
 
-  // 4.2. Nếu cụm từ dài có chứa một từ nằm trong từ điển (vd: "công tác upgrade"), mở rộng thêm biến thể
   if (directVariants.length <= 1) {
     const nfcClean = toVietnameseLowerNFC(cleanPhrase);
     const synonymsList = Array.isArray(state.customSynonyms) ? state.customSynonyms : [];
@@ -110,7 +108,7 @@ export function expandPhraseWithSynonyms(cleanPhrase) {
   return Array.from(variantsSet);
 }
 
-// 5. Xây dựng bộ khớp cụm từ đa biến thể (Tự động gộp tất cả các từ đồng nghĩa làm 1)
+// 5. Xây dựng bộ khớp cụm từ đa biến thể
 export function buildPhraseMatcher(rawQuery, forceExactQuote = false) {
   let clean = (rawQuery || "").trim().replace(/\s+/g, ' ');
   if (!clean) return null;
@@ -122,10 +120,7 @@ export function buildPhraseMatcher(rawQuery, forceExactQuote = false) {
   }
   if (!clean) return null;
 
-  // Lấy toàn bộ các từ đồng nghĩa tương đương từ Từ điển
   const synonymVariants = expandPhraseWithSynonyms(clean);
-
-  // Nếu người dùng gõ từ có dấu HOẶC từ đồng nghĩa của nó là tiếng Việt có dấu (vd: gõ "upgrade" -> có "nâng hạng")
   const userTypedAccented = hasVietnameseDiacritics(clean);
   const anyVariantAccented = synonymVariants.some(v => hasVietnameseDiacritics(v));
   const isAccented = userTypedAccented || anyVariantAccented;
@@ -166,8 +161,6 @@ export function buildPhraseMatcher(rawQuery, forceExactQuote = false) {
     exactNfcBranches.push(exactNfc);
     exactAsciiBranches.push(exactAscii);
 
-    // Với từ gốc người dùng gõ (vIdx === 0) và khi không khóa ngoặc kép, cho phép đảo từ linh hoạt;
-    // Với các biến thể đồng nghĩa mở rộng, khớp chuẩn cụm từ để đảm bảo tốc độ siêu nhanh và chính xác 100%
     if (isStrictExact || vIdx > 0 || nfcTokens.length > 3) {
       allNfcPatterns.push(exactNfc);
       allAsciiPatterns.push(exactAscii);
@@ -178,7 +171,6 @@ export function buildPhraseMatcher(rawQuery, forceExactQuote = false) {
       allAsciiPatterns.push(exactAscii, ...buildRegexBranchList(asciiPerms, false));
     }
 
-    // Nếu người dùng gõ tiếng Việt không dấu (vd: "nang hang"), thêm cả nhánh không dấu vào bộ quét NFC
     if (!userTypedAccented) {
       allNfcPatterns.push(exactAscii);
     }
@@ -208,15 +200,20 @@ export function buildPhraseMatcher(rawQuery, forceExactQuote = false) {
   };
 }
 
-// 6. Phân tích ô nhập từ khóa (Nhận diện chính xác cụm có ngoặc kép "" và không ngoặc kép)
-export function parseSearchBoxQuery(rawQuery) {
+// ============================================================================
+// 6. PHÂN TÍCH Ô TÌM KIẾM: TỰ ĐỘNG BÓC TÁCH ĐA TỪ KHÓA BẰNG DẤU PHẨY (,)
+// Hỗ trợ tối đa 5 từ khóa cùng lúc, giữ nguyên ngoặc kép "" cho từng cụm
+// ============================================================================
+export function parseSearchBoxQuery(rawQuery, maxTerms = 5) {
   const clean = (rawQuery || "").trim();
   if (!clean) return { raw: "", terms: [] };
   const terms = [], seenKeys = new Set();
 
+  // 1. Tách các cụm nằm trong dấu ngoặc kép ""
   const quotedRegex = /["“]([^"”]+)["”]/g;
   let m;
   while ((m = quotedRegex.exec(clean)) !== null) {
+    if (terms.length >= maxTerms) break;
     const piece = m[1].trim().replace(/\s+/g, ' ');
     if (!piece) continue;
     const key = `EXACT:${toVietnameseLowerNFC(piece)}`;
@@ -226,20 +223,23 @@ export function parseSearchBoxQuery(rawQuery) {
     if (matcher) terms.push({ key, text: piece, isQuoted: true, matcher });
   }
 
-  const remainingUnquoted = clean.replace(/["“][^"”]+["”]/g, ' ').replace(/["“”]/g, ' ').trim().replace(/\s+/g, ' ');
-  if (remainingUnquoted) {
-    const key = `FLEX:${toVietnameseLowerNFC(remainingUnquoted)}`;
-    if (!seenKeys.has(key)) {
+  // 2. Với các phần còn lại ngoài dấu ngoặc kép, bóc tách theo dấu phẩy (,) hoặc chấm phẩy (;)
+  const remainingText = clean.replace(/["“][^"”]+["”]/g, ',').replace(/["“”]/g, ' ').trim();
+  if (remainingText) {
+    const rawPieces = remainingText.split(/[,;]+/).map(p => p.trim().replace(/\s+/g, ' ')).filter(Boolean);
+    for (const piece of rawPieces) {
+      if (terms.length >= maxTerms) break;
+      const key = `FLEX:${toVietnameseLowerNFC(piece)}`;
+      if (seenKeys.has(key)) continue;
       seenKeys.add(key);
-      const matcher = buildPhraseMatcher(remainingUnquoted, false);
-      if (matcher) terms.push({ key, text: remainingUnquoted, isQuoted: false, matcher });
+      const matcher = buildPhraseMatcher(piece, false);
+      if (matcher) terms.push({ key, text: piece, isQuoted: false, matcher });
     }
   }
 
-  return { raw: clean, terms };
+  return { raw: clean, terms: terms.slice(0, maxTerms) };
 }
 
-// Kiểm tra một chuỗi khớp có phải là khớp chính xác với bất kỳ từ đồng nghĩa nào trong nhóm không
 function isMatchExactWithAnySynonym(matchStr, matcher) {
   const cleanMatch = matchStr.replace(/\s+/g, ' ').trim();
   const nfcM = toVietnameseLowerNFC(cleanMatch);
@@ -250,7 +250,7 @@ function isMatchExactWithAnySynonym(matchStr, matcher) {
   return nfcM === matcher.targetPhrase || asciiM === matcher.asciiPhrase;
 }
 
-// 7. Tìm vị trí xuất hiện của cụm từ (hoặc từ đồng nghĩa của nó) trong trang
+// 7. Tìm vị trí xuất hiện của cụm từ trong trang
 export function findPhraseOccurrencesInPage(pageObj, matcher) {
   if (!matcher || !pageObj) return [];
   const sourceText = matcher.isAccented ? pageObj.nfcLowerText : pageObj.asciiLowerText;
@@ -304,7 +304,7 @@ export function findTermOccurrencesInPage(pageObj, termObj) {
   return { hits: [], isFuzzy: false };
 }
 
-// 9. Đếm khoảng cách số từ, dấu xuống dòng và dấu chấm câu giữa 2 từ khóa
+// 9. Đếm khoảng cách số từ, dấu xuống dòng và dấu chấm câu giữa các từ khóa
 export function countWordsAndBreaksBetween(rawText, endA, startB) {
   if (startB <= endA) return { wordGap: 0, lineBreaks: 0, sentenceBreaks: 0 };
   const between = rawText.slice(endA, startB), trimmed = between.trim();
@@ -319,7 +319,10 @@ export function countWordsAndBreaksBetween(rawText, endA, startB) {
   };
 }
 
-// 10. Thuật toán tìm cặp từ khóa (hoặc từ đồng nghĩa) gần nhau nhất
+// ============================================================================
+// 10. THUẬT TOÁN TÌM CỤM GẦN NHAU CHO TOÀN BỘ K TỪ KHÓA (K = 1 ĐẾN 5)
+// Tự động tìm khung cửa sổ hẹp nhất chứa đầy đủ tất cả các từ khóa
+// ============================================================================
 export function findBestProximityCluster(rawText, termHitGroups) {
   const K = termHitGroups.length;
   if (K === 0) return null;
@@ -374,14 +377,14 @@ export function findBestProximityCluster(rawText, termHitGroups) {
         }
       }
 
-      const isClusterClose = (gapWords <= STRICT_PROXIMITY_WORDS) || (sentenceBreaks === 0 && gapWords <= 28);
+      const isClusterClose = (gapWords <= (STRICT_PROXIMITY_WORDS * (K - 1))) || (sentenceBreaks === 0 && gapWords <= (28 * (K - 1)));
       if (isClusterClose && winStart >= lastCloseWinEnd) { 
         closeCount++; 
         lastCloseWinEnd = winEnd; 
       }
 
       const isBetter = !best || 
-        (sentenceBreaks === 0 && best.sentenceBreaks > 0 && gapWords <= 25) ||
+        (sentenceBreaks === 0 && best.sentenceBreaks > 0 && gapWords <= 30) ||
         gapWords < best.gapWords ||
         (gapWords === best.gapWords && winHasExact && !best.hasExact) ||
         (gapWords === best.gapWords && sentenceBreaks < best.sentenceBreaks) ||
@@ -406,15 +409,15 @@ export function computeProximityPageScore({ cluster, totalTerms, box1Exact, box2
   const sBreaks = cluster ? cluster.sentenceBreaks : 99;
   const lBreaks = cluster ? cluster.lineBreaks : 99;
 
-  const isCloseMatch = (totalTerms <= 1) || (gap <= STRICT_PROXIMITY_WORDS) || (sBreaks === 0 && gap <= 28);
+  const isCloseMatch = (totalTerms <= 1) || (gap <= (STRICT_PROXIMITY_WORDS * (totalTerms - 1))) || (sBreaks === 0 && gap <= (28 * (totalTerms - 1)));
   const baseTierScore = isCloseMatch ? 12000 : (isCrossPage ? 3500 : 4000);
 
   let exactBonus = (box1Exact ? 420 : 0) + (box2Exact ? 420 : 0);
   let contextBonus = 0;
   if (totalTerms >= 2 && cluster) {
-    if (lBreaks === 0 && gap <= 12) contextBonus = 450;
+    if (lBreaks === 0 && gap <= (14 * (totalTerms - 1))) contextBonus = 450;
     else if (sBreaks === 0) contextBonus = 320;
-    else if (gap <= 20) contextBonus = 180;
+    else if (gap <= (22 * (totalTerms - 1))) contextBonus = 180;
   }
 
   return {
@@ -423,10 +426,14 @@ export function computeProximityPageScore({ cluster, totalTerms, box1Exact, box2
   };
 }
 
-// 12. Tô màu tất cả các từ khóa VÀ từ đồng nghĩa của chúng trong văn bản
+// ============================================================================
+// 12. TÔ MÀU ĐA TỪ KHÓA TRONG VĂN BẢN
+// Ô 1: mark-kw1 (Vàng) • Ô 2 (từ khóa 2, 3, 4, 5): mark-kw2 (Xanh dạ quang)
+// ============================================================================
 export function highlightBothKeywordsInPlainText(rawText, kw1, kw2, allowFuzzyOcr = false) {
   if (!rawText) return "";
-  const q1 = parseSearchBoxQuery(kw1), q2 = parseSearchBoxQuery(kw2);
+  const q1 = parseSearchBoxQuery(kw1, 5);
+  const q2 = parseSearchBoxQuery(kw2, 5);
   if (q1.terms.length === 0 && q2.terms.length === 0) return escapeHtml(rawText);
 
   const nfcText = toVietnameseLowerNFC(rawText), asciiText = removeAccents(rawText), rawMatches = [];
@@ -464,8 +471,11 @@ export function highlightBothKeywordsInPlainText(rawText, kw1, kw2, allowFuzzyOc
     }
   };
 
+  // Từ khóa ở ô 1: màu Vàng (mark-kw1)
   q1.terms.forEach(t => collectTermMatches(t, "mark-kw1"));
+  // Toàn bộ các từ khóa ở ô 2 (từ khóa 2, 3, 4, 5...): màu Xanh dạ quang (mark-kw2)
   q2.terms.forEach(t => collectTermMatches(t, "mark-kw2"));
+
   if (rawMatches.length === 0) return escapeHtml(rawText);
 
   rawMatches.sort((a, b) => a.start - b.start || b.priority - a.priority || b.len - a.len);
