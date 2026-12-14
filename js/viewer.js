@@ -1,9 +1,6 @@
 // ========================================================
 // FILE: js/viewer.js
-// NÂNG CẤP ĐẶC TRỊ: LUÔN CĂN CHÍNH GIỮA HIGHLIGHT KHI CHUYỂN CHIP TRANG
-// 1. Bấm vào bất kỳ chip nào (Trang 74, 28, 72, 73...) -> Ô highlight luôn nằm ngay giữa màn hình
-// 2. Không cần phải cuộn tay tìm kiếm kể cả khi từ khóa nằm ở đáy trang
-// 3. Khóa neo chống trôi trang và giữ nguyên độ lớn 120%
+// NÂNG CẤP ĐẶC TRỊ: LUÔN CĂN CHÍNH GIỮA TRỌNG TÂM TOÀN BỘ CỤM 2/3/4/5 TỪ KHÓA
 // ========================================================
 
 import { 
@@ -26,7 +23,8 @@ import {
   pdfState, computeOptimalInitialPdfScale, buildContinuousPdfPagesLayout, 
   renderSinglePdfPageSlot, cleanupContinuousPdfObserver, 
   applyLivePdfSlotsScale, scheduleSharpPdfReRenderAtCurrentScale,
-  updateActivePageIndicators, removeWatermarkFromPdfBytes 
+  updateActivePageIndicators, removeWatermarkFromPdfBytes,
+  getCombinedHighlightBoundsInSlot 
 } from "./pdf-engine.js";
 
 import { setupDrawingInteractionsForSlot } from "./drawing.js";
@@ -422,17 +420,11 @@ async function scrollToMatchCenter(targetPageNum, keyword) {
       slotEl.dataset.rendered = "false";
       await renderSinglePdfPageSlot(targetPageNum, false);
 
-      const boxes = slotEl.querySelectorAll('.pdf-hl-box-kw1, .pdf-hl-box-kw2');
-      if (boxes.length > 0) {
-        const targetBox = boxes[0];
-        const boxRect = targetBox.getBoundingClientRect();
-        const containerRect = viewerScrollEl.getBoundingClientRect();
-        const currentScrollTop = viewerScrollEl.scrollTop;
-        const boxCenterOffset = (boxRect.top - containerRect.top) + (boxRect.height / 2);
-        const desiredScrollTop = currentScrollTop + boxCenterOffset - (viewerScrollEl.clientHeight / 2);
-
+      const bounds = getCombinedHighlightBoundsInSlot(slotEl);
+      if (bounds) {
+        const targetTop = slotEl.offsetTop + bounds.centerY - Math.round(viewerScrollEl.clientHeight / 2);
         viewerScrollEl.style.scrollBehavior = 'auto';
-        viewerScrollEl.scrollTop = Math.max(0, desiredScrollTop);
+        viewerScrollEl.scrollTop = Math.max(0, targetTop);
         updateActivePageIndicators(targetPageNum);
         return;
       }
@@ -666,7 +658,7 @@ export function setupMobilePinchToZoomGesture() {
 }
 
 // ============================================================================
-// 9. NHẢY TỚI TRANG & CĂN CHÍNH XÁC VÀO TÂM HIGHLIGHT (50% TẦM MẮT)
+// 9. NHẢY TỚI TRANG & CĂN CHÍNH XÁC TRỌNG TÂM CỤM TẤT CẢ CÁC TỪ KHÓA (50% MÀN HÌNH)
 // ============================================================================
 window.goToPdfPageWithOffset = async (val, scrollRatio = 0.42) => {
   const p = parseInt(val, 10);
@@ -694,18 +686,14 @@ window.goToPdfPageWithOffset = async (val, scrollRatio = 0.42) => {
       pdfState.isProgrammaticScrolling = true;
       viewerScrollEl.style.scrollBehavior = 'auto';
 
-      // 1. Vẽ trang đích và yêu cầu tự động căn giữa vào highlight
       await renderSinglePdfPageSlot(clamped, true);
 
-      // 2. Tìm ô Highlight trên trang và đưa thẳng vào 50% giữa màn hình
-      const targetBox = slotEl.querySelector('[data-best-cluster="1"]') || 
-                        slotEl.querySelector('.pdf-hl-box-kw1, .pdf-hl-box-kw2');
-      if (targetBox) {
-        const boxRect = targetBox.getBoundingClientRect();
-        const containerRect = viewerScrollEl.getBoundingClientRect();
-        const boxCenterInContainer = (boxRect.top - containerRect.top) + (boxRect.height / 2);
-        const desiredScrollTop = viewerScrollEl.scrollTop + boxCenterInContainer - Math.round(viewerScrollEl.clientHeight / 2);
-        viewerScrollEl.scrollTop = Math.max(0, desiredScrollTop);
+      // CĂN CHÍNH XÁC TRỌNG TÂM CỤM CHUNG CỦA TẤT CẢ TỪ KHÓA VÀO ĐÚNG 50% MÀN HÌNH
+      const bounds = getCombinedHighlightBoundsInSlot(slotEl);
+      if (bounds) {
+        const clusterCenterYInSlot = bounds.centerY;
+        const targetTop = slotEl.offsetTop + clusterCenterYInSlot - Math.round(viewerScrollEl.clientHeight / 2);
+        viewerScrollEl.scrollTop = Math.max(0, targetTop);
       } else {
         const targetTop = slotEl.offsetTop + (slotEl.offsetHeight * scrollRatio) - Math.round(viewerScrollEl.clientHeight / 2);
         viewerScrollEl.scrollTop = Math.max(0, targetTop);
@@ -1130,14 +1118,11 @@ export function renderViewerMatchedPageChips(item, activePage) {
   }).join('');
 }
 
-// ============================================================================
-// BẤM VÀO BẤT KỲ CHIP TRANG NÀO -> TỰ ĐỘNG CĂN GIỮA Ô HIGHLIGHT VÀO ĐÚNG 50% MÀN HÌNH
-// ============================================================================
+// BẤM CHIP TRANG -> CĂN CHÍNH XÁC TRỌNG TÂM CỤM TẤT CẢ CÁC TỪ KHÓA
 window.goToMatchedPosition = async (pageNum, targetFileId) => {
   if (targetFileId && state.activeViewerFileItem?.fileId !== targetFileId) {
     await window.switchViewerAttachedFile(targetFileId);
   }
-  // Tự động căn tâm Highlight vào đúng tầm mắt (không cuộn lên đầu trang)
   await window.goToPdfPageWithOffset(pageNum, 0.42);
 };
 
@@ -1227,7 +1212,9 @@ function applyNonPdfZoomAndRotation() {
   if (zoomLbl) zoomLbl.textContent = `${Math.round(zoom * 100)}%`;
 }
 
-// 16. KHÓA NEO TÂM KHI ZOOM: GIỮ ĐÚNG TRANG & CĂN GIỮA HIGHLIGHT
+// ============================================================================
+// 16. KHÓA NEO TÂM KHI ZOOM: CĂN GIỮA TRỌNG TÂM TOÀN BỘ CỤM TẤT CẢ TỪ KHÓA
+// ============================================================================
 window.zoomPdf = async (delta) => {
   if ((state.activeViewerFileItem?.fileType || "").toUpperCase() === 'PDF' && pdfState.activePdfInstance && !state.isRawTextMode) {
     const oldScale = pdfState.activePdfScale;
@@ -1239,12 +1226,12 @@ window.zoomPdf = async (delta) => {
     const container = document.getElementById('viewerScrollContainer');
 
     let currentRatioInPage = 0.42;
-    let bestBox = null;
+    let bounds = null;
 
     if (slotEl && container) {
-      bestBox = slotEl.querySelector('[data-best-cluster="1"]') || slotEl.querySelector('.pdf-hl-box-kw1, .pdf-hl-box-kw2');
+      bounds = getCombinedHighlightBoundsInSlot(slotEl);
       if (slotEl.offsetHeight > 0) {
-        const relY = (container.scrollTop + container.clientHeight * 0.42) - slotEl.offsetTop;
+        const relY = (container.scrollTop + container.clientHeight * 0.5) - slotEl.offsetTop;
         currentRatioInPage = Math.max(0, Math.min(1, relY / slotEl.offsetHeight));
       }
     }
@@ -1256,12 +1243,11 @@ window.zoomPdf = async (delta) => {
       pdfState.isProgrammaticScrolling = true;
       container.style.scrollBehavior = 'auto';
 
-      if (bestBox) {
+      if (bounds) {
         const prevRenderedScale = parseFloat(slotEl.dataset.renderedScale) || oldScale;
         const scaleRatio = newScale / prevRenderedScale;
-        const boxTopInSlot = parseFloat(bestBox.style.top || "0") * scaleRatio;
-        const boxHeightInSlot = parseFloat(bestBox.style.height || "20") * scaleRatio;
-        const desiredScrollTop = slotEl.offsetTop + boxTopInSlot + (boxHeightInSlot / 2) - Math.round(container.clientHeight / 2);
+        const clusterCenterYInSlot = bounds.centerY * scaleRatio;
+        const desiredScrollTop = slotEl.offsetTop + clusterCenterYInSlot - Math.round(container.clientHeight / 2);
         container.scrollTop = Math.max(0, desiredScrollTop);
       } else {
         const desiredScrollTop = slotEl.offsetTop + (slotEl.offsetHeight * currentRatioInPage) - Math.round(container.clientHeight / 2);
@@ -1286,7 +1272,7 @@ window.resetViewerZoom = async () => {
     const curPage = pdfState.activePdfPage || 1;
     const slotEl = document.getElementById(`pdf-page-slot-${curPage}`);
     const container = document.getElementById('viewerScrollContainer');
-    const bestBox = slotEl ? (slotEl.querySelector('[data-best-cluster="1"]') || slotEl.querySelector('.pdf-hl-box-kw1, .pdf-hl-box-kw2')) : null;
+    const bounds = slotEl ? getCombinedHighlightBoundsInSlot(slotEl) : null;
 
     pdfState.activePdfScale = await computeOptimalInitialPdfScale(pdfState.activePdfInstance, pdfState.activeViewerRotation || 0);
     applyLivePdfSlotsScale(pdfState.activePdfScale);
@@ -1295,12 +1281,11 @@ window.resetViewerZoom = async () => {
       pdfState.isProgrammaticScrolling = true;
       container.style.scrollBehavior = 'auto';
 
-      if (bestBox) {
+      if (bounds) {
         const prevRenderedScale = parseFloat(slotEl.dataset.renderedScale) || 1.20;
         const scaleRatio = pdfState.activePdfScale / prevRenderedScale;
-        const boxTopInSlot = parseFloat(bestBox.style.top || "0") * scaleRatio;
-        const boxHeightInSlot = parseFloat(bestBox.style.height || "20") * scaleRatio;
-        const desiredScrollTop = slotEl.offsetTop + boxTopInSlot + (boxHeightInSlot / 2) - Math.round(container.clientHeight / 2);
+        const clusterCenterYInSlot = bounds.centerY * scaleRatio;
+        const desiredScrollTop = slotEl.offsetTop + clusterCenterYInSlot - Math.round(container.clientHeight / 2);
         container.scrollTop = Math.max(0, desiredScrollTop);
       } else {
         container.scrollTop = Math.max(0, slotEl.offsetTop - 16);
