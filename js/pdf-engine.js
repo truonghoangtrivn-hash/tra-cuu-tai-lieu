@@ -1,7 +1,6 @@
 // ========================================================
 // FILE: js/pdf-engine.js
-// NÂNG CẤP ĐẶC TRỊ: CHỈ HIGHLIGHT CÁC TỪ KHÓA THỎA MÃN NGUYÊN TẮC 3 (≤ 50 TỪ)
-// Loại bỏ hoàn toàn các khung highlight rác/đứng cô lập ở xa (> 50 từ)
+// NÂNG CẤP ĐẶC TRỊ: BẢO VỆ TIẾN TRÌNH VẼ CANVAS & TĂNG TỐC TÀI LIỆU 350+ TRANG
 // ========================================================
 
 import { 
@@ -146,7 +145,7 @@ export function getHiDpiCanvasSupersampleRatio(cssScale) {
     : Math.min(2.25, Math.max(1.5, dpr));
 }
 
-// 3. Dọn dẹp tiến trình
+// 3. Dọn dẹp tiến trình vẽ Canvas an toàn
 export function cleanupContinuousPdfObserver() {
   if (pdfState.pdfIntersectionObserver) {
     pdfState.pdfIntersectionObserver.disconnect();
@@ -330,10 +329,7 @@ function lockScrollToSlotOrHighlight(slotEl, bestClusterBoxEl, renderScaleSnapsh
   }
 }
 
-// ============================================================================
-// 7. VẼ TRANG PDF & CHỈ HIGHLIGHT CÁC TỪ KHÓA THỎA MÃN NGUYÊN TẮC 3 (≤ 50 TỪ)
-// Loại bỏ hoàn toàn các khung highlight rác/đứng cô lập ở xa (> 50 từ)
-// ============================================================================
+// 7. VẼ TRANG PDF & CHỈ HIGHLIGHT CÁC TỪ KHÓA THỎA MÃN NGUYÊN TẮC 3 (≤ 100 TỪ)
 export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster = false) {
   if (!pdfState.activePdfInstance) return;
   const slotEl = document.getElementById(`pdf-page-slot-${pageNum}`);
@@ -348,9 +344,13 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
     }
     return;
   }
-  if (slotEl.dataset.rendering === "true") {
-    if (autoScrollToBestCluster) slotEl.dataset.pendingScrollHl = "true";
-    return;
+
+  // Nếu đang có tiến trình vẽ trang này dở dang -> Hủy để tránh nghẽn
+  if (pdfState.pdfActiveRenderTasks.has(pageNum)) {
+    try {
+      pdfState.pdfActiveRenderTasks.get(pageNum).cancel();
+    } catch (e) {}
+    pdfState.pdfActiveRenderTasks.delete(pageNum);
   }
 
   slotEl.dataset.rendering = "true";
@@ -373,8 +373,19 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
 
     const renderTask = page.render({ canvasContext: offCanvas.getContext('2d'), viewport: renderViewport });
     pdfState.pdfActiveRenderTasks.set(pageNum, renderTask);
-    await renderTask.promise;
-    pdfState.pdfActiveRenderTasks.delete(pageNum);
+
+    try {
+      await renderTask.promise;
+    } catch (renderErr) {
+      // Bắt lỗi hủy vẽ an toàn, không làm đơ ứng dụng
+      if (renderErr?.name === 'RenderingCancelledException') {
+        slotEl.dataset.rendering = "false";
+        return;
+      }
+      throw renderErr;
+    } finally {
+      pdfState.pdfActiveRenderTasks.delete(pageNum);
+    }
 
     eraseWatermarkByColorSpectrum(offCanvas);
 
@@ -595,9 +606,7 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
       if (hitsForTerm.length > 0) termHitGroupsOnPage.push(hitsForTerm);
     });
 
-    // ========================================================================
-    // LỌC CỤM GẦN NHAU (≤ 50 TỪ): LOẠI BỎ 100% CÁC TỪ KHÓA CÔ LẬP Ở XA
-    // ========================================================================
+    // LỌC CỤM GẦN NHAU (≤ 100 TỪ)
     let qualifyingClusters = [];
     if (pdfKws.length >= 2 && termHitGroupsOnPage.length === pdfKws.length) {
       qualifyingClusters = findQualifyingProximityClusters(fullPageNFC, termHitGroupsOnPage, STRICT_PROXIMITY_WORDS);
@@ -619,7 +628,6 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
         }
       }
 
-      // CHỈ GIỮ LẠI CÁC TỪ KHÓA NẰM TRONG CỤM GẦN NHAU (≤ 50 TỪ)
       const boxesToDraw = mergedBoxRects.filter(rect => {
         if (pdfKws.length <= 1) return true;
         if (qualifyingClusters.length === 0) return false;
