@@ -1,8 +1,9 @@
 // ========================================================
 // FILE: js/search-engine.js
-// NÂNG CẤP ĐẶC TRỊ: BỘ LỌC CỤM GẦN NHAU (CHỐNG HIGHLIGHT RÁC TRÀN LAN)
-// 1. Chỉ gom và xác định các vị trí từ khóa thỏa mãn NGUYÊN TẮC 3 (≤ 50 từ)
-// 2. Loại bỏ hoàn toàn highlight cho các từ khóa đứng cô lập ở xa
+// NÂNG CẤP ĐẶC TRỊ: MỞ RỘNG NGƯỠNG KHỚP GẦN NHAU LÊN ≤ 100 TỪ
+// 1. Ngưỡng gom cụm Proximity: ≤ 100 từ (bao trọn vẹn điều khoản dài / 2 đoạn liền kề)
+// 2. Thuật toán lọc cụm thông minh, loại bỏ các từ đứng cô lập ở xa
+// 3. Tách đa từ khóa bằng dấu phẩy (tối đa 5 từ khóa)
 // ========================================================
 
 import { 
@@ -12,8 +13,8 @@ import {
 
 import { state, getSynonymVariants } from "./state.js";
 
-// Ngưỡng khoảng cách gần nhau: ≤ 50 từ
-export const STRICT_PROXIMITY_WORDS = 50;
+// NGƯỠNG TỪ KHÓA NẰM SÁT NHAU TRONG CÙNG ĐOẠN VĂN: NÂNG LÊN 100 TỪ
+export const STRICT_PROXIMITY_WORDS = 100;
 
 // 1. Nhận diện số linh hoạt & kiểm soát ranh giới từ chặt chẽ
 export function tokenToFlexiblePattern(tk) {
@@ -314,8 +315,7 @@ export function countWordsAndBreaksBetween(rawText, endA, startB) {
 }
 
 // ============================================================================
-// 10. THUẬT TOÁN TÌM TẤT CẢ CỤM GẦN NHAU (ĐỂ CHỈ HIGHLIGHT ĐÚNG VỊ TRÍ GẦN)
-// Loại bỏ hoàn toàn các từ đứng cô lập ở xa (> 50 từ)
+// 10. THUẬT TOÁN TÌM CỤM GẦN NHAU: MỞ RỘNG NGƯỠNG LÊN ≤ 100 TỪ
 // ============================================================================
 export function findQualifyingProximityClusters(rawText, termHitGroups, maxGapWords = STRICT_PROXIMITY_WORDS) {
   const K = termHitGroups.length;
@@ -366,8 +366,8 @@ export function findQualifyingProximityClusters(rawText, termHitGroups, maxGapWo
         }
       }
 
-      // Kiểm tra thỏa mãn điều kiện gần nhau (≤ 50 từ)
-      const isClusterClose = (gapWords <= (maxGapWords * (K - 1))) || (sentenceBreaks === 0 && gapWords <= (60 * (K - 1)));
+      // ĐÃ NÂNG NGƯỠNG: Khoảng cách ≤ 100 từ
+      const isClusterClose = (gapWords <= (maxGapWords * (K - 1))) || (sentenceBreaks === 0 && gapWords <= (110 * (K - 1)));
       const clusterObj = { gapWords, lineBreaks, sentenceBreaks, startChar: winStart, endChar: winEnd, repHits, hasExact: winHasExact, isClusterClose };
 
       if (isClusterClose) {
@@ -384,11 +384,9 @@ export function findQualifyingProximityClusters(rawText, termHitGroups, maxGapWo
     }
   }
 
-  // Nếu có cụm thỏa mãn ≤ 50 từ -> Trả về danh sách cụm đó
   if (qualifyingClusters.length > 0) {
     return qualifyingClusters;
   }
-  // Nếu cả trang không có cụm nào ≤ 50 từ -> Trả về cụm tốt nhất để không bị mất kết quả
   return best ? [best] : [];
 }
 
@@ -411,19 +409,20 @@ export function computeProximityPageScore({ cluster, totalTerms, box1Exact, box2
   const sBreaks = cluster ? cluster.sentenceBreaks : 99;
   const lBreaks = cluster ? cluster.lineBreaks : 99;
 
-  const isCloseMatch = (totalTerms <= 1) || (gap <= (STRICT_PROXIMITY_WORDS * (totalTerms - 1))) || (sBreaks === 0 && gap <= (60 * (totalTerms - 1)));
+  // ĐÃ NÂNG NGƯỠNG: Ưu tiên tối đa cho khoảng cách ≤ 100 từ
+  const isCloseMatch = (totalTerms <= 1) || (gap <= (STRICT_PROXIMITY_WORDS * (totalTerms - 1))) || (sBreaks === 0 && gap <= (110 * (totalTerms - 1)));
   const baseTierScore = isCloseMatch ? 12000 : (isCrossPage ? 3500 : 4000);
 
   let exactBonus = (box1Exact ? 420 : 0) + (box2Exact ? 420 : 0);
   let contextBonus = 0;
   if (totalTerms >= 2 && cluster) {
-    if (lBreaks === 0 && gap <= (25 * (totalTerms - 1))) contextBonus = 450;
+    if (lBreaks === 0 && gap <= (40 * (totalTerms - 1))) contextBonus = 450;
     else if (sBreaks === 0) contextBonus = 320;
-    else if (gap <= (50 * (totalTerms - 1))) contextBonus = 180;
+    else if (gap <= (100 * (totalTerms - 1))) contextBonus = 180;
   }
 
   return {
-    score: baseTierScore + (1200 / (1 + gap * 0.25)) + exactBonus + contextBonus + Math.min(200, (cluster ? (cluster.closeCount || 1) : 1) * 40) + (bm25Secondary * 2.0) - (isCrossPage ? 25 : 0),
+    score: baseTierScore + (1200 / (1 + gap * 0.15)) + exactBonus + contextBonus + Math.min(200, (cluster ? (cluster.closeCount || 1) : 1) * 40) + (bm25Secondary * 2.0) - (isCrossPage ? 25 : 0),
     isCloseMatch
   };
 }
@@ -463,7 +462,7 @@ export function highlightBothKeywordsInPlainText(rawText, kw1, kw2, allowFuzzyOc
         if (++fCount > 200) break;
         const s = fm.index, e = fm.index + fm[0].length;
         if (s >= 0 && e <= rawText.length) {
-          rawMatches.push({ start, end, cls, priority: 0, len: e - s });
+          rawMatches.push({ start: s, end: e, cls, priority: 0, len: e - s });
         }
         if (rxAscii.lastIndex === fm.index) rxAscii.lastIndex++;
       }
@@ -503,7 +502,7 @@ export function highlightBothKeywordsInPlainText(rawText, kw1, kw2, allowFuzzyOc
   return html + escapeHtml(rawText.substring(pos));
 }
 
-// 13. Tô màu các nút văn bản HTML trong bảng tính Excel / Word
+// 13. Tô màu trong bảng tính Excel / Word
 export function highlightDomElementNodes(containerEl, kw1, kw2) {
   if (!containerEl) return 0;
   const walker = document.createTreeWalker(containerEl, NodeFilter.SHOW_TEXT, null, false), textNodes = [];
