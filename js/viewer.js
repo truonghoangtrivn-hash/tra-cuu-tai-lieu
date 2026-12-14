@@ -230,6 +230,98 @@ window.openOriginalAtPage = async (docId, targetPageNum = 1, targetFileId = null
   await loadAndDisplayViewerFile(selectedFile, pageToOpen);
 };
 
+// Hàm rút gọn tên tệp thông minh: bỏ đuôi file, lược bỏ phần đầu/cuối trùng lặp giữa các tệp, chống trùng tên
+function buildSmartShortFileNamesMap(filesList, maxChars = 20) {
+  const resultMap = new Map();
+  if (!Array.isArray(filesList) || filesList.length === 0) return resultMap;
+
+  const stripExt = (name) => (name || "Tệp").trim().replace(/\.[^/.]+$/, "").trim() || (name || "Tệp");
+  const rawBases = filesList.map(f => stripExt(f.fileName));
+
+  // Bước 1: Bỏ hậu tố (đuôi) chung dài giống nhau giữa các tệp (vd: _E15Jun26_both signed)
+  const afterSuffix = rawBases.map((base, idx) => {
+    if (rawBases.length < 2) return base;
+    let bestCut = 0;
+    for (let j = 0; j < rawBases.length; j++) {
+      if (j === idx) continue;
+      const other = rawBases[j];
+      let k = 0;
+      const minLen = Math.min(base.length, other.length);
+      while (k < minLen && base[base.length - 1 - k] === other[other.length - 1 - k]) k++;
+      if (k >= 5) {
+        const suffixPart = base.slice(base.length - k);
+        const sepMatch = suffixPart.match(/[_\-\s(]/);
+        if (sepMatch) {
+          const cleanCut = k - sepMatch.index;
+          if (cleanCut >= 5 && (base.length - cleanCut) >= 4 && cleanCut > bestCut) {
+            bestCut = cleanCut;
+          }
+        }
+      }
+    }
+    return bestCut > 0 ? base.slice(0, base.length - bestCut).replace(/[_\-\s]+$/, "").trim() : base;
+  });
+
+  // Bước 2: Bỏ tiền tố (đầu) chung giống nhau (vd: PRVN_CSA_) nhưng luôn giữ lại tên chính & số thứ tự
+  const afterPrefix = afterSuffix.map((base, idx) => {
+    if (afterSuffix.length < 2) return base;
+    let bestCut = 0;
+    for (let j = 0; j < afterSuffix.length; j++) {
+      if (j === idx) continue;
+      const other = afterSuffix[j];
+      let k = 0;
+      const minLen = Math.min(base.length, other.length);
+      while (k < minLen && base[k] === other[k]) k++;
+      if (k >= 4) {
+        let tryPos = k;
+        while (tryPos >= 4) {
+          const prevChar = base[tryPos - 1];
+          if (/[_\-\s]/.test(prevChar)) {
+            const rem = base.slice(tryPos).replace(/^[_\-\s]+/, "").trim();
+            if (rem.length >= 4 && /^[A-Za-zÀ-Ỹà-ỹ]/.test(rem)) {
+              if (tryPos > bestCut) bestCut = tryPos;
+              break;
+            }
+          }
+          tryPos--;
+        }
+      }
+    }
+    return bestCut > 0 ? base.slice(bestCut).replace(/^[_\-\s]+/, "").trim() : base;
+  });
+
+  // Bước 3: Cắt gọn theo độ dài tối đa
+  const truncateSmart = (str, limit) => {
+    if (!str || str.length <= limit) return str;
+    const sliced = str.slice(0, limit - 1).trim();
+    const lastSpace = sliced.lastIndexOf(' ');
+    if (lastSpace > Math.floor(limit * 0.55)) {
+      return sliced.slice(0, lastSpace).trim() + '…';
+    }
+    return sliced + '…';
+  };
+
+  const shorts = afterPrefix.map(s => truncateSmart(s, maxChars));
+
+  // Bước 4: Nếu có 2 tệp sau khi cắt bị giống nhau -> hiện đầu…cuối để dễ phân biệt
+  const counts = new Map();
+  shorts.forEach(s => counts.set(s, (counts.get(s) || 0) + 1));
+
+  filesList.forEach((f, idx) => {
+    let finalLabel = shorts[idx];
+    if ((counts.get(finalLabel) || 0) > 1 && afterPrefix[idx].length > maxChars) {
+      const full = afterPrefix[idx];
+      const headLen = Math.max(4, Math.floor((maxChars - 1) * 0.55));
+      const tailLen = Math.max(3, maxChars - 1 - headLen);
+      finalLabel = `${full.slice(0, headLen).trim()}…${full.slice(-tailLen).trim()}`;
+    }
+    resultMap.set(f.fileName, finalLabel);
+    if (f.fileId) resultMap.set(f.fileId, finalLabel);
+  });
+
+  return resultMap;
+}
+
 // 4. Thanh chọn tệp
 export function renderViewerAttachedFilesTabs(docItem, activeFileId) {
   const bar = document.getElementById('attachedFilesBar');
@@ -243,17 +335,20 @@ export function renderViewerAttachedFilesTabs(docItem, activeFileId) {
   }
 
   bar.classList.remove('hidden');
+  const maxChars = files.length <= 2 ? 34 : (files.length <= 3 ? 26 : (files.length <= 5 ? 20 : (files.length <= 8 ? 15 : 12)));
+  const shortNamesMap = buildSmartShortFileNamesMap(files, maxChars);
+
   tabsList.innerHTML = files.map((f, idx) => {
     const isActive = activeFileId ? (f.fileId === activeFileId) : (idx === 0);
-    const cls = isActive ? 'bg-sky-600 text-white font-extrabold shadow-sm' : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white border border-slate-700';
+    const shortLabel = shortNamesMap.get(f.fileId) || shortNamesMap.get(f.fileName) || f.fileName;
+    const cls = isActive ? 'bg-sky-600 text-white font-extrabold shadow-sm border border-sky-400' : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white border border-slate-700';
     return `
-      <button type="button" onclick="window.switchViewerAttachedFile('${f.fileId}')" class="px-2.5 py-1 rounded-md text-[11px] sm:text-xs flex items-center gap-1.5 transition shrink-0 cursor-pointer ${cls}">
+      <button type="button" onclick="window.switchViewerAttachedFile('${f.fileId}')" title="${escapeHtml(f.fileName)}" class="px-2 py-1 rounded-md text-[11px] sm:text-xs flex items-center gap-1.5 transition cursor-pointer ${cls}">
         ${getFileBadgeMini(f.fileType)}
-        <span class="truncate max-w-[140px] sm:max-w-[200px]" title="${escapeHtml(f.fileName)}">${escapeHtml(f.fileName)}</span>
+        <span class="whitespace-nowrap">${escapeHtml(shortLabel)}</span>
       </button>`;
   }).join('');
 }
-
 window.switchViewerAttachedFile = async (fileId) => {
   if (!state.activeViewerDoc) return;
   const files = state.activeViewerDoc.filesList || [];
@@ -1093,6 +1188,7 @@ export function renderViewerMatchedPageChips(item, activePage) {
   bar.classList.remove('hidden');
 
   const hasMultipleFiles = (item.filesList || []).length > 1;
+  const chipShortNamesMap = hasMultipleFiles ? buildSmartShortFileNamesMap(item.filesList || [], 15) : new Map();
 
   list.innerHTML = state.activeRankedMatchedPages.map((rp, idx) => {
     const isCurrent = rp.pageNum === activePage && (!rp.pageObj?.fileName || rp.pageObj.fileName === state.activeViewerFileItem?.fileName);
@@ -1101,22 +1197,26 @@ export function renderViewerMatchedPageChips(item, activePage) {
       ? 'bg-amber-400 text-slate-950 font-extrabold shadow' 
       : (isDistant ? 'bg-slate-900 text-slate-400 border border-slate-800 hover:bg-slate-800' : 'bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700');
     
-    let chipLabel = `Trang ${rp.pageNum}`;
+    let pageShortLabel = hasMultipleFiles ? `Tr.${rp.pageNum}` : `Trang ${rp.pageNum}`;
     if (rp.pageObj?.sheetName) {
-      chipLabel = `Sheet: ${rp.pageObj.sheetName}`;
+      pageShortLabel = `Sheet: ${rp.pageObj.sheetName}`;
     } else if (rp.pageObj?.isNote) {
-      chipLabel = `Ghi chú`;
+      pageShortLabel = `Ghi chú`;
     }
+
+    let chipLabel = pageShortLabel;
+    let fullTooltip = pageShortLabel;
     if (hasMultipleFiles && rp.pageObj?.fileName) {
-      chipLabel = `${rp.pageObj.fileName} • ${chipLabel}`;
+      const shortFile = chipShortNamesMap.get(rp.pageObj.fileName) || rp.pageObj.fileName.replace(/\.[^/.]+$/, "").slice(0, 15);
+      chipLabel = `${shortFile} • ${pageShortLabel}`;
+      fullTooltip = `${rp.pageObj.fileName} • Trang ${rp.pageNum}`;
     }
 
     const matchingFileObj = (item.filesList || []).find(f => f.fileName === rp.pageObj?.fileName);
     const targetFileIdParam = matchingFileObj ? matchingFileObj.fileId : '';
 
-    return `<button type="button" data-page="${rp.pageNum}" data-filename="${escapeHtml(rp.pageObj?.fileName || '')}" data-distant="${isDistant ? '1' : '0'}" onclick="window.goToMatchedPosition(${rp.pageNum}, '${targetFileIdParam}')" class="page-chip-btn ${cls} px-2.5 py-0.5 rounded text-[11px] sm:text-xs transition shrink-0 cursor-pointer">${isBest ? '★ ' : ''}${escapeHtml(chipLabel)}</button>`;
+    return `<button type="button" title="${escapeHtml(fullTooltip)}" data-page="${rp.pageNum}" data-filename="${escapeHtml(rp.pageObj?.fileName || '')}" data-distant="${isDistant ? '1' : '0'}" onclick="window.goToMatchedPosition(${rp.pageNum}, '${targetFileIdParam}')" class="page-chip-btn ${cls} px-2 py-0.5 rounded text-[11px] sm:text-xs transition cursor-pointer">${isBest ? '★ ' : ''}${escapeHtml(chipLabel)}</button>`;
   }).join('');
-}
 
 // BẤM CHIP TRANG -> CĂN CHÍNH XÁC TRỌNG TÂM CỤM TẤT CẢ CÁC TỪ KHÓA
 window.goToMatchedPosition = async (pageNum, targetFileId) => {
