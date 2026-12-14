@@ -1,6 +1,9 @@
 // ========================================================
 // FILE: js/search.js
-// NÂNG CẤP ĐẶC TRỊ: ĐỒNG BỘ HIỂN THỊ KẾT QUẢ KHỚP GẦN NHAU (≤ 100 TỪ)
+// NÂNG CẤP ĐẶC TRỊ: TINH GIẢN KẾT QUẢ & NỀN XEN KẼ DỄ NHẬN BIẾT
+// 1. Chỉ giữ lại Số thứ tự + Tên tài liệu + Vị trí trang + Đoạn trích dẫn
+// 2. Nền xen kẽ (Zebra cards) rõ rệt, phân biệt rành mạch từng bài đăng
+// 3. Tiêu đề chuẩn: "Kết quả khớp gần nhau:"
 // ========================================================
 
 import { 
@@ -375,12 +378,11 @@ window.saveCurrentSearchInputsToHistory = () => {
   if (s2 && s2.value.trim()) saveSearchTermToHistory(2, s2.value);
 };
 
+// 7. Nhãn vị trí trang (Lọc bỏ tên tệp mã hóa dài ngoằng)
 export function formatProximityBadgeLabel(bestMatch, docItem = null) {
   if (!bestMatch) return `Trang 1`;
   const pageObj = bestMatch.pageObj;
-  const fileName = pageObj?.fileName || "";
-  const filesList = docItem?.filesList || [];
-  const hasMultipleFiles = filesList.length > 1;
+  const fileName = (pageObj?.fileName || "").trim();
 
   let pageStr = `Trang ${bestMatch.pageNum || 1}`;
   if (pageObj?.sheetName) pageStr = `Sheet: ${pageObj.sheetName}`;
@@ -389,7 +391,8 @@ export function formatProximityBadgeLabel(bestMatch, docItem = null) {
     pageStr = `Trang ${bestMatch.pageNum}-${bestMatch.crossNextPage || (bestMatch.pageNum + 1)}`;
   }
 
-  if (hasMultipleFiles && fileName) {
+  // Nếu là tên tệp hash mã hóa dài (dạng ccdf2c69fadaa...) -> Bỏ qua, chỉ hiện Trang
+  if (fileName && !/^[a-f0-9]{20,}\.[a-z0-9]+$/i.test(fileName) && !fileName.startsWith("file_")) {
     return `${fileName} • ${pageStr}`;
   }
   return pageStr;
@@ -424,7 +427,7 @@ function findSentenceBoundaries(text, startChar, endChar, maxLookback = 180, max
   return { s, e };
 }
 
-// 7. Trích đoạn ngữ cảnh
+// 8. Trích đoạn ngữ cảnh
 export function buildProximitySnippetHtml(bestMatch, kw1, kw2) {
   const text = bestMatch?.snippetSourceText || "", c = bestMatch?.cluster;
   if (!text || !c) return "";
@@ -445,9 +448,7 @@ export function buildProximitySnippetHtml(bestMatch, kw1, kw2) {
   return highlightBothKeywordsInPlainText(rawSnippet, kw1, kw2, true);
 }
 
-// ============================================================================
-// 8. THUẬT TOÁN TRA CỨU ĐA TỪ KHÓA (NGƯỠNG GẦN NHAU ≤ 100 TỪ)
-// ============================================================================
+// 9. Thuật toán tra cứu
 export function performSearch() {
   if (!auth.currentUser) return;
   const searchInput1 = document.getElementById('searchInput1');
@@ -524,7 +525,6 @@ export function performSearch() {
     const termIdfs = termDocFreqs.map(df => Math.max(0.1, Math.log(1 + (state.totalPagesGlobal - df + 0.5) / (df + 0.5))));
     const exactCloseItems = [], exactDistantItems = [], fuzzyOcrMatchedItems = [];
 
-    // BẮT BUỘC THỎA MÃN ĐỒNG THỜI TẤT CẢ K TỪ KHÓA
     filteredDocs.forEach(d => {
       const pages = d.indexedPages || [], pCache = docPageTermCache.get(d.id) || [], exactMatches = [], fuzzyMatches = [];
 
@@ -698,11 +698,12 @@ export function performSearch() {
 
 window.performSearch = performSearch;
 
-// 9. Thẻ kết quả
+// ============================================================================
+// 10. THẺ KẾT QUẢ TINH GIẢN & NỀN XEN KẼ DỄ PHÂN BIỆT (CHỈ GIỮ TÊN TÀI LIỆU)
+// ============================================================================
 export function renderCompactDocRowHtml(itemObj, rankIdx) {
   const { doc: d, isFuzzyCard, bestMatch } = itemObj;
   const bestPageNum = bestMatch ? bestMatch.pageNum : 1;
-  const folderName = d.category || 'Tài liệu chung';
   const isClose = bestMatch ? bestMatch.isCloseMatch : true;
   
   const searchInput1 = document.getElementById('searchInput1');
@@ -713,29 +714,21 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
   const snippetHtml = buildProximitySnippetHtml(bestMatch, kw1Val, kw2Val);
   const pageLabel = formatProximityBadgeLabel(bestMatch, d);
 
-  const cardBorderAccent = isFuzzyCard 
-    ? 'border-purple-200 hover:border-purple-300 bg-white' 
-    : (isClose ? 'border-slate-200 hover:border-[#A51C30] bg-white' : 'border-slate-200 hover:border-slate-300 bg-white');
-
   const targetFileObj = (d.filesList || []).find(f => f.fileName === bestMatch?.pageObj?.fileName) || (d.filesList ? d.filesList[0] : null);
   const targetFileId = targetFileObj ? targetFileObj.fileId : '';
-  const targetFileName = targetFileObj ? targetFileObj.fileName : '';
 
-  const docTags = [
-    ...(Array.isArray(d.tags) ? d.tags : []),
-    ...(d.tag ? [d.tag] : []),
-    ...(d.category ? [d.category] : [])
-  ].filter((t, idx, arr) => t && t.trim() && arr.indexOf(t) === idx);
-
-  if (docTags.length === 0) docTags.push("Tài liệu chung");
-  const allTagsBadgesHtml = docTags.map(t => getTagBadgeMini(t)).join('');
+  // NỀN XEN KẼ RÕ RỆT: Thẻ chẵn nền trắng, thẻ lẻ nền xám sáng nhẹ
+  const isOdd = (rankIdx % 2 !== 0);
+  const cardBgClass = isOdd 
+    ? 'bg-slate-100/80 border-slate-300' 
+    : 'bg-white border-slate-200';
 
   const directNotePage = (d.indexedPages || []).find(p => p.isNote);
   let noteBoxHtml = "";
   if (directNotePage && directNotePage.rawText && directNotePage.rawText.trim()) {
     const highlightedNote = highlightBothKeywordsInPlainText(directNotePage.rawText.trim(), kw1Val, kw2Val, true);
     noteBoxHtml = `
-      <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-xs text-slate-800 space-y-1">
+      <div class="bg-white/80 border border-slate-200 rounded-lg p-2.5 text-xs text-slate-800 space-y-1">
         <div class="flex items-center gap-1.5 font-bold text-[11px] text-[#A51C30]">
           <span>📝 Ghi chú văn bản / Chỉ đạo:</span>
         </div>
@@ -743,60 +736,35 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
       </div>`;
   }
 
-  const filesList = d.filesList || [];
-  let attachedFilesListHtml = "";
-  if (filesList.length > 0) {
-    attachedFilesListHtml = `
-      <div class="flex items-center gap-1.5 flex-wrap pt-0.5">
-        <span class="text-[11px] font-medium text-slate-400 shrink-0">Tệp:</span>
-        ${filesList.map((f, fIdx) => {
-          const isMatchedFile = f.fileName === bestMatch?.pageObj?.fileName;
-          const fCls = isMatchedFile 
-            ? 'bg-rose-50 border-[#A51C30]/50 text-[#A51C30] font-bold shadow-2xs ring-1 ring-rose-200' 
-            : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-600 font-medium';
-          
-          return `
-            <button type="button" onclick="event.stopPropagation(); window.saveCurrentSearchInputsToHistory(); if(window.openOriginalAtPage) window.openOriginalAtPage('${d.id}', ${isMatchedFile ? bestPageNum : 1}, '${f.fileId}')" class="h-6 px-2 rounded border text-[11px] flex items-center gap-1.5 transition cursor-pointer ${fCls}" title="Mở tệp #${fIdx + 1}: ${escapeHtml(f.fileName)}">
-              ${getFileBadgeMini(f.fileType)}
-              <span class="truncate max-w-[150px] sm:max-w-[240px]">#${fIdx + 1}: ${escapeHtml(f.fileName)}</span>
-              ${isMatchedFile ? `<span class="text-[9px] bg-[#A51C30] text-white px-1.5 py-0.2 rounded font-bold whitespace-nowrap">Khớp Trang ${bestPageNum}</span>` : ''}
-            </button>`;
-        }).join('')}
-      </div>`;
-  }
-
   return `
-    <div onclick="window.saveCurrentSearchInputsToHistory(); if(window.openOriginalAtPage) window.openOriginalAtPage('${d.id}', ${bestPageNum}, '${targetFileId}')" class="harvard-result-card group cursor-pointer rounded-xl border ${cardBorderAccent} px-4 py-3.5 space-y-2.5">
+    <div onclick="window.saveCurrentSearchInputsToHistory(); if(window.openOriginalAtPage) window.openOriginalAtPage('${d.id}', ${bestPageNum}, '${targetFileId}')" 
+         class="harvard-result-card group cursor-pointer rounded-xl border ${cardBgClass} hover:border-[#A51C30] hover:shadow-md px-4 py-3.5 space-y-2.5 transition-all duration-150">
+      
+      <!-- HÀNG TIÊU ĐỀ TINH GIẢN: CHỈ GIỮ LẠI SỐ THỨ TỰ + TÊN TÀI LIỆU TO RÕ + VỊ TRÍ TRANG -->
       <div class="flex items-center justify-between gap-3">
-        <div class="flex items-center gap-2 min-w-0 flex-1 flex-wrap">
-          <span class="text-xs font-bold text-slate-400 shrink-0">#${rankIdx + 1}</span>
-          <div class="flex items-center gap-1 shrink-0 flex-wrap">${allTagsBadgesHtml}</div>
-          <span class="font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded text-[11px] sm:text-xs shrink-0">${escapeHtml(folderName)}</span>
-          <span class="text-slate-300 font-bold shrink-0">/</span>
-          <span class="font-bold text-slate-900 group-hover:text-[#A51C30] text-sm sm:text-base break-words transition min-w-[140px] flex-1 tracking-tight">${escapeHtml(d.title)}</span>
+        <div class="flex items-center gap-2.5 min-w-0 flex-1">
+          <span class="text-xs font-black text-[#A51C30] bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md shrink-0">#${rankIdx + 1}</span>
+          <span class="font-bold text-slate-900 group-hover:text-[#A51C30] text-sm sm:text-base break-words transition flex-1 tracking-tight">${escapeHtml(d.title)}</span>
         </div>
         <div class="shrink-0">
-          <span class="text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 px-2.5 py-1 rounded-md transition shadow-2xs">${escapeHtml(pageLabel)}</span>
+          <span class="text-xs font-extrabold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 px-2.5 py-1 rounded-md transition shadow-2xs">${escapeHtml(pageLabel)}</span>
         </div>
       </div>
 
-      ${attachedFilesListHtml}
       ${noteBoxHtml}
 
+      <!-- ĐOẠN TRÍCH NGỮ CẢNH CÓ TÔ MÀU TỪ KHÓA -->
       ${snippetHtml ? `
-        <div class="text-xs text-slate-700 bg-slate-50 border-l-3 border-[#A51C30] border-t border-r border-b border-slate-200/80 rounded-r-lg px-3.5 py-2.5 leading-relaxed space-y-1">
-          ${(filesList.length > 1 && targetFileName) ? `
-            <div class="flex items-center gap-1 text-[11px] font-bold text-[#A51C30]">
-              <span>📍 Khớp tại: 📄 ${escapeHtml(targetFileName)} • Trang ${bestPageNum}</span>
-            </div>
-          ` : ''}
+        <div class="text-xs text-slate-700 bg-white border-l-4 border-[#A51C30] border-t border-r border-b border-slate-200 rounded-r-lg px-3.5 py-2.5 leading-relaxed shadow-2xs">
           <div class="line-clamp-3 sm:line-clamp-4 font-normal text-slate-800">${snippetHtml}</div>
         </div>
       ` : ''}
     </div>`;
 }
 
-// 10. HIỂN THỊ KẾT QUẢ ĐỒNG BỘ TIÊU ĐỀ: ≤ 100 TỪ
+// ============================================================================
+// 11. TIÊU ĐỀ KẾT QUẢ ĐÃ ĐỒNG BỘ: "Kết quả khớp gần nhau:"
+// ============================================================================
 export function renderResults(closeItems, distantItems, fuzzyItems) {
   const resultsList = document.getElementById('resultsList');
   if (!resultsList) return;
@@ -808,18 +776,18 @@ export function renderResults(closeItems, distantItems, fuzzyItems) {
 
   let html = "";
   if (closeItems.length > 0) {
-    html += `<div class="space-y-2.5"><div class="text-xs font-extrabold text-[#A51C30] uppercase tracking-wider px-1">Kết quả khớp gần nhau (≤ 100 từ):</div>${closeItems.map((it, i) => renderCompactDocRowHtml(it, i)).join('')}</div>`;
+    html += `<div class="space-y-2.5"><div class="text-xs font-extrabold text-[#A51C30] uppercase tracking-wider px-1">Kết quả khớp gần nhau:</div>${closeItems.map((it, i) => renderCompactDocRowHtml(it, i)).join('')}</div>`;
   }
   if (distantItems.length > 0) {
-    html += `<div class="pt-3 space-y-2.5"><div class="text-xs font-bold text-slate-500 uppercase tracking-wider px-1">Kết quả cùng trang / 2 trang liền kề:</div>${distantItems.map((it, i) => renderCompactDocRowHtml(it, i)).join('')}</div>`;
+    html += `<div class="pt-3 space-y-2.5"><div class="text-xs font-bold text-slate-500 uppercase tracking-wider px-1">Kết quả cùng trang / 2 trang liền kề:</div>${distantItems.map((it, i) => renderCompactDocRowHtml(it, i + closeItems.length)).join('')}</div>`;
   }
   if (fuzzyItems.length > 0) {
-    html += `<div class="pt-3 space-y-2.5"><div class="text-xs font-bold text-slate-500 uppercase tracking-wider px-1">Gợi ý khớp trên bản Scan mờ:</div>${fuzzyItems.map((it, i) => renderCompactDocRowHtml(it, i)).join('')}</div>`;
+    html += `<div class="pt-3 space-y-2.5"><div class="text-xs font-bold text-slate-500 uppercase tracking-wider px-1">Gợi ý khớp trên bản Scan mờ:</div>${fuzzyItems.map((it, i) => renderCompactDocRowHtml(it, i + closeItems.length + distantItems.length)).join('')}</div>`;
   }
   resultsList.innerHTML = html;
 }
 
-// 11. Gắn bộ lắng nghe sự kiện
+// 12. Gắn bộ lắng nghe sự kiện
 const debouncedSearch = debounce(performSearch, 140);
 const sInp1 = document.getElementById('searchInput1');
 const sInp2 = document.getElementById('searchInput2');
