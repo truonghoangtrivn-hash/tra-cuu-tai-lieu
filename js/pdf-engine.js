@@ -1,12 +1,6 @@
 // ========================================================
 // FILE: js/pdf-engine.js
-// NÂNG CẤP ĐẶC TRỊ: BỘ TẨY XÓA QUANG HỌC PHỔ MÀU (COLOR SPECTRUM WATERMARK ERASER)
-// 1. Quét trực tiếp phổ màu trên từng điểm ảnh của trang PDF:
-//    - Chữ đen đậm (Văn bản quyết định, bảng biểu): Giữ nguyên 100% độ sắc nét
-//    - Con dấu đỏ & chữ ký mực xanh: Giữ nguyên 100% màu sắc nguyên bản
-//    - Nét chữ xám mờ của Watermark (tritruong_...): Tự động tẩy trắng 100% thành nền giấy
-// 2. Loại bỏ hoàn toàn watermark trong lớp chọn chữ (Text Layer) để khi bôi đen copy chữ không bị dính watermark
-// 3. Giữ nguyên công thức khóa tọa độ thuần (Pure Relative Scale) không giật nảy màn hình
+// NÂNG CẤP ĐẶC TRỊ: KHOANH KHUNG TÔ MÀU ĐA TỪ KHÓA TRÊN PDF (TỐI ĐA 5 TỪ)
 // ========================================================
 
 import { 
@@ -18,7 +12,7 @@ import {
   parseSearchBoxQuery, findBestProximityCluster, buildPhraseMatcher 
 } from "./search-engine.js";
 
-// 1. Quản lý trạng thái PDF & Bảng vẽ tập trung
+// 1. Quản lý trạng thái PDF
 export const pdfState = {
   activePdfInstance: null,
   activePdfPage: 1,
@@ -37,7 +31,6 @@ export const pdfState = {
   pdfIntersectionObserver: null,
   onPageChangeCallback: null,
 
-  // Trạng thái Khoanh hộp & Lịch sử Hoàn tác (Undo/Redo)
   isDrawingMode: false,
   currentDrawTool: 'box',
   currentDrawColor: 'yellow',
@@ -49,9 +42,7 @@ export const pdfState = {
 const hlMeasureCanvas = document.createElement('canvas');
 const hlMeasureCtx = hlMeasureCanvas.getContext('2d');
 
-// ============================================================================
-// 1.1. THUẬT TOÁN TẨY XÓA QUANG HỌC WATERMARK THEO PHỔ MÀU (COLOR SPECTRUM ERASER)
-// ============================================================================
+// 1.1. Tẩy xóa quang học Watermark theo phổ màu
 export function eraseWatermarkByColorSpectrum(canvas) {
   if (!canvas || !canvas.width || !canvas.height) return;
   const ctx = canvas.getContext('2d');
@@ -60,42 +51,20 @@ export function eraseWatermarkByColorSpectrum(canvas) {
   const totalPixels = data.length;
 
   for (let i = 0; i < totalPixels; i += 4) {
-    const r = data[i];
-    const g = data[i + 1];
-    const b = data[i + 2];
-    const a = data[i + 3];
-
-    // Bỏ qua pixel trong suốt hoặc nền giấy đã trắng tinh
+    const r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
     if (a === 0 || (r >= 248 && g >= 248 && b >= 248)) continue;
 
-    // 1. Tính toán độ sáng quang học (Luminance)
     const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
-
-    // 2. Tính độ bão hòa màu sắc (Color Delta)
-    const maxC = Math.max(r, g, b);
-    const minC = Math.min(r, g, b);
+    const maxC = Math.max(r, g, b), minC = Math.min(r, g, b);
     const colorSaturation = maxC - minC;
 
-    // BẢO TỒN NGUYÊN VẸN CON DẤU ĐỎ:
-    // Con dấu đỏ tươi luôn có R cao vượt trội so với G và B
-    const isRedStamp = (r > 105 && (r - g) > 25 && (r - b) > 25);
-    if (isRedStamp) continue;
-
-    // BẢO TỒN NGUYÊN VẸN CHỮ KÝ XANH:
-    const isBlueInk = (b > 100 && (b - r) > 20);
-    if (isBlueInk) continue;
-
-    // BẢO TỒN NGUYÊN VẸN VĂN BẢN VÀ ĐƯỜNG KẺ BẢNG BIỂU:
-    // Chữ văn bản chính có màu đen đậm hoặc xám sẫm (độ sáng < 145)
+    // Giữ nguyên con dấu đỏ và chữ ký xanh
+    if (r > 105 && (r - g) > 25 && (r - b) > 25) continue;
+    if (b > 100 && (b - r) > 20) continue;
     if (luminance < 145) continue;
 
-    // ĐẶC TRỊ WATERMARK:
-    // Watermark bảo mật nội bộ luôn có phổ màu: Màu xám mờ nhạt (Luminance từ 150 đến 245)
-    // và không có sắc tố đỏ hay xanh (colorSaturation thấp <= 32)
-    const isFaintWatermark = (luminance >= 148 && luminance <= 246 && colorSaturation <= 32);
-
-    if (isFaintWatermark) {
-      // Tẩy xóa điểm ảnh này thành màu trắng tinh khiết của nền giấy
+    // Tẩy sạch watermark xám mờ
+    if (luminance >= 148 && luminance <= 246 && colorSaturation <= 32) {
       data[i] = 255;
       data[i + 1] = 255;
       data[i + 2] = 255;
@@ -103,11 +72,10 @@ export function eraseWatermarkByColorSpectrum(canvas) {
     }
   }
 
-  // Cập nhật lại hình ảnh sạch bóng lên Canvas
   ctx.putImageData(imgData, 0, 0);
 }
 
-// Bóc tách Watermark ở mức nhị phân PDF-Lib (Hỗ trợ giải nén sâu)
+// Bóc tách Watermark nhị phân (chỉ dùng cho file nhẹ)
 export async function removeWatermarkFromPdfBytes(pdfInput) {
   if (!window.PDFLib) return pdfInput;
   try {
@@ -120,7 +88,6 @@ export async function removeWatermarkFromPdfBytes(pdfInput) {
     let hasModified = false;
 
     for (const page of pages) {
-      // Lọc bỏ layer watermark dạng Annotation
       try {
         const annots = page.node.get(window.PDFLib.PDFName.of('Annots'));
         if (annots) {
@@ -155,7 +122,7 @@ export async function removeWatermarkFromPdfBytes(pdfInput) {
 
 window.removeWatermarkFromPdfBytes = removeWatermarkFromPdfBytes;
 
-// 2. Tính toán tỷ lệ hiển thị tối ưu
+// 2. Tính tỷ lệ hiển thị
 export async function computeOptimalInitialPdfScale(pdfInstance, rotationDeg = 0) {
   const viewerScrollEl = document.getElementById('viewerScrollContainer');
   try {
@@ -204,7 +171,7 @@ export function updateActivePageIndicators(newPageNum) {
   }
 }
 
-// 4. Khởi tạo khung hiển thị cuộn liên tục
+// 4. Khởi tạo bố cục cuộn liên tục
 export async function buildContinuousPdfPagesLayout(initialPageNum = 1, scrollToHighlight = true) {
   if (!pdfState.activePdfInstance) return;
   cleanupContinuousPdfObserver();
@@ -302,7 +269,7 @@ export async function buildContinuousPdfPagesLayout(initialPageNum = 1, scrollTo
   pdfState.cachedPdfSlotElements.forEach(slotEl => pdfState.pdfIntersectionObserver.observe(slotEl));
 }
 
-// 5. Dựng hình hộp khoanh nét liền lên Canvas
+// 5. Dựng nét vẽ khoanh hộp
 export function redrawPageDrawings(pageNum) {
   const slotEl = document.getElementById(`pdf-page-slot-${pageNum}`);
   if (!slotEl) return;
@@ -348,7 +315,6 @@ export function redrawPageDrawings(pageNum) {
   });
 }
 
-// 6. Căn giữa màn hình vào ô từ khóa
 function lockScrollToSlotOrHighlight(slotEl, bestClusterBoxEl, renderScaleSnapshot) {
   const viewerScrollEl = document.getElementById('viewerScrollContainer');
   if (!viewerScrollEl || !slotEl) return;
@@ -364,7 +330,10 @@ function lockScrollToSlotOrHighlight(slotEl, bestClusterBoxEl, renderScaleSnapsh
   }
 }
 
-// 7. VẼ TRANG PDF & TẨY SẠCH HOÀN TOÀN WATERMARK
+// ============================================================================
+// 7. VẼ TRANG PDF & KHOANH KHUNG TÔ MÀU ĐA TỪ KHÓA
+// Ô 1: Vàng (pdf-hl-box-kw1) • Ô 2 (từ khóa 2, 3, 4, 5...): Xanh dạ quang (pdf-hl-box-kw2)
+// ============================================================================
 export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster = false) {
   if (!pdfState.activePdfInstance) return;
   const slotEl = document.getElementById(`pdf-page-slot-${pageNum}`);
@@ -407,9 +376,6 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
     await renderTask.promise;
     pdfState.pdfActiveRenderTasks.delete(pageNum);
 
-    // ========================================================================
-    // TẨY XÓA QUANG HỌC TRIỆT ĐỂ: XÓA SẠCH 100% NÉT CHỮ MỜ CỦA WATERMARK
-    // ========================================================================
     eraseWatermarkByColorSpectrum(offCanvas);
 
     const canvas = slotEl.querySelector('.pdf-page-canvas');
@@ -459,14 +425,12 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
     textLayerDiv.className = 'pdf-text-layer';
     textLayerDiv.dataset.page = String(pageNum);
 
-    // Mẫu nhận diện để loại bỏ watermark trong lớp chọn chữ
     const wmTextRegex = /(?:tritruong|TruongHoangTri|truong\s*hoang\s*tri)/i;
 
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
       const rawDecoded = convertLegacyVietnameseEncoding(it.str || "").normalize('NFC');
       
-      // LOẠI BỎ WATERMARK KHỎI LỚP CHỌN CHỮ (TEXT LAYER)
       if (wmTextRegex.test(rawDecoded)) {
         decodedItemStrings[i] = "";
         continue;
@@ -506,12 +470,26 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
 
     overlayDiv.appendChild(textLayerDiv);
 
-    // Vẽ Highlight từ khóa tìm kiếm
-    const q1 = parseSearchBoxQuery(pdfState.activeKw1);
-    const q2 = parseSearchBoxQuery(pdfState.activeKw2);
+    // BÓC TÁCH ĐA TỪ KHÓA CHO PDF (TỐI ĐA 5 TỪ)
+    const q1 = parseSearchBoxQuery(pdfState.activeKw1, 5);
+    const q2 = parseSearchBoxQuery(pdfState.activeKw2, 5);
     const pdfKws = [], seenPdfTerm = new Set();
-    q1.terms.forEach(t => { if (!seenPdfTerm.has(t.key)) { seenPdfTerm.add(t.key); pdfKws.push({ matcher: t.matcher, boxNum: 1, boxClass: "pdf-hl-box-kw1" }); } });
-    q2.terms.forEach(t => { if (!seenPdfTerm.has(t.key)) { seenPdfTerm.add(t.key); pdfKws.push({ matcher: t.matcher, boxNum: 2, boxClass: "pdf-hl-box-kw2" }); } });
+
+    // Từ khóa ô 1: Viền và nền Vàng (pdf-hl-box-kw1)
+    q1.terms.forEach(t => { 
+      if (!seenPdfTerm.has(t.key) && pdfKws.length < 5) { 
+        seenPdfTerm.add(t.key); 
+        pdfKws.push({ matcher: t.matcher, boxNum: 1, boxClass: "pdf-hl-box-kw1" }); 
+      } 
+    });
+
+    // Toàn bộ từ khóa ô 2 (từ khóa 2, 3, 4, 5...): Viền và nền Xanh dạ quang (pdf-hl-box-kw2)
+    q2.terms.forEach(t => { 
+      if (!seenPdfTerm.has(t.key) && pdfKws.length < 5) { 
+        seenPdfTerm.add(t.key); 
+        pdfKws.push({ matcher: t.matcher, boxNum: 2, boxClass: "pdf-hl-box-kw2" }); 
+      } 
+    });
 
     const termHitGroupsOnPage = [], allBoxesInfo = [], rectsByBox = { 1: [], 2: [] };
     let totalBoxesDrawn = 0, firstHighlightBoxEl = null;
@@ -746,7 +724,7 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
   }
 }
 
-// 8. Cập nhật tỷ lệ hiển thị tức thì khi Phóng to / Thu nhỏ
+// 8. Cập nhật tỷ lệ hiển thị
 export function applyLivePdfSlotsScale(newScale) {
   const zoomLbl = document.getElementById('pdfZoomLabel');
   if (zoomLbl) zoomLbl.textContent = `${Math.round(newScale * 100)}%`;
