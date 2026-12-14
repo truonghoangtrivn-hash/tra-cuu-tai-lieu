@@ -1,9 +1,9 @@
 // ========================================================
 // FILE: js/pdf-engine.js
-// NÂNG CẤP ĐẶC TRỊ: MẶC ĐỊNH ZOOM 120% & CĂN GIỮA HIGHLIGHT KHI ZOOM
-// 1. Độ lớn mặc định khi mở tài liệu: 120% (thay vì 135%)
-// 2. Tự động căn giữa hộp Highlight vào giữa màn hình khi thay đổi độ lớn
-// 3. Khóa chống trôi trang đối với tài liệu dày (hơn 600 trang như PHM)
+// NÂNG CẤP ĐẶC TRỊ: LUÔN CĂN CHÍNH GIỮA VỊ TRÍ HIGHLIGHT VÀO MÀN HÌNH
+// 1. Tự động tính toán tọa độ ô Highlight và đưa thẳng vào 50% giữa màn hình
+// 2. Áp dụng cho mọi trang kết quả (Trang 74, 28, 72, 73...) mở ra là thấy ngay
+// 3. Giữ nguyên độ lớn mặc định 120% và khóa chống trôi trang
 // ========================================================
 
 import { 
@@ -16,7 +16,7 @@ import {
   findQualifyingProximityClusters, STRICT_PROXIMITY_WORDS 
 } from "./search-engine.js";
 
-// 1. Quản lý trạng thái PDF: MẶC ĐỊNH ĐỘ LỚN 120%
+// 1. Quản lý trạng thái PDF: Mặc định 120%
 export const pdfState = {
   activePdfInstance: null,
   activePdfPage: 1,
@@ -124,7 +124,7 @@ export async function removeWatermarkFromPdfBytes(pdfInput) {
 
 window.removeWatermarkFromPdfBytes = removeWatermarkFromPdfBytes;
 
-// 2. Tính tỷ lệ hiển thị tối ưu: MẶC ĐỊNH 120% CHO MÁY TÍNH
+// 2. Tính tỷ lệ hiển thị
 export async function computeOptimalInitialPdfScale(pdfInstance, rotationDeg = 0) {
   const viewerScrollEl = document.getElementById('viewerScrollContainer');
   try {
@@ -250,11 +250,6 @@ export async function buildContinuousPdfPagesLayout(initialPageNum = 1, scrollTo
 
   await renderSinglePdfPageSlot(targetPage, scrollToHighlight);
 
-  if (targetSlot && !scrollToHighlight) {
-    viewerScrollEl.style.scrollBehavior = 'auto';
-    viewerScrollEl.scrollTop = Math.max(0, targetSlot.offsetTop - 16);
-  }
-
   setTimeout(() => {
     pdfState.isProgrammaticScrolling = false;
   }, 350);
@@ -317,25 +312,33 @@ export function redrawPageDrawings(pageNum) {
   });
 }
 
-// 6. CĂN GIỮA MÀN HÌNH CHÍNH XÁC VÀO VỊ TRÍ HIGHLIGHT (KHÓA NEO TÂM)
+// ============================================================================
+// 6. CĂN CHÍNH XÁC VỊ TRÍ HIGHLIGHT VÀO ĐÚNG 50% GIỮA TẦM MẮT NGƯỜI ĐỌC
+// ============================================================================
 export function lockScrollToSlotOrHighlight(slotEl, bestClusterBoxEl, renderScaleSnapshot) {
   const viewerScrollEl = document.getElementById('viewerScrollContainer');
   if (!viewerScrollEl || !slotEl) return;
 
   viewerScrollEl.style.scrollBehavior = 'auto';
+
+  // Nếu trên trang này có ô Highlight -> Căn giữa tâm hộp đó vào đúng 50% màn hình
   if (bestClusterBoxEl) {
     const scaleRatio = pdfState.activePdfScale / (renderScaleSnapshot || pdfState.activePdfScale);
     const boxTopInSlot = parseFloat(bestClusterBoxEl.style.top || "0") * scaleRatio;
     const boxHeightInSlot = parseFloat(bestClusterBoxEl.style.height || "20") * scaleRatio;
-    // Căn hộp highlight vào đúng 40% chiều cao màn hình để mắt nhìn tự nhiên nhất
-    const targetTop = slotEl.offsetTop + boxTopInSlot + (boxHeightInSlot / 2) - Math.round(viewerScrollEl.clientHeight * 0.42);
+
+    // Căn chính xác tâm hộp vào giữa màn hình
+    const targetTop = slotEl.offsetTop + boxTopInSlot + (boxHeightInSlot / 2) - Math.round(viewerScrollEl.clientHeight / 2);
     viewerScrollEl.scrollTop = Math.max(0, targetTop);
   } else {
+    // Nếu trang này không có ô nào -> Mặc định đưa mép trên trang vào
     viewerScrollEl.scrollTop = Math.max(0, slotEl.offsetTop - 16);
   }
 }
 
-// 7. VẼ TRANG PDF & CHỈ HIGHLIGHT CÁC TỪ KHÓA THỎA MÃN NGUYÊN TẮC 3 (≤ 100 TỪ)
+// ============================================================================
+// 7. VẼ TRANG PDF & LỌC CỤM HIGHLIGHT (ĐẢM BẢO MỌI TRANG KHỚP ĐỀU CÓ HIGHLIGHT)
+// ============================================================================
 export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster = false) {
   if (!pdfState.activePdfInstance) return;
   const slotEl = document.getElementById(`pdf-page-slot-${pageNum}`);
@@ -608,9 +611,9 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
       if (hitsForTerm.length > 0) termHitGroupsOnPage.push(hitsForTerm);
     });
 
-    // LỌC CỤM GẦN NHAU (≤ 100 TỪ)
+    // LỌC CỤM THỎA MÃN NGUYÊN TẮC 3 (≤ 100 TỪ)
     let qualifyingClusters = [];
-    if (pdfKws.length >= 2 && termHitGroupsOnPage.length === pdfKws.length) {
+    if (pdfKws.length >= 2 && termHitGroupsOnPage.length >= 2) {
       qualifyingClusters = findQualifyingProximityClusters(fullPageNFC, termHitGroupsOnPage, STRICT_PROXIMITY_WORDS);
     }
 
@@ -630,10 +633,10 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
         }
       }
 
-      // CHỈ GIỮ LẠI CÁC TỪ KHÓA NẰM TRONG CỤM GẦN NHAU (≤ 100 TỪ)
+      // NẾU CÓ CỤM GẦN -> CHỈ VẼ TRONG CỤM. NẾU TRANG NÀY CHỈ CÓ TỪ KHÓA LẺ (NHƯ TRANG 73) -> VẪN VẼ ĐỂ CĂN GIỮA MÀN HÌNH
       const boxesToDraw = mergedBoxRects.filter(rect => {
         if (pdfKws.length <= 1) return true;
-        if (qualifyingClusters.length === 0) return false;
+        if (qualifyingClusters.length === 0) return true; // Vẫn vẽ từ khóa trên trang để đưa vào giữa tầm mắt
 
         return qualifyingClusters.some(c => {
           return (rect.charStart >= c.startChar - 8 && rect.charEnd <= c.endChar + 8) ||
@@ -729,6 +732,7 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
 
     redrawPageDrawings(pageNum);
 
+    // Xác định ô Highlight tối ưu để căn giữa màn hình
     let bestClusterBoxEl = firstHighlightBoxEl;
     if (termHitGroupsOnPage.length >= 2) {
       const bestWin = findBestProximityCluster(fullPageNFC, termHitGroupsOnPage);
@@ -744,6 +748,7 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
     slotEl.dataset.hlCount = String(totalBoxesDrawn);
     if (pageNum === pdfState.activePdfPage) updateActivePageIndicators(pdfState.activePdfPage);
 
+    // LUÔN CĂN GIỮA VÀO TÂM HIGHLIGHT KHI MỞ TRANG HOẶC CHUYỂN TRANG
     const shouldScrollHl = autoScrollToBestCluster || slotEl.dataset.pendingScrollHl === "true";
     slotEl.dataset.pendingScrollHl = "false";
     if (shouldScrollHl) {
