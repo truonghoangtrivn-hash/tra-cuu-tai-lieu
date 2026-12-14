@@ -1,12 +1,16 @@
 // ========================================================
 // FILE: js/firebase-config.js
 // KHỞI TẠO DỊCH VỤ FIREBASE & CÁC CÔNG CỤ DÙNG CHUNG
-// Hoàn toàn miễn phí, độc lập, không xung đột
+// - Chế độ bảo mật theo Tab (Session Persistence):
+//   Đóng tab (✕) tự động đăng xuất, quay lại yêu cầu đăng nhập mới.
+//   Bấm F5 tải lại trên cùng tab vẫn giữ phiên làm việc mượt mà.
 // ========================================================
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { 
-  getAuth, 
+  initializeAuth,
+  browserSessionPersistence,
+  inMemoryPersistence,
   signInWithEmailAndPassword, 
   signOut, 
   onAuthStateChanged 
@@ -37,9 +41,11 @@ const cloudConfig = {
   appId: "1:659361804140:web:4c44ea2e5ba6bea7974d49"
 };
 
-// Khởi tạo các ứng dụng trung tâm
+// Khởi tạo các ứng dụng trung tâm với chế độ tự đăng xuất khi đóng Tab
 export const app = initializeApp(cloudConfig);
-export const auth = getAuth(app);
+export const auth = initializeAuth(app, {
+  persistence: [browserSessionPersistence, inMemoryPersistence]
+});
 export const db = initializeFirestore(app, { experimentalForceLongPolling: true });
 
 // 2. Định danh các bảng dữ liệu trên Firestore
@@ -66,12 +72,23 @@ export const binaryCache = new Map();
 export const pdfDocumentCache = new Map();
 
 // 6. Các hàm tiện ích lưu trữ cục bộ trên máy người dùng
+// (Riêng trạng thái file PDF đang mở sẽ lưu theo Tab -> đóng tab tự xóa sạch)
 export function safeGetLocal(k) { 
-  try { return localStorage.getItem(k); } catch (e) { return null; } 
+  try { 
+    if (k === 'viewer_last_state') return sessionStorage.getItem(k);
+    return localStorage.getItem(k); 
+  } catch (e) { return null; } 
 }
 
 export function safeSetLocal(k, v) { 
-  try { localStorage.setItem(k, v); } catch (e) {} 
+  try { 
+    if (k === 'viewer_last_state') {
+      if (v) sessionStorage.setItem(k, v);
+      else sessionStorage.removeItem(k);
+      return;
+    }
+    localStorage.setItem(k, v); 
+  } catch (e) {} 
 }
 
 // 7. Chuyển đổi mã tiếng Việt cổ (TCVN3, VNI) sang Unicode NFC chuẩn
