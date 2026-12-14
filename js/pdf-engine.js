@@ -1,8 +1,8 @@
 // ========================================================
 // FILE: js/pdf-engine.js
-// NÂNG CẤP ĐẶC TRỊ: LUÔN CĂN CHÍNH GIỮA VỊ TRÍ HIGHLIGHT VÀO MÀN HÌNH
-// 1. Tự động tính toán tọa độ ô Highlight và đưa thẳng vào 50% giữa màn hình
-// 2. Áp dụng cho mọi trang kết quả (Trang 74, 28, 72, 73...) mở ra là thấy ngay
+// NÂNG CẤP ĐẶC TRỊ: CĂN GIỮA TRỌNG TÂM TOÀN BỘ CỤM 2/3/4/5 TỪ KHÓA
+// 1. Tính toán tâm chung của tất cả các từ khóa trên trang (không chỉ từ đầu tiên)
+// 2. Đưa toàn bộ các từ khóa vào giữa màn hình cân đối, dễ đọc
 // 3. Giữ nguyên độ lớn mặc định 120% và khóa chống trôi trang
 // ========================================================
 
@@ -313,7 +313,39 @@ export function redrawPageDrawings(pageNum) {
 }
 
 // ============================================================================
-// 6. CĂN CHÍNH XÁC VỊ TRÍ HIGHLIGHT VÀO ĐÚNG 50% GIỮA TẦM MẮT NGƯỜI ĐỌC
+// HÀM TÍNH TRỌNG TÂM CHUNG CỦA TẤT CẢ CÁC TỪ KHÓA (CẢ 2, 3, 4, 5 TỪ) TRÊN TRANG
+// ============================================================================
+export function getCombinedHighlightBoundsInSlot(slotEl) {
+  if (!slotEl) return null;
+  const boxes = Array.from(slotEl.querySelectorAll('.pdf-hl-box-kw1, .pdf-hl-box-kw2'));
+  if (boxes.length === 0) return null;
+
+  // Ưu tiên các hộp thuộc cụm gần nhau nhất (đã được đánh dấu bestCluster)
+  const clusterBoxes = boxes.filter(b => b.dataset.bestCluster === "1");
+  const targetBoxes = clusterBoxes.length > 0 ? clusterBoxes : boxes;
+
+  let minTop = Infinity;
+  let maxBottom = -Infinity;
+
+  targetBoxes.forEach(b => {
+    const top = parseFloat(b.style.top || "0");
+    const height = parseFloat(b.style.height || "20");
+    if (top < minTop) minTop = top;
+    if (top + height > maxBottom) maxBottom = top + height;
+  });
+
+  if (minTop === Infinity || maxBottom === -Infinity) return null;
+
+  return {
+    top: minTop,
+    bottom: maxBottom,
+    height: maxBottom - minTop,
+    centerY: (minTop + maxBottom) / 2
+  };
+}
+
+// ============================================================================
+// 6. CĂN CHÍNH XÁC TRỌNG TÂM CỤM TẤT CẢ TỪ KHÓA VÀO ĐÚNG 50% GIỮA TẦM MẮT
 // ============================================================================
 export function lockScrollToSlotOrHighlight(slotEl, bestClusterBoxEl, renderScaleSnapshot) {
   const viewerScrollEl = document.getElementById('viewerScrollContainer');
@@ -321,23 +353,23 @@ export function lockScrollToSlotOrHighlight(slotEl, bestClusterBoxEl, renderScal
 
   viewerScrollEl.style.scrollBehavior = 'auto';
 
-  // Nếu trên trang này có ô Highlight -> Căn giữa tâm hộp đó vào đúng 50% màn hình
-  if (bestClusterBoxEl) {
-    const scaleRatio = pdfState.activePdfScale / (renderScaleSnapshot || pdfState.activePdfScale);
-    const boxTopInSlot = parseFloat(bestClusterBoxEl.style.top || "0") * scaleRatio;
-    const boxHeightInSlot = parseFloat(bestClusterBoxEl.style.height || "20") * scaleRatio;
+  // Đo đạc vùng bao của TẤT CẢ các từ khóa trên trang
+  const bounds = getCombinedHighlightBoundsInSlot(slotEl);
 
-    // Căn chính xác tâm hộp vào giữa màn hình
-    const targetTop = slotEl.offsetTop + boxTopInSlot + (boxHeightInSlot / 2) - Math.round(viewerScrollEl.clientHeight / 2);
+  if (bounds) {
+    const scaleRatio = pdfState.activePdfScale / (renderScaleSnapshot || pdfState.activePdfScale);
+    const clusterCenterYInSlot = bounds.centerY * scaleRatio;
+
+    // Căn chính xác trọng tâm chung của toàn bộ các từ khóa vào giữa màn hình
+    const targetTop = slotEl.offsetTop + clusterCenterYInSlot - Math.round(viewerScrollEl.clientHeight / 2);
     viewerScrollEl.scrollTop = Math.max(0, targetTop);
   } else {
-    // Nếu trang này không có ô nào -> Mặc định đưa mép trên trang vào
     viewerScrollEl.scrollTop = Math.max(0, slotEl.offsetTop - 16);
   }
 }
 
 // ============================================================================
-// 7. VẼ TRANG PDF & LỌC CỤM HIGHLIGHT (ĐẢM BẢO MỌI TRANG KHỚP ĐỀU CÓ HIGHLIGHT)
+// 7. VẼ TRANG PDF & ĐÁNH DẤU CỤM TOÀN BỘ TỪ KHÓA
 // ============================================================================
 export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster = false) {
   if (!pdfState.activePdfInstance) return;
@@ -633,10 +665,9 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
         }
       }
 
-      // NẾU CÓ CỤM GẦN -> CHỈ VẼ TRONG CỤM. NẾU TRANG NÀY CHỈ CÓ TỪ KHÓA LẺ (NHƯ TRANG 73) -> VẪN VẼ ĐỂ CĂN GIỮA MÀN HÌNH
       const boxesToDraw = mergedBoxRects.filter(rect => {
         if (pdfKws.length <= 1) return true;
-        if (qualifyingClusters.length === 0) return true; // Vẫn vẽ từ khóa trên trang để đưa vào giữa tầm mắt
+        if (qualifyingClusters.length === 0) return true;
 
         return qualifyingClusters.some(c => {
           return (rect.charStart >= c.startChar - 8 && rect.charEnd <= c.endChar + 8) ||
@@ -732,27 +763,29 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
 
     redrawPageDrawings(pageNum);
 
-    // Xác định ô Highlight tối ưu để căn giữa màn hình
-    let bestClusterBoxEl = firstHighlightBoxEl;
+    // ========================================================================
+    // ĐÁNH DẤU TOÀN BỘ CÁC HỘP THUỘC CỤM GẦN NHAU ĐỂ TÍNH TRỌNG TÂM CHUNG
+    // ========================================================================
     if (termHitGroupsOnPage.length >= 2) {
       const bestWin = findBestProximityCluster(fullPageNFC, termHitGroupsOnPage);
       if (bestWin) {
-        const matchedBox = allBoxesInfo.find(b => b.charStart <= bestWin.endChar && b.charEnd >= bestWin.startChar);
-        if (matchedBox && matchedBox.boxDiv) {
-          bestClusterBoxEl = matchedBox.boxDiv;
-          bestClusterBoxEl.dataset.bestCluster = "1";
-        }
+        // Đánh dấu bestCluster = 1 cho TẤT CẢ các từ khóa nằm trong cụm này (cả 2, 3, 4, 5 từ)
+        allBoxesInfo.forEach(b => {
+          if (b.charStart <= bestWin.endChar && b.charEnd >= bestWin.startChar && b.boxDiv) {
+            b.boxDiv.dataset.bestCluster = "1";
+          }
+        });
       }
     }
 
     slotEl.dataset.hlCount = String(totalBoxesDrawn);
     if (pageNum === pdfState.activePdfPage) updateActivePageIndicators(pdfState.activePdfPage);
 
-    // LUÔN CĂN GIỮA VÀO TÂM HIGHLIGHT KHI MỞ TRANG HOẶC CHUYỂN TRANG
+    // LUÔN CĂN GIỮA TRỌNG TÂM CẢ CỤM TẤT CẢ TỪ KHÓA VÀO ĐÚNG 50% MÀN HÌNH
     const shouldScrollHl = autoScrollToBestCluster || slotEl.dataset.pendingScrollHl === "true";
     slotEl.dataset.pendingScrollHl = "false";
     if (shouldScrollHl) {
-      lockScrollToSlotOrHighlight(slotEl, bestClusterBoxEl, renderScaleSnapshot);
+      lockScrollToSlotOrHighlight(slotEl, firstHighlightBoxEl, renderScaleSnapshot);
     }
   } catch (err) {
     slotEl.dataset.rendering = "false";
