@@ -1,6 +1,7 @@
 // ========================================================
 // FILE: js/pdf-engine.js
-// NÂNG CẤP ĐẶC TRỊ: KHOANH KHUNG TÔ MÀU ĐA TỪ KHÓA TRÊN PDF (TỐI ĐA 5 TỪ)
+// NÂNG CẤP ĐẶC TRỊ: CHỈ HIGHLIGHT CÁC TỪ KHÓA THỎA MÃN NGUYÊN TẮC 3 (≤ 50 TỪ)
+// Loại bỏ hoàn toàn các khung highlight rác/đứng cô lập ở xa (> 50 từ)
 // ========================================================
 
 import { 
@@ -9,7 +10,8 @@ import {
 } from "./firebase-config.js";
 
 import { 
-  parseSearchBoxQuery, findBestProximityCluster, buildPhraseMatcher 
+  parseSearchBoxQuery, findBestProximityCluster, buildPhraseMatcher,
+  findQualifyingProximityClusters, STRICT_PROXIMITY_WORDS 
 } from "./search-engine.js";
 
 // 1. Quản lý trạng thái PDF
@@ -58,12 +60,10 @@ export function eraseWatermarkByColorSpectrum(canvas) {
     const maxC = Math.max(r, g, b), minC = Math.min(r, g, b);
     const colorSaturation = maxC - minC;
 
-    // Giữ nguyên con dấu đỏ và chữ ký xanh
     if (r > 105 && (r - g) > 25 && (r - b) > 25) continue;
     if (b > 100 && (b - r) > 20) continue;
     if (luminance < 145) continue;
 
-    // Tẩy sạch watermark xám mờ
     if (luminance >= 148 && luminance <= 246 && colorSaturation <= 32) {
       data[i] = 255;
       data[i + 1] = 255;
@@ -75,7 +75,7 @@ export function eraseWatermarkByColorSpectrum(canvas) {
   ctx.putImageData(imgData, 0, 0);
 }
 
-// Bóc tách Watermark nhị phân (chỉ dùng cho file nhẹ)
+// Bóc tách Watermark nhị phân
 export async function removeWatermarkFromPdfBytes(pdfInput) {
   if (!window.PDFLib) return pdfInput;
   try {
@@ -331,8 +331,8 @@ function lockScrollToSlotOrHighlight(slotEl, bestClusterBoxEl, renderScaleSnapsh
 }
 
 // ============================================================================
-// 7. VẼ TRANG PDF & KHOANH KHUNG TÔ MÀU ĐA TỪ KHÓA
-// Ô 1: Vàng (pdf-hl-box-kw1) • Ô 2 (từ khóa 2, 3, 4, 5...): Xanh dạ quang (pdf-hl-box-kw2)
+// 7. VẼ TRANG PDF & CHỈ HIGHLIGHT CÁC TỪ KHÓA THỎA MÃN NGUYÊN TẮC 3 (≤ 50 TỪ)
+// Loại bỏ hoàn toàn các khung highlight rác/đứng cô lập ở xa (> 50 từ)
 // ============================================================================
 export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster = false) {
   if (!pdfState.activePdfInstance) return;
@@ -470,7 +470,7 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
 
     overlayDiv.appendChild(textLayerDiv);
 
-    // BÓC TÁCH ĐA TỪ KHÓA CHO PDF (TỐI ĐA 5 TỪ)
+    // BÓC TÁCH ĐA TỪ KHÓA CHO PDF
     const q1 = parseSearchBoxQuery(pdfState.activeKw1, 5);
     const q2 = parseSearchBoxQuery(pdfState.activeKw2, 5);
     const pdfKws = [], seenPdfTerm = new Set();
@@ -595,6 +595,14 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
       if (hitsForTerm.length > 0) termHitGroupsOnPage.push(hitsForTerm);
     });
 
+    // ========================================================================
+    // LỌC CỤM GẦN NHAU (≤ 50 TỪ): LOẠI BỎ 100% CÁC TỪ KHÓA CÔ LẬP Ở XA
+    // ========================================================================
+    let qualifyingClusters = [];
+    if (pdfKws.length >= 2 && termHitGroupsOnPage.length === pdfKws.length) {
+      qualifyingClusters = findQualifyingProximityClusters(fullPageNFC, termHitGroupsOnPage, STRICT_PROXIMITY_WORDS);
+    }
+
     [1, 2].forEach(bNum => {
       const list = rectsByBox[bNum].sort((a, b) => a.charStart - b.charStart || a.left - b.left);
       const mergedBoxRects = [];
@@ -611,8 +619,19 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
         }
       }
 
+      // CHỈ GIỮ LẠI CÁC TỪ KHÓA NẰM TRONG CỤM GẦN NHAU (≤ 50 TỪ)
+      const boxesToDraw = mergedBoxRects.filter(rect => {
+        if (pdfKws.length <= 1) return true;
+        if (qualifyingClusters.length === 0) return false;
+
+        return qualifyingClusters.some(c => {
+          return (rect.charStart >= c.startChar - 8 && rect.charEnd <= c.endChar + 8) ||
+                 (rect.charStart <= c.endChar && rect.charEnd >= c.startChar);
+        });
+      });
+
       const BORDER_PX = 2;
-      mergedBoxRects.forEach(rect => {
+      boxesToDraw.forEach(rect => {
         const baseW = Math.max(8, rect.right - rect.left);
         const baseH = Math.max(8, rect.bottom - rect.top);
         const innerW = baseW * 1.05;
