@@ -536,6 +536,62 @@ window.rotateViewerDocument = async () => {
     }
   }
 };
+// 6.5. Bật / Tắt chế độ ẩn Watermark tức thì ngay tại trang đang đọc (không trôi trang)
+function updateWatermarkButtonUI() {
+  const btn = document.getElementById('viewerWatermarkBtn');
+  if (!btn) return;
+  const isPdf = ((state.activeViewerFileItem?.fileType || '').toUpperCase() === 'PDF') && !state.isRawTextMode;
+  if (!isPdf) {
+    btn.classList.add('hidden');
+    btn.classList.remove('flex');
+    return;
+  }
+  btn.classList.remove('hidden');
+  btn.classList.add('flex');
+
+  if (pdfState.hideWatermark) {
+    btn.className = "h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-sky-700/80 hover:bg-sky-600 text-white border border-sky-500/60 text-[11px] sm:text-xs font-bold transition flex items-center gap-1 cursor-pointer whitespace-nowrap";
+    btn.title = "Đang ẩn watermark (bấm để hiện lại watermark gốc)";
+    btn.innerHTML = `<span>💧</span><span class="hidden md:inline">Ẩn WM</span>`;
+  } else {
+    btn.className = "h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-600 text-[11px] sm:text-xs font-bold transition flex items-center gap-1 cursor-pointer whitespace-nowrap";
+    btn.title = "Đang hiển thị nguyên bản có watermark (bấm để ẩn watermark)";
+    btn.innerHTML = `<span>💧</span><span class="hidden md:inline">Giữ gốc</span>`;
+  }
+}
+
+window.toggleWatermarkRemoval = async () => {
+  pdfState.hideWatermark = !pdfState.hideWatermark;
+  updateWatermarkButtonUI();
+
+  const currentFileType = (state.activeViewerFileItem?.fileType || 'PDF').toUpperCase();
+  if (currentFileType !== 'PDF' || !pdfState.activePdfInstance || state.isRawTextMode) return;
+
+  // Đánh dấu toàn bộ trang PDF cần vẽ lại theo chế độ mới (giữ nguyên vị trí đang đọc)
+  const slots = pdfState.cachedPdfSlotElements || [];
+  for (let i = 0; i < slots.length; i++) {
+    slots[i].dataset.rendered = "false";
+  }
+
+  const viewerScrollEl = document.getElementById('viewerScrollContainer');
+  const visiblePages = [];
+  if (viewerScrollEl) {
+    const cRect = viewerScrollEl.getBoundingClientRect();
+    for (let i = 0; i < slots.length; i++) {
+      const r = slots[i].getBoundingClientRect();
+      if (r.bottom >= cRect.top - 250 && r.top <= cRect.bottom + 250) {
+        visiblePages.push(i + 1);
+      }
+    }
+  }
+  if (visiblePages.length === 0) visiblePages.push(pdfState.activePdfPage || 1);
+
+  for (const p of visiblePages) {
+    if (p >= 1 && p <= pdfState.activePdfInstance.numPages) {
+      await renderSinglePdfPageSlot(p, false);
+    }
+  }
+};
 
 // 7. Tìm kiếm trong tệp (bao gồm cả nội dung trang và Ghi chú theo trang)
 window.toggleInDocSearchBar = (forceShow = null) => {
