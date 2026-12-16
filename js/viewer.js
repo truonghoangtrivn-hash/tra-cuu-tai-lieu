@@ -1185,6 +1185,8 @@ export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
   }
   if (rawTextWrapper) rawTextWrapper.style.zoom = 1;
   const currentFileType = fileObj ? (fileObj.fileType || 'TEXT').toUpperCase() : 'TEXT';
+  pdfState.hideWatermark = true;
+updateWatermarkButtonUI();
 
   const vBadge = document.getElementById('viewerBadge');
   if (vBadge) vBadge.textContent = `${currentFileType} GỐC`;
