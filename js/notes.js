@@ -1,9 +1,7 @@
 // ========================================================
 // FILE: js/notes.js
 // BƯỚC 1: GHI NHỚ VỊ TRÍ CUỘN CHÍNH XÁC CỦA DÒNG ĐANG XEM KHI LƯU GHI CHÚ
-// 1. Khi tạo ghi chú: Tự động đo đạc vị trí chiều dọc (% độ cao trên trang) mà mắt bạn đang nhìn
-// 2. Khi bấm xem ghi chú: Nhảy thẳng đến đúng dòng/đoạn văn đó và căn ngay giữa màn hình
-// 3. Khóa tách biệt 100% theo từng bài đăng, từng tệp đính kèm và sắp xếp theo số trang tăng dần
+// + TỰ ĐỘNG CẬP NHẬT CHỈ MỤC TÌM KIẾM TỨC THÌ KHI THÊM/SỬA/XÓA GHI CHÚ
 // ========================================================
 
 import { 
@@ -52,7 +50,7 @@ function isAnnotationBelongingToCurrentFile(ann, identity) {
   return true;
 }
 
-// 3. Lưu danh sách Ghi chú trang lên Firebase đám mây
+// 3. Lưu danh sách Ghi chú trang lên Firebase đám mây & cập nhật tức thì bộ tìm kiếm
 export async function saveDocAnnotationsToCloud(docItem) {
   if (!docItem) return;
   const annots = docItem.annotations || [];
@@ -64,6 +62,9 @@ export async function saveDocAnnotationsToCloud(docItem) {
     }
   }
   renderLeftPageNotesSidebar();
+  if (window.refreshDocSearchIndex) {
+    window.refreshDocSearchIndex(docItem);
+  }
 }
 
 // 4. Thu gọn / Mở rộng Thanh Ghi chú bên trái
@@ -204,7 +205,6 @@ window.addQuickPageNoteFromSidebar = async () => {
   const container = document.getElementById('viewerScrollContainer');
   const slotEl = document.getElementById(`pdf-page-slot-${curPage}`);
 
-  // TÍNH TOÁN VỊ TRÍ CHIỀU DỌC ĐANG XEM TRÊN TRANG NÀY (0.0 = đầu trang, 0.5 = giữa trang, 1.0 = cuối trang)
   let scrollRatioInPage = 0.35;
   if (slotEl && container) {
     const slotTop = slotEl.offsetTop;
@@ -223,7 +223,7 @@ window.addQuickPageNoteFromSidebar = async () => {
     color: "yellow",
     note: rawNote,
     pageNum: curPage,
-    scrollRatioInPage: Number(scrollRatioInPage.toFixed(4)), // Ghi nhớ tọa độ chính xác
+    scrollRatioInPage: Number(scrollRatioInPage.toFixed(4)),
     fileId: identity.fileId,
     fileName: identity.fileName,
     createdAt: new Date().toLocaleString('vi-VN'),
@@ -258,13 +258,11 @@ window.jumpToLeftPageNote = async (pageNum, fileId, scrollRatio = 0.35) => {
     }
   }
 
-  // Nếu viewer.js đã hỗ trợ hàm nhảy đúng tọa độ
   if (window.goToPdfPageWithOffset) {
     await window.goToPdfPageWithOffset(targetPage, scrollRatio);
   } else if (window.goToPdfPage) {
     await window.goToPdfPage(targetPage);
     
-    // Tự động cuộn căn đúng dòng đã lưu
     setTimeout(() => {
       const slotEl = document.getElementById(`pdf-page-slot-${targetPage}`);
       const container = document.getElementById('viewerScrollContainer');
