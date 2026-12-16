@@ -22,6 +22,7 @@ export const pdfState = {
   activePdfPage: 1,
   activePdfScale: 1.20,
   activeViewerRotation: 0,
+  hideWatermark: true,
   activeKw1: "",
   activeKw2: "",
   activeViewerDoc: null,
@@ -426,7 +427,9 @@ export async function renderSinglePdfPageSlot(pageNum, autoScrollToBestCluster =
       pdfState.pdfActiveRenderTasks.delete(pageNum);
     }
 
-    eraseWatermarkByColorSpectrum(offCanvas);
+    if (pdfState.hideWatermark) {
+   eraseWatermarkByColorSpectrum(offCanvas);
+ }
 
     const canvas = slotEl.querySelector('.pdf-page-canvas');
     const overlayDiv = slotEl.querySelector('.pdf-page-overlay');
