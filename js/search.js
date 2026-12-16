@@ -802,9 +802,9 @@ export function performSearch() {
 
 window.performSearch = performSearch;
 
-// 10. THẺ KẾT QUẢ TINH GIẢN & NỀN XEN KẼ DỄ PHÂN BIỆT
+// 10. THẺ KẾT QUẢ THOÁNG RÕ: HÀNG 1 HIỆN ĐẦY ĐỦ TÊN BÀI ĐĂNG, CÁC HÀNG DƯỚI HIỆN TỪNG TỆP ĐÍNH KÈM
 export function renderCompactDocRowHtml(itemObj, rankIdx) {
-  const { doc: d, bestMatch } = itemObj;
+  const { doc: d, bestMatch, matchedPages = [] } = itemObj;
   const bestPageNum = bestMatch ? bestMatch.pageNum : 1;
   
   const searchInput1 = document.getElementById('searchInput1');
@@ -813,11 +813,11 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
   const kw2Val = searchInput2 ? searchInput2.value.trim() : "";
 
   const snippetHtml = buildProximitySnippetHtml(bestMatch, kw1Val, kw2Val);
-  const pageLabel = formatProximityBadgeLabel(bestMatch, d);
+  const filesList = Array.isArray(d.filesList) ? d.filesList : [];
 
-  const targetFileObj = (bestMatch?.pageObj?.fileId ? (d.filesList || []).find(f => f.fileId === bestMatch.pageObj.fileId) : null)
-    || (d.filesList || []).find(f => f.fileName === bestMatch?.pageObj?.fileName)
-    || (d.filesList ? d.filesList[0] : null);
+  const targetFileObj = (bestMatch?.pageObj?.fileId ? filesList.find(f => f.fileId === bestMatch.pageObj.fileId) : null)
+    || filesList.find(f => f.fileName === bestMatch?.pageObj?.fileName)
+    || (filesList.length > 0 ? filesList[0] : null);
   const targetFileId = targetFileObj ? targetFileObj.fileId : '';
 
   const isOdd = (rankIdx % 2 !== 0);
@@ -826,9 +826,77 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
     : 'bg-white border-slate-200';
 
   const isAnnMatch = Boolean(bestMatch?.pageObj?.isPageAnnotation);
-  const badgeStyle = isAnnMatch
-    ? 'text-amber-900 bg-amber-100 border-amber-300'
-    : 'text-slate-700 bg-white hover:bg-slate-100 border-slate-300';
+
+  // Dựng danh sách từng hàng tệp đính kèm nằm ngay dưới tên bài đăng
+  let attachedFilesRowsHtml = "";
+  if (filesList.length > 0) {
+    const rowsHtml = filesList.map((f) => {
+      const fNameTrim = (f.fileName || "").trim();
+      const fileMatch = matchedPages.find(m => {
+        if (m.pageObj?.isMetaBlock) return false;
+        if (m.pageObj?.fileId && f.fileId && m.pageObj.fileId === f.fileId) return true;
+        if (m.pageObj?.fileName && fNameTrim && m.pageObj.fileName.trim() === fNameTrim) return true;
+        if (filesList.length === 1 && !m.pageObj?.isNote) return true;
+        return false;
+      });
+
+      const isBestFile = Boolean(
+        !bestMatch?.pageObj?.isMetaBlock &&
+        targetFileObj &&
+        ((f.fileId && targetFileObj.fileId === f.fileId) || (fNameTrim && targetFileObj.fileName === fNameTrim))
+      );
+
+      let fileBadgeHtml = "";
+      if (fileMatch) {
+        let posText = `Trang ${fileMatch.pageNum || 1}`;
+        if (fileMatch.pageObj?.isPageAnnotation) {
+          posText = `📌 Ghi chú • Trang ${fileMatch.pageNum || 1}`;
+        } else if (fileMatch.pageObj?.isFileNameBlock) {
+          posText = `📎 Khớp tên tệp`;
+        } else if (fileMatch.pageObj?.sheetName) {
+          posText = `Sheet: ${fileMatch.pageObj.sheetName}`;
+        } else if (fileMatch.isCrossPage) {
+          posText = `Trang ${fileMatch.pageNum}-${fileMatch.crossNextPage || (fileMatch.pageNum + 1)}`;
+        }
+        if (isBestFile && filesList.length > 1) {
+          posText = `★ ${posText}`;
+        }
+
+        const pillCls = fileMatch.pageObj?.isPageAnnotation
+          ? "text-amber-900 bg-amber-100 border-amber-300"
+          : (isBestFile ? "text-[#A51C30] bg-rose-50 border-rose-300" : "text-slate-700 bg-white border-slate-300");
+
+        fileBadgeHtml = `<span class="text-[11px] font-extrabold border px-2 py-0.5 rounded-md shrink-0 whitespace-nowrap shadow-2xs ${pillCls}">${escapeHtml(posText)}</span>`;
+      }
+
+      const fileClickPage = fileMatch ? (fileMatch.pageNum || 1) : 1;
+      const rowCls = isBestFile
+        ? "bg-rose-50/60 border-rose-200/90 hover:bg-rose-100/70"
+        : (fileMatch ? "bg-amber-50/40 border-amber-200/80 hover:bg-amber-100/60" : "bg-slate-50/80 border-slate-200/80 hover:bg-slate-100");
+
+      return `
+        <div onclick="event.stopPropagation(); window.saveCurrentSearchInputsToHistory(); if(window.openOriginalAtPage) window.openOriginalAtPage('${d.id}', ${fileClickPage}, '${escapeHtml(f.fileId || '')}')"
+             class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border ${rowCls} transition cursor-pointer">
+          <div class="flex items-start sm:items-center gap-2 min-w-0 flex-1">
+            <span class="mt-0.5 sm:mt-0 shrink-0">${getFileBadgeMini(f.fileType)}</span>
+            <span class="text-xs font-semibold ${isBestFile ? 'text-slate-900' : 'text-slate-700'} break-words leading-snug min-w-0 flex-1">${highlightBothKeywordsInPlainText(f.fileName || 'Tệp đính kèm', kw1Val, kw2Val, true)}</span>
+          </div>
+          ${fileBadgeHtml}
+        </div>`;
+    }).join('');
+
+    const metaNoticeHtml = bestMatch?.pageObj?.isMetaBlock
+      ? `<div class="flex items-center"><span class="text-[11px] font-extrabold text-[#A51C30] bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md">🏷️ Khớp Tiêu đề / Chủ đề</span></div>`
+      : "";
+
+    attachedFilesRowsHtml = `<div class="space-y-1.5 pt-0.5">${metaNoticeHtml}${rowsHtml}</div>`;
+  } else {
+    const fallbackLabel = formatProximityBadgeLabel(bestMatch, d);
+    attachedFilesRowsHtml = `
+      <div class="flex items-center pt-0.5">
+        <span class="text-[11px] font-extrabold text-slate-700 bg-slate-50 border border-slate-300 px-2.5 py-0.5 rounded-md">${escapeHtml(fallbackLabel)}</span>
+      </div>`;
+  }
 
   const directNotePage = (d.indexedPages || []).find(p => p.isNote);
   let noteBoxHtml = "";
@@ -847,15 +915,16 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
     <div onclick="window.saveCurrentSearchInputsToHistory(); if(window.openOriginalAtPage) window.openOriginalAtPage('${d.id}', ${bestPageNum}, '${targetFileId}')" 
          class="harvard-result-card group cursor-pointer rounded-xl border ${cardBgClass} hover:border-[#A51C30] hover:shadow-md px-4 py-3.5 space-y-2.5 transition-all duration-150">
       
-      <div class="flex items-center justify-between gap-3">
-        <div class="flex items-center gap-2.5 min-w-0 flex-1">
-          <span class="text-xs font-black text-[#A51C30] bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md shrink-0">#${rankIdx + 1}</span>
-          <span class="font-bold text-slate-900 group-hover:text-[#A51C30] text-sm sm:text-base break-words transition flex-1 tracking-tight">${highlightBothKeywordsInPlainText(d.title, kw1Val, kw2Val, true)}</span>
-        </div>
-        <div class="shrink-0">
-          <span class="text-xs font-extrabold border px-2.5 py-1 rounded-md transition shadow-2xs ${badgeStyle}">${escapeHtml(pageLabel)}</span>
+      <!-- HÀNG 1: HIỆN ĐẦY ĐỦ TÊN BÀI ĐĂNG (100% CHIỀU NGANG) -->
+      <div class="flex items-start gap-2.5 w-full">
+        <span class="text-xs font-black text-[#A51C30] bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md shrink-0 mt-0.5">#${rankIdx + 1}</span>
+        <div class="font-bold text-slate-900 group-hover:text-[#A51C30] text-sm sm:text-base leading-snug break-words flex-1 tracking-tight">
+          ${highlightBothKeywordsInPlainText(d.title, kw1Val, kw2Val, true)}
         </div>
       </div>
+
+      <!-- CÁC HÀNG DƯỚI: TÊN TỪNG TỆP ĐÍNH KÈM TRONG BÀI ĐĂNG + VỊ TRÍ TRANG KHỚP -->
+      ${attachedFilesRowsHtml}
 
       ${noteBoxHtml}
 
@@ -866,7 +935,6 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
       ` : ''}
     </div>`;
 }
-
 // 11. HIỂN THỊ KẾT QUẢ
 export function renderResults(closeItems, distantItems, fuzzyItems) {
   const resultsList = document.getElementById('resultsList');
