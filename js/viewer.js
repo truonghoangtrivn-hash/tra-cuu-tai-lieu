@@ -1,6 +1,7 @@
 // ========================================================
 // FILE: js/viewer.js
-// NÂNG CẤP: HIỂN THỊ CHUẨN ĐẸP TỆP TXT TỪ "NẠP TEXT" + RÚT GỌN TÊN TỆP THÔNG MINH
+// NÂNG CẤP: TƯƠNG THÍCH TÌM KIẾM TOÀN DIỆN (GHI CHÚ TRANG, TÊN TỆP, TIÊU ĐỀ)
+// + HIỂN THỊ CHUẨN ĐẸP TỆP TXT + RÚT GỌN TÊN TỆP THÔNG MINH
 // & LUÔN CĂN CHÍNH GIỮA TRỌNG TÂM TOÀN BỘ CỤM 2/3/4/5 TỪ KHÓA
 // ========================================================
 
@@ -430,7 +431,7 @@ function syncFloatingNoteBoxForScannedDoc(targetPageNum, isFirstOpen = false) {
 
   const kw1 = pdfState.activeKw1 || "";
   const kw2 = pdfState.activeKw2 || "";
-  const pages = currentDoc.indexedPages || [];
+  const pages = (currentDoc.indexedPages || []).filter(p => !p.isPageAnnotation && !p.isFileNameBlock && !p.isMetaBlock);
   let targetText = "";
 
   const activeFileName = state.activeViewerFileItem?.fileName || "";
@@ -512,7 +513,7 @@ window.rotateViewerDocument = async () => {
   }
 };
 
-// 7. Tìm kiếm trong tệp
+// 7. Tìm kiếm trong tệp (bao gồm cả nội dung trang và Ghi chú theo trang)
 window.toggleInDocSearchBar = (forceShow = null) => {
   const bar = document.getElementById('viewerSearchBar');
   const inp = document.getElementById('inDocSearchInput');
@@ -614,7 +615,7 @@ window.executeInDocSearch = async () => {
 
   const q = parseSearchBoxQuery(rawTerm);
   const currentFileName = state.activeViewerFileItem?.fileName || "";
-  const pages = state.activeViewerDoc.indexedPages || [];
+  const pages = (state.activeViewerDoc.indexedPages || []).filter(p => !p.isFileNameBlock && !p.isMetaBlock);
 
   pages.forEach(p => {
     if (currentFileName && p.fileName && p.fileName !== currentFileName) return;
@@ -626,8 +627,12 @@ window.executeInDocSearch = async () => {
         break;
       }
     }
-    if (hasMatch) inDocMatchingPagesList.push(p.pageNum);
+    if (hasMatch && !inDocMatchingPagesList.includes(p.pageNum)) {
+      inDocMatchingPagesList.push(p.pageNum);
+    }
   });
+
+  inDocMatchingPagesList.sort((a, b) => a - b);
 
   const totalMatches = inDocMatchingPagesList.length;
   if (totalMatches === 0) {
@@ -938,7 +943,7 @@ export function populateRawTextViewWithPageAnchors(item, kw1, kw2) {
   const allFiles = item.filesList || [];
   const hasMultipleFiles = allFiles.length > 1;
 
-  const allIndexedPages = item.indexedPages || [];
+  const allIndexedPages = (item.indexedPages || []).filter(p => !p.isPageAnnotation && !p.isFileNameBlock && !p.isMetaBlock);
   let fileSpecificPages = [];
 
   if (hasMultipleFiles && activeFileName) {
@@ -1100,7 +1105,7 @@ export async function loadAndDisplayViewerFile(fileObj, targetPageNum = 1) {
       let txtContent = "";
       const activeFileNameLower = (fileObj.fileName || "").trim().toLowerCase();
       const matchedTxtPages = (state.activeViewerDoc?.indexedPages || []).filter(
-        p => !p.isNote && p.fileName && p.fileName.trim().toLowerCase() === activeFileNameLower
+        p => !p.isNote && !p.isPageAnnotation && !p.isFileNameBlock && !p.isMetaBlock && p.fileName && p.fileName.trim().toLowerCase() === activeFileNameLower
       );
       if (matchedTxtPages.length > 0) {
         txtContent = matchedTxtPages.map(p => (p.rawText || "").trim()).filter(Boolean).join("\n\n");
@@ -1268,7 +1273,7 @@ export function renderViewerMatchedPageChips(item, activePage) {
     state.activeRankedMatchedPages = matchMeta.rankedPages;
   } else {
     const allTerms = [...q1.terms, ...q2.terms], scored = [];
-    (item.indexedPages || []).forEach(p => {
+    (item.indexedPages || []).filter(p => !p.isFileNameBlock && !p.isMetaBlock).forEach(p => {
       const groups = []; let ok = true;
       for (const t of allTerms) {
         const res = findTermOccurrencesInPage(p, t);
@@ -1301,12 +1306,15 @@ export function renderViewerMatchedPageChips(item, activePage) {
   list.innerHTML = state.activeRankedMatchedPages.map((rp, idx) => {
     const isCurrent = rp.pageNum === activePage && (!rp.pageObj?.fileName || rp.pageObj.fileName === state.activeViewerFileItem?.fileName);
     const isBest = idx === 0, isDistant = !rp.isCloseMatch;
+    const isPageAnn = Boolean(rp.pageObj?.isPageAnnotation);
     const cls = isCurrent 
       ? 'bg-amber-400 text-slate-950 font-extrabold shadow' 
       : (isDistant ? 'bg-slate-900 text-slate-400 border border-slate-800 hover:bg-slate-800' : 'bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700');
     
     let pageShortLabel = hasMultipleFiles ? `Tr.${rp.pageNum}` : `Trang ${rp.pageNum}`;
-    if (rp.pageObj?.sheetName) {
+    if (isPageAnn) {
+      pageShortLabel = `📌 Ghi chú Tr.${rp.pageNum}`;
+    } else if (rp.pageObj?.sheetName) {
       pageShortLabel = `Sheet: ${rp.pageObj.sheetName}`;
     } else if (rp.pageObj?.isNote) {
       pageShortLabel = `Ghi chú`;
@@ -1317,22 +1325,24 @@ export function renderViewerMatchedPageChips(item, activePage) {
     if (hasMultipleFiles && rp.pageObj?.fileName) {
       const shortFile = chipShortNamesMap.get(rp.pageObj.fileName) || rp.pageObj.fileName.replace(/\.[^/.]+$/, "").slice(0, 15);
       chipLabel = `${shortFile} • ${pageShortLabel}`;
-      fullTooltip = `${rp.pageObj.fileName} • Trang ${rp.pageNum}`;
+      fullTooltip = `${rp.pageObj.fileName} • ${pageShortLabel}`;
     }
 
-    const matchingFileObj = (item.filesList || []).find(f => f.fileName === rp.pageObj?.fileName);
+    const matchingFileObj = (rp.pageObj?.fileId ? (item.filesList || []).find(f => f.fileId === rp.pageObj.fileId) : null)
+      || (item.filesList || []).find(f => f.fileName === rp.pageObj?.fileName);
     const targetFileIdParam = matchingFileObj ? matchingFileObj.fileId : '';
+    const scrollRatioParam = (isPageAnn && rp.pageObj?.annotationScrollRatio !== undefined) ? rp.pageObj.annotationScrollRatio : 0.42;
 
-    return `<button type="button" title="${escapeHtml(fullTooltip)}" data-page="${rp.pageNum}" data-filename="${escapeHtml(rp.pageObj?.fileName || '')}" data-distant="${isDistant ? '1' : '0'}" onclick="window.goToMatchedPosition(${rp.pageNum}, '${targetFileIdParam}')" class="page-chip-btn ${cls} px-2 py-0.5 rounded text-[11px] sm:text-xs transition cursor-pointer">${isBest ? '★ ' : ''}${escapeHtml(chipLabel)}</button>`;
+    return `<button type="button" title="${escapeHtml(fullTooltip)}" data-page="${rp.pageNum}" data-filename="${escapeHtml(rp.pageObj?.fileName || '')}" data-distant="${isDistant ? '1' : '0'}" onclick="window.goToMatchedPosition(${rp.pageNum}, '${targetFileIdParam}', ${scrollRatioParam})" class="page-chip-btn ${cls} px-2 py-0.5 rounded text-[11px] sm:text-xs transition cursor-pointer">${isBest ? '★ ' : ''}${escapeHtml(chipLabel)}</button>`;
   }).join('');
 }
 
-// BẤM CHIP TRANG -> CĂN CHÍNH XÁC TRỌNG TÂM CỤM TẤT CẢ CÁC TỪ KHÓA
-window.goToMatchedPosition = async (pageNum, targetFileId) => {
+// BẤM CHIP TRANG -> CĂN CHÍNH XÁC TRỌNG TÂM CỤM TẤT CẢ CÁC TỪ KHÓA (HOẶC DÒNG GHI CHÚ ĐÃ LƯU)
+window.goToMatchedPosition = async (pageNum, targetFileId, scrollRatio = 0.42) => {
   if (targetFileId && state.activeViewerFileItem?.fileId !== targetFileId) {
     await window.switchViewerAttachedFile(targetFileId);
   }
-  await window.goToPdfPageWithOffset(pageNum, 0.42);
+  await window.goToPdfPageWithOffset(pageNum, scrollRatio);
 };
 
 // 14. Chuyển trang PDF
