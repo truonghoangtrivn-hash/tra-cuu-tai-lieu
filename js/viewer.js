@@ -1,6 +1,7 @@
 // ========================================================
 // FILE: js/viewer.js
-// NÂNG CẤP: TƯƠNG THÍCH TÌM KIẾM TOÀN DIỆN (GHI CHÚ TRANG, TÊN TỆP, TIÊU ĐỀ)
+// NÂNG CẤP: KHÓA GHIM TỌA ĐỘ CHUẨN PIXEL KHI ZOOM 2 NGÓN TAY TRÊN ĐIỆN THOẠI
+// + TƯƠNG THÍCH TÌM KIẾM TOÀN DIỆN (GHI CHÚ TRANG, TÊN TỆP, TIÊU ĐỀ)
 // + HIỂN THỊ CHUẨN ĐẸP TỆP TXT + RÚT GỌN TÊN TỆP THÔNG MINH
 // & LUÔN CĂN CHÍNH GIỮA TRỌNG TÂM TOÀN BỘ CỤM 2/3/4/5 TỪ KHÓA
 // ========================================================
@@ -45,10 +46,14 @@ let initialPinchDistance = 0;
 let initialScaleOnPinch = 1.0;
 let lastPinchRatio = 1.0;
 
-let pinchTouchOriginScrollTop = 0;
-let pinchTouchOriginScrollLeft = 0;
-let pinchFocalOffsetY = 0;
-let pinchFocalOffsetX = 0;
+// Hệ tọa độ ghim trực tiếp vào đúng Trang PDF dưới 2 ngón tay (chống nhảy trang tuyệt đối)
+let pinchAnchorSlot = null;
+let pinchAnchorRelX = 0.5;
+let pinchAnchorRelY = 0.5;
+let pinchStartFocalClientX = 0;
+let pinchStartFocalClientY = 0;
+let pinchCurrentFocalClientX = 0;
+let pinchCurrentFocalClientY = 0;
 
 let currentCleanedPdfBytes = null;
 let currentLoadedTxtContent = "";
@@ -60,6 +65,25 @@ function getActiveViewerContentWrapper() {
   const otherW = document.getElementById('otherOriginalWrapper');
   if (otherW && !otherW.classList.contains('hidden')) return otherW;
   return document.getElementById('rawTextWrapper') || otherW;
+}
+
+function findPdfSlotAtClientY(focalClientY) {
+  const slots = pdfState.cachedPdfSlotElements || [];
+  if (slots.length === 0) return null;
+  let bestSlot = null;
+  let bestDist = Infinity;
+  for (let i = 0; i < slots.length; i++) {
+    const r = slots[i].getBoundingClientRect();
+    if (focalClientY >= r.top && focalClientY <= r.bottom) {
+      return slots[i];
+    }
+    const dist = focalClientY < r.top ? (r.top - focalClientY) : (focalClientY - r.bottom);
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestSlot = slots[i];
+    }
+  }
+  return bestSlot;
 }
 
 function renderTxtFileIntoOriginalWrapper(fileObj, txtRaw) {
@@ -694,11 +718,85 @@ if (inDocSearchInputEl) {
   });
 }
 
-// 8. CẢM BIẾN PHÓNG TO / THU NHỎ 2 NGÓN TAY
+// ============================================================================
+// 8. CẢM BIẾN PHÓNG TO / THU NHỎ 2 NGÓN TAY CHUẨN PIXEL (GHIM CHẶT ĐÚNG TRANG)
+// ============================================================================
 export function setupMobilePinchToZoomGesture() {
   const container = document.getElementById('viewerScrollContainer');
   if (!container || container.dataset.pinchBound === 'true') return;
   container.dataset.pinchBound = 'true';
+
+  const commitPinchGesture = () => {
+    if (!isPinchingNow) return;
+    isPinchingNow = false;
+    initialPinchDistance = 0;
+
+    isTouchFlingLocked = true;
+    clearTimeout(pinchLockTimer);
+    pinchLockTimer = setTimeout(() => { isTouchFlingLocked = false; }, 280);
+
+    const isPdf = ((state.activeViewerFileItem?.fileType || 'PDF').toUpperCase() === 'PDF') && !state.isRawTextMode;
+    const wrapper = getActiveViewerContentWrapper();
+    const anchorEl = pinchAnchorSlot;
+
+    if (wrapper && lastPinchRatio > 0 && Math.abs(lastPinchRatio - 1.0) > 0.02) {
+      const finalScale = Math.max(0.4, Math.min(3.5, Number((initialScaleOnPinch * lastPinchRatio).toFixed(2))));
+
+      pdfState.isProgrammaticScrolling = true;
+      container.style.scrollBehavior = 'auto';
+
+      // Gỡ lớp xem trước GPU trước khi đo tọa độ thật
+      wrapper.style.transform = '';
+      wrapper.style.willChange = '';
+
+      if (isPdf && pdfState.activePdfInstance) {
+        pdfState.activePdfScale = finalScale;
+        applyLivePdfSlotsScale(finalScale);
+
+        // GHIM CHẶT CHÍNH XÁC ĐẾN TỪNG PIXEL ĐIỂM NGAY DƯỚI 2 NGÓN TAY TRÊN ĐÚNG TRANG ĐÓ
+        if (anchorEl) {
+          const newRect = anchorEl.getBoundingClientRect();
+          const pointNowX = newRect.left + (pinchAnchorRelX * newRect.width);
+          const pointNowY = newRect.top + (pinchAnchorRelY * newRect.height);
+          const deltaX = pointNowX - pinchCurrentFocalClientX;
+          const deltaY = pointNowY - pinchCurrentFocalClientY;
+
+          container.scrollTop = Math.max(0, container.scrollTop + deltaY);
+          container.scrollLeft = Math.max(0, container.scrollLeft + deltaX);
+
+          const anchorPageNum = parseInt(anchorEl.dataset?.pageNum || "", 10);
+          if (!isNaN(anchorPageNum) && anchorPageNum >= 1) {
+            updateActivePageIndicators(anchorPageNum);
+          }
+        }
+
+        setTimeout(() => {
+          pdfState.isProgrammaticScrolling = false;
+          scheduleSharpPdfReRenderAtCurrentScale();
+        }, 280);
+      } else {
+        state.activeDocZoom = finalScale;
+        applyNonPdfZoomAndRotation();
+
+        requestAnimationFrame(() => {
+          if (anchorEl) {
+            const newRect = anchorEl.getBoundingClientRect();
+            const pointNowX = newRect.left + (pinchAnchorRelX * newRect.width);
+            const pointNowY = newRect.top + (pinchAnchorRelY * newRect.height);
+            container.scrollTop = Math.max(0, container.scrollTop + (pointNowY - pinchCurrentFocalClientY));
+            container.scrollLeft = Math.max(0, container.scrollLeft + (pointNowX - pinchCurrentFocalClientX));
+          }
+          setTimeout(() => { pdfState.isProgrammaticScrolling = false; }, 180);
+        });
+      }
+    } else if (wrapper) {
+      wrapper.style.transform = '';
+      wrapper.style.willChange = '';
+    }
+
+    lastPinchRatio = 1.0;
+    pinchAnchorSlot = null;
+  };
 
   container.addEventListener('touchstart', (e) => {
     if (pdfState.isDrawingMode) return;
@@ -719,14 +817,27 @@ export function setupMobilePinchToZoomGesture() {
       const wrapper = getActiveViewerContentWrapper();
       if (!wrapper) return;
 
-      const cRect = container.getBoundingClientRect();
-      pinchTouchOriginScrollTop = container.scrollTop;
-      pinchTouchOriginScrollLeft = container.scrollLeft;
-
       const focalClientX = (t1.clientX + t2.clientX) / 2;
       const focalClientY = (t1.clientY + t2.clientY) / 2;
-      pinchFocalOffsetX = focalClientX - cRect.left;
-      pinchFocalOffsetY = focalClientY - cRect.top;
+      pinchStartFocalClientX = focalClientX;
+      pinchStartFocalClientY = focalClientY;
+      pinchCurrentFocalClientX = focalClientX;
+      pinchCurrentFocalClientY = focalClientY;
+
+      // Ghi nhận đúng trang PDF (hoặc khung nội dung) và tỷ lệ tọa độ (relX, relY) ngay tại điểm giữa 2 ngón tay
+      if (isPdf && pdfState.activePdfInstance) {
+        pinchAnchorSlot = findPdfSlotAtClientY(focalClientY);
+        if (pinchAnchorSlot) {
+          const sRect = pinchAnchorSlot.getBoundingClientRect();
+          pinchAnchorRelX = (focalClientX - sRect.left) / Math.max(1, sRect.width);
+          pinchAnchorRelY = (focalClientY - sRect.top) / Math.max(1, sRect.height);
+        }
+      } else {
+        pinchAnchorSlot = wrapper;
+        const wRectInit = wrapper.getBoundingClientRect();
+        pinchAnchorRelX = (focalClientX - wRectInit.left) / Math.max(1, wRectInit.width);
+        pinchAnchorRelY = (focalClientY - wRectInit.top) / Math.max(1, wRectInit.height);
+      }
 
       const wRect = wrapper.getBoundingClientRect();
       const originX = focalClientX - wRect.left;
@@ -747,6 +858,9 @@ export function setupMobilePinchToZoomGesture() {
     }
 
     if (isPinchingNow && e.touches && e.touches.length === 2 && initialPinchDistance > 0) {
+      // Khóa cuộn tự do của trình duyệt trong lúc 2 ngón tay đang phóng to/thu nhỏ
+      if (e.cancelable) e.preventDefault();
+
       const t1 = e.touches[0];
       const t2 = e.touches[1];
       const currentDistance = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
@@ -756,70 +870,30 @@ export function setupMobilePinchToZoomGesture() {
       if (projectedScale < 0.4) lastPinchRatio = 0.4 / initialScaleOnPinch;
       if (projectedScale > 3.5) lastPinchRatio = 3.5 / initialScaleOnPinch;
 
-      const cRect = container.getBoundingClientRect();
       const focalClientX = (t1.clientX + t2.clientX) / 2;
       const focalClientY = (t1.clientY + t2.clientY) / 2;
-      pinchFocalOffsetX = focalClientX - cRect.left;
-      pinchFocalOffsetY = focalClientY - cRect.top;
+      pinchCurrentFocalClientX = focalClientX;
+      pinchCurrentFocalClientY = focalClientY;
+
+      const panDx = focalClientX - pinchStartFocalClientX;
+      const panDy = focalClientY - pinchStartFocalClientY;
 
       const wrapper = getActiveViewerContentWrapper();
       if (wrapper) {
-        wrapper.style.transform = `scale3d(${lastPinchRatio}, ${lastPinchRatio}, 1)`;
+        wrapper.style.transform = `translate3d(${panDx}px, ${panDy}px, 0) scale3d(${lastPinchRatio}, ${lastPinchRatio}, 1)`;
       }
     }
-  }, { passive: true });
+  }, { passive: false });
 
   container.addEventListener('touchend', (e) => {
     if (isPinchingNow && (!e.touches || e.touches.length < 2)) {
-      isPinchingNow = false;
-      initialPinchDistance = 0;
+      commitPinchGesture();
+    }
+  }, { passive: true });
 
-      isTouchFlingLocked = true;
-      clearTimeout(pinchLockTimer);
-      pinchLockTimer = setTimeout(() => { isTouchFlingLocked = false; }, 300);
-
-      const isPdf = ((state.activeViewerFileItem?.fileType || 'PDF').toUpperCase() === 'PDF') && !state.isRawTextMode;
-      const wrapper = getActiveViewerContentWrapper();
-
-      if (wrapper && lastPinchRatio > 0 && Math.abs(lastPinchRatio - 1.0) > 0.02) {
-        const finalScale = Math.max(0.4, Math.min(3.5, Number((initialScaleOnPinch * lastPinchRatio).toFixed(2))));
-        const actualRatio = finalScale / initialScaleOnPinch;
-
-        const newScrollTop = (pinchTouchOriginScrollTop + pinchFocalOffsetY) * actualRatio - pinchFocalOffsetY;
-        const newScrollLeft = (pinchTouchOriginScrollLeft + pinchFocalOffsetX) * actualRatio - pinchFocalOffsetX;
-
-        pdfState.isProgrammaticScrolling = true;
-        container.style.scrollBehavior = 'auto';
-
-        if (isPdf && pdfState.activePdfInstance) {
-          pdfState.activePdfScale = finalScale;
-          applyLivePdfSlotsScale(finalScale);
-          container.scrollTop = Math.max(0, newScrollTop);
-          container.scrollLeft = Math.max(0, newScrollLeft);
-          wrapper.style.transform = '';
-          wrapper.style.willChange = '';
-
-          setTimeout(() => {
-            pdfState.isProgrammaticScrolling = false;
-            scheduleSharpPdfReRenderAtCurrentScale();
-          }, 300);
-        } else {
-          state.activeDocZoom = finalScale;
-          applyNonPdfZoomAndRotation();
-          wrapper.style.transform = '';
-          wrapper.style.willChange = '';
-
-          requestAnimationFrame(() => {
-            container.scrollTop = Math.max(0, newScrollTop);
-            container.scrollLeft = Math.max(0, newScrollLeft);
-            setTimeout(() => { pdfState.isProgrammaticScrolling = false; }, 180);
-          });
-        }
-      } else if (wrapper) {
-        wrapper.style.transform = '';
-        wrapper.style.willChange = '';
-      }
-      lastPinchRatio = 1.0;
+  container.addEventListener('touchcancel', () => {
+    if (isPinchingNow) {
+      commitPinchGesture();
     }
   }, { passive: true });
 }
