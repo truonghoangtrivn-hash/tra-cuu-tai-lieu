@@ -1685,4 +1685,5 @@ window.toggleViewerMode = () => {
     }
     if (btn) btn.textContent = "Văn bản";
   }
+  updateWatermarkButtonUI();
 };
