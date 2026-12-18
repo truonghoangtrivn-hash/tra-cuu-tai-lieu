@@ -22,7 +22,7 @@ export const pdfState = {
   activePdfPage: 1,
   activePdfScale: 1.20,
   activeViewerRotation: 0,
-  hideWatermark: true,
+  hideWatermark: false,
   activeKw1: "",
   activeKw2: "",
   activeViewerDoc: null,
