@@ -6,7 +6,7 @@
 
 import { 
   app, auth, db, colRef, fileChunksColRef, folderConfigDocRef, tagConfigDocRef, synonymConfigDocRef,
-  binaryCache, pdfDocumentCache, MAX_TEXT_CHARS, MAX_BASE64_CHARS,
+  binaryCache, pdfDocumentCache, MAX_TEXT_CHARS, MAX_BASE64_CHARS, PPT_TO_PDF_CONVERTER_URL,
   safeGetLocal, safeSetLocal, cleanAndNormalizeVietnameseText, 
   toVietnameseLowerNFC, removeAccents, escapeHtml, escapeRegExp, 
   extractCleanTextFromExcelWorkbook, base64DataUrlToUint8Array,
@@ -1793,6 +1793,49 @@ window.removeUploadFileFromQueue = (idx) => {
   renderUploadQueueUI();
 };
 
+async function convertPptDataUrlToPdfViaCloud(dataUrl, fileName, mimeType) {
+  if (!PPT_TO_PDF_CONVERTER_URL) return null;
+  const res = await fetch(PPT_TO_PDF_CONVERTER_URL, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    redirect: "follow",
+    body: JSON.stringify({
+      base64: dataUrl,
+      fileName,
+      mimeType: mimeType || "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+    })
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const json = await res.json();
+  if (!json || !json.ok || !json.pdfBase64) {
+    throw new Error(json?.error || "Không nhận được PDF từ Google Apps Script.");
+  }
+  return {
+    pdfBase64: json.pdfBase64,
+    pdfSize: json.pdfSize || Math.round((json.pdfBase64.length * 3) / 4)
+  };
+}
+
+async function extractDigitalTextFromPdfBytesFast(uint8Bytes) {
+  if (!window.pdfjsLib || !uint8Bytes) return "";
+  let pdf = null;
+  try {
+    pdf = await window.pdfjsLib.getDocument({ data: uint8Bytes.slice(0) }).promise;
+    let out = "";
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i);
+      const tc = await page.getTextContent();
+      const pageText = cleanAndNormalizeVietnameseText((tc.items || []).map(it => it.str || "").join(" ")).replace(/\s+/g, " ").trim();
+      if (pageText) out += `[Trang ${i}]\n${pageText}\n\n`;
+    }
+    return out.trim();
+  } catch (e) {
+    return "";
+  } finally {
+    if (pdf) { try { await pdf.destroy(); } catch (e) {} }
+  }
+}
+
 if (fileInput) {
   fileInput.addEventListener('change', async (e) => {
     if (!isAdmin()) return;
@@ -1804,12 +1847,14 @@ if (fileInput) {
     const shouldSkipOcr = Boolean(skipFileOcrCheckbox?.checked);
 
     for (const file of files) {
-      const ext = file.name.split('.').pop().toLowerCase();
+      let ext = file.name.split('.').pop().toLowerCase();
       const itemObj = {
         fileId: "f_" + Date.now() + "_" + Math.random().toString(36).substring(2, 7),
         file, name: file.name, size: file.size, type: ext.toUpperCase(),
         base64Full: "", extractedText: "", status: "processing", 
-        statusMsg: shouldSkipOcr ? "Đang nạp tệp gốc..." : "Đang đọc tệp..."
+        statusMsg: (ext === 'pptx' || ext === 'ppt')
+          ? "Đang chuyển PowerPoint ➔ PDF chuẩn gốc..."
+          : (shouldSkipOcr ? "Đang nạp tệp gốc..." : "Đang đọc tệp...")
       };
       state.uploadFilesQueue.push(itemObj);
       renderUploadQueueUI();
@@ -1818,10 +1863,47 @@ if (fileInput) {
         itemObj.base64Full = await readFileAsDataURL(file);
         if (mySession !== state.activeUploadSessionId) return;
 
+        // TỰ ĐỘNG CHUYỂN POWERPOINT (.PPT / .PPTX) -> PDF CHUẨN GỐC 100% QUA GOOGLE SLIDES
+        let convertedPdfBytes = null;
+        if (ext === 'pptx' || ext === 'ppt') {
+          itemObj.statusMsg = "Đang chuyển PowerPoint ➔ PDF chuẩn gốc...";
+          renderUploadQueueUI();
+          try {
+            const pptMime = ext === 'ppt'
+              ? "application/vnd.ms-powerpoint"
+              : "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+            const converted = await convertPptDataUrlToPdfViaCloud(itemObj.base64Full, file.name, pptMime);
+            if (mySession !== state.activeUploadSessionId) return;
+            if (converted && converted.pdfBase64) {
+              itemObj.base64Full = converted.pdfBase64;
+              itemObj.name = file.name.replace(/\.pptx?$/i, ".pdf");
+              itemObj.type = "PDF";
+              itemObj.size = converted.pdfSize || itemObj.size;
+              convertedPdfBytes = base64DataUrlToUint8Array(converted.pdfBase64).bytes;
+              ext = 'pdf';
+            }
+          } catch (convErr) {
+            console.warn("Chuyển PowerPoint -> PDF thất bại, dự phòng đọc trực tiếp:", convErr);
+            itemObj.statusMsg = `Chuyển PDF lỗi, đang đọc trực tiếp...`;
+            renderUploadQueueUI();
+          }
+        }
+
         if (shouldSkipOcr) {
-          itemObj.extractedText = "";
-          itemObj.status = "done";
-          itemObj.statusMsg = "Đã nạp tệp gốc (Bỏ qua OCR)";
+          // Riêng PowerPoint vừa chuyển sang PDF: tự lấy nhanh lớp chữ số (0.1s, không chạy OCR) để tìm kiếm được ngay
+          if (convertedPdfBytes) {
+            itemObj.statusMsg = "Đang trích chữ từ bản PDF vừa chuyển...";
+            renderUploadQueueUI();
+            itemObj.extractedText = await extractDigitalTextFromPdfBytesFast(convertedPdfBytes);
+            if (mySession !== state.activeUploadSessionId) return;
+            itemObj.status = "done";
+            itemObj.statusMsg = "Đã chuyển PowerPoint ➔ PDF chuẩn gốc";
+            discoverSynonymSuggestionsFromText(itemObj.extractedText, `Tệp mới: ${itemObj.name}`);
+          } else {
+            itemObj.extractedText = "";
+            itemObj.status = "done";
+            itemObj.statusMsg = "Đã nạp tệp gốc (Bỏ qua OCR)";
+          }
           renderUploadQueueUI();
           continue;
         }
@@ -1835,7 +1917,7 @@ if (fileInput) {
         };
 
         if (ext === 'pdf') {
-          const ab = await file.arrayBuffer();
+          const ab = convertedPdfBytes ? convertedPdfBytes.buffer.slice(0) : await file.arrayBuffer();
           textResult = await extractPDFBufferWithSmartOCR(ab, onProgress, () => mySession !== state.activeUploadSessionId);
         } else if (ext === 'pptx') {
           itemObj.statusMsg = "Đang đọc các Slide PowerPoint...";
@@ -1861,7 +1943,7 @@ if (fileInput) {
         if (mySession !== state.activeUploadSessionId) return;
         itemObj.extractedText = (textResult || "").trim();
         itemObj.status = "done";
-        itemObj.statusMsg = "Hoàn tất";
+        itemObj.statusMsg = convertedPdfBytes ? "Đã chuyển PowerPoint ➔ PDF chuẩn gốc" : "Hoàn tất";
 
         discoverSynonymSuggestionsFromText(itemObj.extractedText, `Tệp mới: ${itemObj.name}`);
       } catch (err) {
