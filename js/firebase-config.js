@@ -66,6 +66,7 @@ export const MAX_BASE64_CHARS = 750000;
 export const BM25_K1 = 1.5;
 export const BM25_B = 0.75;
 export const PROXIMITY_CLOSE_WORDS = 35;
+export const PPT_TO_PDF_CONVERTER_URL = "https://script.google.com/macros/s/AKfycbxdiq2GCQqHi9mXwVNZEdg-EE9UXRDdoWGe3gN5fZVve2IUyndNrrA06PxioZennj4/exec";
 
 // 5. Bộ nhớ đệm tệp (RAM Cache giúp mở tức thì khi xem lại)
 export const binaryCache = new Map();
