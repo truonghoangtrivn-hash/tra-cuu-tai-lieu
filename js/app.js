@@ -48,6 +48,9 @@ import {
 import { 
   getDocsFromLocalDb, saveDocsToLocalDb, deleteDocFromLocalDb 
 } from "./db-cache.js";
+import { 
+  extractPptxTextFromArrayBuffer, buildExtractedPptxBytes 
+} from "./pptx-engine.js";
 
 let userManualFullTextOverride = null;
 let selectedUploadTags = new Set(["Tài liệu chung"]);
@@ -741,7 +744,12 @@ window.resetToDefaultSynonyms = async () => {
   performSearch();
 };
 
-// 6. TÍNH NĂNG "✂️ TẠO BẢN TRÍCH"
+// 6. TÍNH NĂNG "✂️ TẠO BẢN TRÍCH" ĐA ĐỊNH DẠNG (PDF, POWERPOINT, EXCEL, WORD, ẢNH, TEXT)
+let extractFileType = "PDF";
+let extractAllExcelSheets = [];
+let extractSelectedSheetsSet = new Set();
+let extractCustomTextBound = false;
+
 function uint8ArrayToBase64DataUrl(uint8Bytes, mimeType = "application/pdf") {
   let binary = "";
   const chunkSize = 0x8000;
@@ -756,6 +764,23 @@ function renderExtractQuickPagesPills() {
   const pagesInp = document.getElementById('extractPagesInput');
   if (!container) return;
 
+  // Chế độ chọn Sheet cho Excel
+  if (['XLSX', 'XLS', 'CSV'].includes(extractFileType)) {
+    container.innerHTML = extractAllExcelSheets.map((sName, sIdx) => {
+      const isSel = extractSelectedSheetsSet.has(sName);
+      const btnCls = isSel
+        ? "bg-[#A51C30] text-white font-extrabold border-[#A51C30] shadow-xs"
+        : "bg-white text-slate-700 hover:bg-slate-100 border-slate-300 font-semibold";
+      return `
+        <button type="button" onclick="window.toggleExtractQuickSheet(${sIdx})" class="px-2.5 py-1 rounded-lg border text-xs transition cursor-pointer select-none ${btnCls}">
+          <span>${isSel ? '✓ ' : '+ '}Sheet: ${escapeHtml(sName)}</span>
+        </button>`;
+    }).join('');
+    return;
+  }
+
+  // Chế độ chọn Trang (PDF) hoặc Slide (PowerPoint)
+  const unitLabel = (extractFileType === 'PPTX' || extractFileType === 'PPT') ? 'Slide' : 'Trang';
   const sortedSelected = Array.from(extractSelectedPagesSet).sort((a, b) => a - b);
   if (pagesInp) {
     pagesInp.value = sortedSelected.join(", ");
@@ -777,10 +802,26 @@ function renderExtractQuickPagesPills() {
       : "bg-white text-slate-700 hover:bg-slate-100 border-slate-300 font-semibold";
     return `
       <button type="button" onclick="window.toggleExtractQuickPage(${p})" class="px-2.5 py-1 rounded-lg border text-xs transition cursor-pointer select-none ${btnCls}">
-        <span>${isSel ? '✓ ' : '+ '}Trang ${p}${isAnchor ? ' (Đang xem)' : ''}</span>
+        <span>${isSel ? '✓ ' : '+ '}${unitLabel} ${p}${isAnchor ? ' (Đang xem)' : ''}</span>
       </button>`;
   }).join('');
 }
+
+window.toggleExtractQuickSheet = async (sheetIdx) => {
+  const sName = extractAllExcelSheets[sheetIdx];
+  if (!sName) return;
+  if (extractSelectedSheetsSet.has(sName)) {
+    if (extractSelectedSheetsSet.size <= 1) {
+      alert("Cần chọn ít nhất 1 Sheet để tạo bản trích!");
+      return;
+    }
+    extractSelectedSheetsSet.delete(sName);
+  } else {
+    extractSelectedSheetsSet.add(sName);
+  }
+  renderExtractQuickPagesPills();
+  await rebuildExtractedPdfAndTextInQueue();
+};
 
 window.toggleExtractQuickPage = async (pageNum) => {
   const p = parseInt(pageNum, 10);
@@ -788,7 +829,7 @@ window.toggleExtractQuickPage = async (pageNum) => {
 
   if (extractSelectedPagesSet.has(p)) {
     if (extractSelectedPagesSet.size <= 1) {
-      alert("Cần chọn ít nhất 1 trang để tạo bản trích!");
+      alert("Cần chọn ít nhất 1 trang/slide để tạo bản trích!");
       return;
     }
     extractSelectedPagesSet.delete(p);
@@ -824,7 +865,7 @@ window.applyCustomExtractPagesInput = async () => {
   });
 
   if (parsedPages.size === 0) {
-    alert(`Vui lòng nhập số trang hợp lệ từ 1 đến ${extractTotalPages}!`);
+    alert(`Vui lòng nhập số hợp lệ từ 1 đến ${extractTotalPages}!`);
     return;
   }
 
@@ -835,21 +876,118 @@ window.applyCustomExtractPagesInput = async () => {
 
 async function rebuildExtractedPdfAndTextInQueue() {
   if (!isExtractModeActive || !extractSourceDoc) return;
-  const sortedPages = Array.from(extractSelectedPagesSet).sort((a, b) => a - b);
-  if (sortedPages.length === 0) return;
-
   const mySession = state.activeUploadSessionId;
-  const pageRangeStr = sortedPages.length === 1 
-    ? `Trang_${sortedPages[0]}` 
-    : `Trang_${sortedPages[0]}-${sortedPages[sortedPages.length - 1]}`;
-  const cleanSrcName = (extractSourceFile?.fileName || extractSourceDoc.title || "Tai_lieu").replace(/\.pdf$/i, "");
-  const extractedFileName = `Trich_${cleanSrcName}_${pageRangeStr}.pdf`;
-
+  const cleanSrcName = (extractSourceFile?.fileName || extractSourceDoc.title || "Tai_lieu").replace(/\.[^/.]+$/, "");
   const sourcePages = (extractSourceDoc.indexedPages || []).filter(
     p => !p.isNote && !p.isPageAnnotation && !p.isFileNameBlock && !p.isMetaBlock
   );
-  const extractedTextBlocks = [];
 
+  // 1. TRÍCH EXCEL THEO SHEET (tạo file .xlsx độc lập)
+  if (['XLSX', 'XLS', 'CSV'].includes(extractFileType)) {
+    const selectedSheets = extractAllExcelSheets.filter(s => extractSelectedSheetsSet.has(s));
+    if (selectedSheets.length === 0) return;
+    const extractedFileName = `Trich_${cleanSrcName}_${selectedSheets.length}Sheet.xlsx`;
+    const queueItem = {
+      fileId: "f_ext_" + Date.now() + "_" + Math.random().toString(36).substring(2, 6),
+      name: extractedFileName, size: 0, type: "XLSX",
+      base64Full: "", extractedText: "", status: "processing",
+      statusMsg: `Đang trích ${selectedSheets.length} Sheet...`
+    };
+    state.uploadFilesQueue = [queueItem];
+    renderUploadQueueUI();
+
+    try {
+      const decoded = await fetchAttachedFileBinary(extractSourceDoc, extractSourceFile?.fileId);
+      if (mySession !== state.activeUploadSessionId) return;
+      if (decoded && decoded.bytes && window.XLSX) {
+        const srcWb = window.XLSX.read(decoded.bytes, { type: 'array' });
+        const newWb = window.XLSX.utils.book_new();
+        selectedSheets.forEach(sName => {
+          if (srcWb.Sheets[sName]) {
+            window.XLSX.utils.book_append_sheet(newWb, srcWb.Sheets[sName], sName);
+          }
+        });
+        const outArray = window.XLSX.write(newWb, { bookType: 'xlsx', type: 'array' });
+        const outBytes = new Uint8Array(outArray);
+        queueItem.size = outBytes.byteLength;
+        queueItem.base64Full = uint8ArrayToBase64DataUrl(outBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        queueItem.extractedText = extractCleanTextFromExcelWorkbook(newWb);
+      }
+      queueItem.status = "done";
+      queueItem.statusMsg = `Đã trích ${selectedSheets.length} Sheet (${selectedSheets.join(", ")})`;
+    } catch (err) {
+      queueItem.status = "done";
+      queueItem.statusMsg = "Đã chuẩn bị bản trích Excel";
+    }
+    renderUploadQueueUI();
+    return;
+  }
+
+  // 2. TRÍCH ẢNH (giữ nguyên ảnh gốc + văn bản tóm tắt + kế thừa hộp khoanh & ghi chú)
+  if (['PNG', 'JPG', 'JPEG', 'WEBP'].includes(extractFileType)) {
+    const extLower = extractFileType.toLowerCase();
+    const customTextEl = document.getElementById('extractCustomTextInput');
+    const customText = cleanAndNormalizeVietnameseText(customTextEl ? customTextEl.value.trim() : "");
+    const extractedFileName = `Trich_${cleanSrcName}.${extLower}`;
+    const queueItem = {
+      fileId: "f_ext_" + Date.now() + "_" + Math.random().toString(36).substring(2, 6),
+      name: extractedFileName, size: 0, type: extractFileType,
+      base64Full: "", extractedText: customText, status: "processing",
+      statusMsg: "Đang nạp ảnh gốc cho bản trích..."
+    };
+    state.uploadFilesQueue = [queueItem];
+    renderUploadQueueUI();
+
+    try {
+      const decoded = await fetchAttachedFileBinary(extractSourceDoc, extractSourceFile?.fileId);
+      if (mySession !== state.activeUploadSessionId) return;
+      if (decoded && decoded.bytes) {
+        queueItem.size = decoded.bytes.byteLength;
+        queueItem.base64Full = uint8ArrayToBase64DataUrl(decoded.bytes, decoded.mime || `image/${extLower}`);
+      }
+      queueItem.status = "done";
+      queueItem.statusMsg = "Đã sẵn sàng trích xuất ảnh";
+    } catch (e) {
+      queueItem.status = "done";
+      queueItem.statusMsg = "Đã sẵn sàng";
+    }
+    renderUploadQueueUI();
+    return;
+  }
+
+  // 3. TRÍCH WORD / TEXT (tạo tệp văn bản trích độc lập từ đoạn đã chọn/chỉnh sửa)
+  if (['DOCX', 'DOC', 'TXT', 'TEXT'].includes(extractFileType)) {
+    const customTextEl = document.getElementById('extractCustomTextInput');
+    const customText = cleanAndNormalizeVietnameseText(customTextEl ? customTextEl.value.trim() : "");
+    const utf8Bytes = new TextEncoder().encode(customText || "(Bản trích văn bản)");
+    const queueItem = {
+      fileId: "f_ext_" + Date.now() + "_" + Math.random().toString(36).substring(2, 6),
+      name: `Trich_${cleanSrcName}.txt`,
+      size: utf8Bytes.byteLength,
+      type: "TXT",
+      base64Full: uint8ArrayToBase64DataUrl(utf8Bytes, "text/plain;charset=utf-8"),
+      extractedText: customText,
+      status: "done",
+      statusMsg: `Đã sẵn sàng bản trích (${customText.length.toLocaleString()} ký tự)`
+    };
+    state.uploadFilesQueue = [queueItem];
+    renderUploadQueueUI();
+    return;
+  }
+
+  // 4. TRÍCH PDF HOẶC POWERPOINT (.PPTX) THEO TRANG / SLIDE
+  const sortedPages = Array.from(extractSelectedPagesSet).sort((a, b) => a - b);
+  if (sortedPages.length === 0) return;
+
+  const isPptx = (extractFileType === 'PPTX' || extractFileType === 'PPT');
+  const unitTag = isPptx ? 'Slide' : 'Trang';
+  const extOut = isPptx ? 'pptx' : 'pdf';
+  const pageRangeStr = sortedPages.length === 1 
+    ? `${unitTag}_${sortedPages[0]}` 
+    : `${unitTag}_${sortedPages[0]}-${sortedPages[sortedPages.length - 1]}`;
+  const extractedFileName = `Trich_${cleanSrcName}_${pageRangeStr}.${extOut}`;
+
+  const extractedTextBlocks = [];
   sortedPages.forEach((origPageNum, newIdx) => {
     const newPageNum = newIdx + 1;
     const matchedP = sourcePages.find(p => 
@@ -869,11 +1007,11 @@ async function rebuildExtractedPdfAndTextInQueue() {
     fileId: "f_ext_" + Date.now() + "_" + Math.random().toString(36).substring(2, 6),
     name: extractedFileName,
     size: 0,
-    type: "PDF",
+    type: isPptx ? "PPTX" : "PDF",
     base64Full: "",
     extractedText: combinedExtractedText,
     status: "processing",
-    statusMsg: `Đang trích trang (${sortedPages.join(", ")})...`
+    statusMsg: `Đang trích ${unitTag} (${sortedPages.join(", ")})...`
   };
 
   state.uploadFilesQueue = [queueItem];
@@ -883,46 +1021,51 @@ async function rebuildExtractedPdfAndTextInQueue() {
     const decoded = await fetchAttachedFileBinary(extractSourceDoc, extractSourceFile?.fileId);
     if (mySession !== state.activeUploadSessionId) return;
 
-    if (decoded && decoded.bytes && window.PDFLib) {
-      const srcPdfDoc = await window.PDFLib.PDFDocument.load(decoded.bytes.slice(0), { ignoreEncryption: true });
-      const newPdfDoc = await window.PDFLib.PDFDocument.create();
-      const totalPdfPages = srcPdfDoc.getPageCount();
+    if (decoded && decoded.bytes) {
+      if (isPptx) {
+        const newPptxBytes = await buildExtractedPptxBytes(decoded.bytes, sortedPages);
+        queueItem.size = newPptxBytes.byteLength;
+        queueItem.base64Full = uint8ArrayToBase64DataUrl(newPptxBytes, "application/vnd.openxmlformats-officedocument.presentationml.presentation");
+      } else if (window.PDFLib) {
+        const srcPdfDoc = await window.PDFLib.PDFDocument.load(decoded.bytes.slice(0), { ignoreEncryption: true });
+        const newPdfDoc = await window.PDFLib.PDFDocument.create();
+        const totalPdfPages = srcPdfDoc.getPageCount();
 
-      const zeroBasedIndices = sortedPages
-        .map(p => p - 1)
-        .filter(idx => idx >= 0 && idx < totalPdfPages);
+        const zeroBasedIndices = sortedPages
+          .map(p => p - 1)
+          .filter(idx => idx >= 0 && idx < totalPdfPages);
 
-      if (zeroBasedIndices.length > 0) {
-        const copiedPages = await newPdfDoc.copyPages(srcPdfDoc, zeroBasedIndices);
-        copiedPages.forEach(page => newPdfDoc.addPage(page));
-        const newPdfBytes = await newPdfDoc.save();
+        if (zeroBasedIndices.length > 0) {
+          const copiedPages = await newPdfDoc.copyPages(srcPdfDoc, zeroBasedIndices);
+          copiedPages.forEach(page => newPdfDoc.addPage(page));
+          const newPdfBytes = await newPdfDoc.save();
 
-        queueItem.size = newPdfBytes.byteLength;
-        queueItem.base64Full = uint8ArrayToBase64DataUrl(newPdfBytes, "application/pdf");
+          queueItem.size = newPdfBytes.byteLength;
+          queueItem.base64Full = uint8ArrayToBase64DataUrl(newPdfBytes, "application/pdf");
+        }
       }
     }
 
     queueItem.status = "done";
-    queueItem.statusMsg = `Đã trích ${sortedPages.length} trang (${sortedPages.join(", ")})`;
+    queueItem.statusMsg = `Đã trích ${sortedPages.length} ${unitTag} (${sortedPages.join(", ")})`;
   } catch (err) {
-    console.error("Lỗi khi cắt trang PDF:", err);
+    console.error("Lỗi khi cắt bản trích:", err);
     queueItem.status = "done";
-    queueItem.statusMsg = "Đã lấy văn bản trang trích";
+    queueItem.statusMsg = `Đã lấy văn bản ${unitTag} trích`;
   }
 
   renderUploadQueueUI();
 }
 
-// Mở cửa sổ Tạo bản trích
+// Mở cửa sổ Tạo bản trích đa định dạng từ Viewer
 window.openCreateExtractModalFromViewer = async () => {
   if (!isAdmin()) return;
   const curDoc = state.activeViewerDoc || pdfState.activeViewerDoc;
   if (!curDoc) return;
 
   const curFile = state.activeViewerFileItem || pdfState.activeViewerFileItem || (curDoc.filesList?.[0] || null);
-  const curPage = parseInt(pdfState.activePdfPage || 1, 10);
-  const realContentPages = (curDoc.indexedPages || []).filter(p => !p.isPageAnnotation && !p.isFileNameBlock && !p.isMetaBlock);
-  const totalPages = pdfState.activePdfInstance?.numPages || (realContentPages.length || 1);
+  const viewerMeta = window.getActiveViewerFormatMeta ? window.getActiveViewerFormatMeta() : {};
+  const fType = (curFile?.fileType || viewerMeta.fileType || 'TEXT').toUpperCase();
 
   state.uploadSessionCounter++;
   state.activeUploadSessionId = state.uploadSessionCounter;
@@ -932,12 +1075,18 @@ window.openCreateExtractModalFromViewer = async () => {
   isExtractModeActive = true;
   extractSourceDoc = curDoc;
   extractSourceFile = curFile;
-  extractAnchorPage = Math.max(1, Math.min(curPage, totalPages));
-  extractTotalPages = Math.max(1, totalPages);
-  extractSelectedPagesSet = new Set([extractAnchorPage]);
+  extractFileType = fType;
+  extractAllExcelSheets = [];
+  extractSelectedSheetsSet = new Set();
 
   const extractSec = document.getElementById('extractModeSection');
   const normalTitleSec = document.getElementById('normalTitleSection');
+  const pagesPickerGroup = document.getElementById('extractPagesPickerGroup');
+  const customRangeRow = document.getElementById('extractCustomRangeRow');
+  const textEditorSec = document.getElementById('extractTextEditorSection');
+  const customTextInp = document.getElementById('extractCustomTextInput');
+  const step1Label = document.getElementById('extractStep1Label');
+  const secHeading = document.getElementById('extractModeSectionHeading');
   const mainHeading = document.getElementById('uploadModalMainHeading');
   const subHeading = document.getElementById('uploadModalSubHeading');
   const badgeEl = document.getElementById('extractSourceDocBadge');
@@ -947,12 +1096,82 @@ window.openCreateExtractModalFromViewer = async () => {
   if (extractSec) extractSec.classList.remove('hidden');
   if (normalTitleSec) normalTitleSec.classList.add('hidden');
   if (mainHeading) mainHeading.textContent = `✂️ Tạo Bản trích từ: "${curDoc.title}"`;
-  if (subHeading) subHeading.textContent = "Kế thừa toàn bộ Hộp khoanh và Ghi chú trang tương ứng thành 1 tài liệu độc lập";
+  if (subHeading) subHeading.textContent = "Kế thừa toàn bộ Hộp khoanh và Ghi chú tương ứng thành 1 tài liệu độc lập";
   if (saveBtn) saveBtn.textContent = "Lưu bản trích độc lập";
-  if (badgeEl) badgeEl.textContent = `Gốc: ${curDoc.title} (${extractTotalPages} trang) • Đang xem: Trang ${extractAnchorPage}`;
-
   if (mainTitleInp) mainTitleInp.value = `Trích "${curDoc.title}"`;
   if (subTitleInp) subTitleInp.value = "";
+
+  // Cấu hình giao diện khung trích theo đúng loại tệp đang mở
+  if (['XLSX', 'XLS', 'CSV'].includes(fType)) {
+    extractAllExcelSheets = (viewerMeta.excelSheetNames && viewerMeta.excelSheetNames.length > 0)
+      ? [...viewerMeta.excelSheetNames]
+      : ["Sheet1"];
+    extractSelectedSheetsSet = new Set([extractAllExcelSheets[0]]);
+    if (secHeading) secHeading.textContent = "✂️ TRÍCH XUẤT SHEET EXCEL THÀNH TỆP ĐỘC LẬP";
+    if (step1Label) step1Label.textContent = "1. Chọn Sheet cần trích xuất:";
+    if (pagesPickerGroup) pagesPickerGroup.classList.remove('hidden');
+    if (customRangeRow) customRangeRow.classList.add('hidden');
+    if (textEditorSec) textEditorSec.classList.add('hidden');
+    if (badgeEl) badgeEl.textContent = `Excel: ${curFile?.fileName || curDoc.title} (${extractAllExcelSheets.length} Sheet)`;
+  } else if (['PNG', 'JPG', 'JPEG', 'WEBP', 'DOCX', 'DOC', 'TXT', 'TEXT'].includes(fType)) {
+    const isImg = ['PNG', 'JPG', 'JPEG', 'WEBP'].includes(fType);
+    if (secHeading) secHeading.textContent = isImg
+      ? "✂️ TẠO BẢN TRÍCH ẢNH ĐỘC LẬP (GIỮ NGUYÊN HỘP KHOANH & GHI CHÚ)"
+      : "✂️ TRÍCH XUẤT NỘI DUNG VĂN BẢN THÀNH TÀI LIỆU ĐỘC LẬP";
+    if (pagesPickerGroup) pagesPickerGroup.classList.add('hidden');
+    if (textEditorSec) textEditorSec.classList.remove('hidden');
+    if (badgeEl) badgeEl.textContent = `Gốc (${fType}): ${curFile?.fileName || curDoc.title}`;
+
+    const activeFileNameLower = (curFile?.fileName || "").trim().toLowerCase();
+    const realPages = (curDoc.indexedPages || []).filter(p =>
+      !p.isNote && !p.isPageAnnotation && !p.isFileNameBlock && !p.isMetaBlock &&
+      (!activeFileNameLower || !p.fileName || p.fileName.trim().toLowerCase() === activeFileNameLower)
+    );
+    const initialExcerpt = viewerMeta.currentTxtContent || realPages.map(p => (p.rawText || "").trim()).filter(Boolean).join("\n\n");
+    if (customTextInp) {
+      customTextInp.value = initialExcerpt;
+      if (!extractCustomTextBound) {
+        extractCustomTextBound = true;
+        let tmr = null;
+        customTextInp.addEventListener('input', () => {
+          if (!isExtractModeActive) return;
+          clearTimeout(tmr);
+          tmr = setTimeout(() => {
+            if (state.uploadFilesQueue[0]) {
+              const cleaned = cleanAndNormalizeVietnameseText(customTextInp.value.trim());
+              state.uploadFilesQueue[0].extractedText = cleaned;
+              if (state.uploadFilesQueue[0].type === "TXT") {
+                const bytes = new TextEncoder().encode(cleaned || "(Bản trích văn bản)");
+                state.uploadFilesQueue[0].size = bytes.byteLength;
+                state.uploadFilesQueue[0].base64Full = uint8ArrayToBase64DataUrl(bytes, "text/plain;charset=utf-8");
+              }
+              renderUploadQueueUI();
+            }
+          }, 150);
+        });
+      }
+    }
+  } else {
+    const isPptx = (fType === 'PPTX' || fType === 'PPT');
+    const curPage = parseInt(pdfState.activePdfPage || 1, 10);
+    const realContentPages = (curDoc.indexedPages || []).filter(p => !p.isPageAnnotation && !p.isFileNameBlock && !p.isMetaBlock);
+    const totalPages = isPptx
+      ? (viewerMeta.totalPptxSlides || realContentPages.length || 1)
+      : (pdfState.activePdfInstance?.numPages || realContentPages.length || 1);
+
+    extractAnchorPage = Math.max(1, Math.min(curPage, totalPages));
+    extractTotalPages = Math.max(1, totalPages);
+    extractSelectedPagesSet = new Set([extractAnchorPage]);
+
+    if (secHeading) secHeading.textContent = isPptx
+      ? "✂️ TRÍCH XUẤT SLIDE POWERPOINT THÀNH TỆP ĐỘC LẬP"
+      : "✂️ TRÍCH XUẤT TRANG PDF THÀNH TÀI LIỆU ĐỘC LẬP";
+    if (step1Label) step1Label.textContent = isPptx ? "1. Chọn Slide cần trích xuất:" : "1. Chọn trang cần trích xuất:";
+    if (pagesPickerGroup) pagesPickerGroup.classList.remove('hidden');
+    if (customRangeRow) customRangeRow.classList.remove('hidden');
+    if (textEditorSec) textEditorSec.classList.add('hidden');
+    if (badgeEl) badgeEl.textContent = `Gốc: ${curDoc.title} (${extractTotalPages} ${isPptx ? 'Slide' : 'trang'}) • Đang xem: ${isPptx ? 'Slide' : 'Trang'} ${extractAnchorPage}`;
+  }
 
   if (!state.customTags.includes("Bản trích")) {
     state.customTags.unshift("Bản trích");
@@ -1618,6 +1837,11 @@ if (fileInput) {
         if (ext === 'pdf') {
           const ab = await file.arrayBuffer();
           textResult = await extractPDFBufferWithSmartOCR(ab, onProgress, () => mySession !== state.activeUploadSessionId);
+        } else if (ext === 'pptx') {
+          itemObj.statusMsg = "Đang đọc các Slide PowerPoint...";
+          renderUploadQueueUI();
+          const ab = await file.arrayBuffer();
+          textResult = await extractPptxTextFromArrayBuffer(ab);
         } else if (ext === 'docx') {
           itemObj.statusMsg = "Đang đọc tài liệu Word...";
           renderUploadQueueUI();
@@ -2290,30 +2514,38 @@ if (saveBtn) {
     let finalDrawings = [];
 
     if (isExtractModeActive && extractSourceDoc) {
+      const isPagedExtract = (extractFileType === 'PDF' || extractFileType === 'PPTX' || extractFileType === 'PPT');
       const sortedPages = Array.from(extractSelectedPagesSet).sort((a, b) => a - b);
-      
+      const srcFileId = extractSourceFile?.fileId || "";
+
       const srcDrawings = Array.isArray(extractSourceDoc.drawings) ? extractSourceDoc.drawings : [];
       finalDrawings = srcDrawings
-        .filter(d => sortedPages.includes(d.pageNum))
+        .filter(d => {
+          if (srcFileId && d.fileId && d.fileId !== srcFileId) return false;
+          return isPagedExtract ? sortedPages.includes(d.pageNum) : true;
+        })
         .map(d => {
-          const newPageNum = sortedPages.indexOf(d.pageNum) + 1;
+          const newPageNum = isPagedExtract ? (sortedPages.indexOf(d.pageNum) + 1) : 1;
           return {
             ...d,
             id: "drw_ext_" + Date.now() + "_" + Math.random().toString(36).substring(2, 6),
-            pageNum: newPageNum,
+            pageNum: Math.max(1, newPageNum),
             fileId: null
           };
         });
 
       const srcAnnots = Array.isArray(extractSourceDoc.annotations) ? extractSourceDoc.annotations : [];
       finalAnnotations = srcAnnots
-        .filter(a => sortedPages.includes(a.pageNum))
+        .filter(a => {
+          if (srcFileId && a.fileId && a.fileId !== srcFileId) return false;
+          return isPagedExtract ? sortedPages.includes(a.pageNum) : true;
+        })
         .map(a => {
-          const newPageNum = sortedPages.indexOf(a.pageNum) + 1;
+          const newPageNum = isPagedExtract ? (sortedPages.indexOf(a.pageNum) + 1) : 1;
           return {
             ...a,
             id: "pnote_ext_" + Date.now() + "_" + Math.random().toString(36).substring(2, 6),
-            pageNum: newPageNum,
+            pageNum: Math.max(1, newPageNum),
             fileId: null
           };
         });
