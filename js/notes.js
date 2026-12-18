@@ -1,6 +1,7 @@
 // ========================================================
 // FILE: js/notes.js
-// BƯỚC 1: GHI NHỚ VỊ TRÍ CUỘN CHÍNH XÁC CỦA DÒNG ĐANG XEM KHI LƯU GHI CHÚ
+// NÂNG CẤP ĐA ĐỊNH DẠNG: GHI NHỚ VỊ TRÍ CUỘN CHÍNH XÁC CHO TẤT CẢ ĐỊNH DẠNG
+// (PDF, POWERPOINT THEO TỪNG SLIDE, WORD, EXCEL, ẢNH, TEXT)
 // + TỰ ĐỘNG CẬP NHẬT CHỈ MỤC TÌM KIẾM TỨC THÌ KHI THÊM/SỬA/XÓA GHI CHÚ
 // ========================================================
 
@@ -12,7 +13,6 @@ import {
 import { state } from "./state.js";
 import { pdfState } from "./pdf-engine.js";
 
-// Biến theo dõi tài liệu/tệp đang mở để tự động làm mới Thanh Ghi chú khi đổi tài liệu
 let lastSyncedDocAndFileKey = "";
 let lastSyncedPageNum = -1;
 
@@ -24,7 +24,28 @@ function getCurrentActiveDocAndFileIdentity() {
   const docGroupId = curDoc?.docGroupId || docId;
   const fileId = curFile?.fileId || "file_legacy";
   const fileName = (curFile?.fileName || curDoc?.fileName || curDoc?.title || "").trim();
-  return { curDoc, curFile, docId, docGroupId, fileId, fileName };
+  const fileType = (curFile?.fileType || curDoc?.fileType || "PDF").toUpperCase();
+  return { curDoc, curFile, docId, docGroupId, fileId, fileName, fileType };
+}
+
+function getActiveUnitLabel(fileType) {
+  return (fileType === "PPTX" || fileType === "PPT") ? "Slide" : "Trang";
+}
+
+function findActiveNoteContainerSlot(pageNum) {
+  const otherW = document.getElementById('otherOriginalWrapper');
+  if (otherW && !otherW.classList.contains('hidden')) {
+    return otherW.querySelector(`[data-page-num="${pageNum}"].pdf-page-slot`)
+      || otherW.querySelector(`#pdf-page-slot-${pageNum}`)
+      || otherW;
+  }
+  const pdfW = document.getElementById('pdfCanvasWrapper');
+  if (pdfW && !pdfW.classList.contains('hidden')) {
+    return pdfW.querySelector(`#pdf-page-slot-${pageNum}`) || document.getElementById(`pdf-page-slot-${pageNum}`);
+  }
+  const rawW = document.getElementById('rawTextWrapper');
+  if (rawW && !rawW.classList.contains('hidden')) return rawW;
+  return document.getElementById(`pdf-page-slot-${pageNum}`);
 }
 
 // 2. Kiểm tra một ghi chú có thuộc về đúng Tài liệu & Tệp đang mở hay không
@@ -91,14 +112,17 @@ window.toggleLeftPageNotesPanel = (show = null) => {
   }
 };
 
-// 5. Cập nhật nhãn "Tự động gắn vào: Trang X" khi người dùng chuyển trang hoặc cuộn trang
+// 5. Cập nhật nhãn "Tự động gắn vào: Trang X / Slide X" khi chuyển trang hoặc cuộn
 export function updateLeftSidebarCurrentPageIndicator(pageNum) {
   const curPage = parseInt(pageNum || pdfState.activePdfPage || 1, 10);
   lastSyncedPageNum = curPage;
 
+  const identity = getCurrentActiveDocAndFileIdentity();
+  const unitLabel = getActiveUnitLabel(identity.fileType);
+
   const targetBadge = document.getElementById('leftNoteTargetPageBadge');
   if (targetBadge) {
-    targetBadge.textContent = `Trang ${curPage}`;
+    targetBadge.textContent = `${unitLabel} ${curPage}`;
   }
 
   document.querySelectorAll('.left-page-note-card').forEach(card => {
@@ -113,18 +137,20 @@ export function updateLeftSidebarCurrentPageIndicator(pageNum) {
 
 window.updateLeftSidebarCurrentPageIndicator = updateLeftSidebarCurrentPageIndicator;
 
-// 6. Hiển thị danh sách ghi chú (Sắp xếp theo thứ tự trang tăng dần)
+// 6. Hiển thị danh sách ghi chú (Sắp xếp theo thứ tự trang / vị trí tăng dần)
 export function renderLeftPageNotesSidebar() {
   const listEl = document.getElementById('leftPageNotesList');
   const countBadge = document.getElementById('leftNotesCountBadge');
   const collapsedCount = document.getElementById('leftNotesCollapsedCount');
   if (!listEl) return;
 
-  const curPage = parseInt(pdfState.activePdfPage || 1, 10);
-  const targetBadge = document.getElementById('leftNoteTargetPageBadge');
-  if (targetBadge) targetBadge.textContent = `Trang ${curPage}`;
-
   const identity = getCurrentActiveDocAndFileIdentity();
+  const unitLabel = getActiveUnitLabel(identity.fileType);
+  const curPage = parseInt(pdfState.activePdfPage || 1, 10);
+
+  const targetBadge = document.getElementById('leftNoteTargetPageBadge');
+  if (targetBadge) targetBadge.textContent = `${unitLabel} ${curPage}`;
+
   lastSyncedDocAndFileKey = `${identity.docId}__${identity.fileId}__${identity.fileName}`;
   lastSyncedPageNum = curPage;
 
@@ -168,7 +194,7 @@ export function renderLeftPageNotesSidebar() {
       <div class="${cardCls}" data-page="${pNum}" data-file-id="${escapeHtml(item.fileId || '')}" onclick="window.jumpToLeftPageNote(${pNum}, '${escapeHtml(item.fileId || '')}', ${ratio})">
         <div class="flex items-center justify-between gap-1.5">
           <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-extrabold ${isCurrentPage ? 'bg-amber-400 text-slate-950' : 'bg-sky-500/20 text-sky-300 border border-sky-500/30'}">
-            <span>📌 Trang ${pNum}</span>
+            <span>📌 ${unitLabel} ${pNum}</span>
           </span>
           <div class="flex items-center gap-1" onclick="event.stopPropagation()">
             <button type="button" onclick="window.editLeftPageNote('${item.id}')" class="text-[11px] text-slate-400 hover:text-amber-300 px-1.5 py-0.5 rounded hover:bg-slate-700/80 transition cursor-pointer" title="Sửa ghi chú">✏️</button>
@@ -186,7 +212,7 @@ export function renderLeftPageNotesSidebar() {
 
 window.renderLeftPageNotesSidebar = renderLeftPageNotesSidebar;
 
-// 7. Tạo ghi chú mới: ĐO CHÍNH XÁC VỊ TRÍ CHIỀU DỌC (% ĐỘ CAO TRÊN TRANG)
+// 7. Tạo ghi chú mới: ĐO CHÍNH XÁC VỊ TRÍ CHIỀU DỌC (% ĐỘ CAO) TRÊN MỌI ĐỊNH DẠNG
 window.addQuickPageNoteFromSidebar = async () => {
   const identity = getCurrentActiveDocAndFileIdentity();
   if (!identity.curDoc) return;
@@ -203,15 +229,15 @@ window.addQuickPageNoteFromSidebar = async () => {
 
   const curPage = parseInt(pdfState.activePdfPage || 1, 10);
   const container = document.getElementById('viewerScrollContainer');
-  const slotEl = document.getElementById(`pdf-page-slot-${curPage}`);
+  const slotEl = findActiveNoteContainerSlot(curPage);
 
   let scrollRatioInPage = 0.35;
   if (slotEl && container) {
-    const slotTop = slotEl.offsetTop;
-    const slotHeight = Math.max(1, slotEl.offsetHeight);
-    const viewCenterY = container.scrollTop + (container.clientHeight / 2);
-    const relativeY = viewCenterY - slotTop;
-    scrollRatioInPage = Math.max(0, Math.min(1, relativeY / slotHeight));
+    const cRect = container.getBoundingClientRect();
+    const sRect = slotEl.getBoundingClientRect();
+    const viewCenterClientY = cRect.top + (cRect.height / 2);
+    const relativeY = viewCenterClientY - sRect.top;
+    scrollRatioInPage = Math.max(0, Math.min(1, relativeY / Math.max(1, sRect.height)));
   }
 
   const newAnnot = {
@@ -249,7 +275,7 @@ if (leftNoteInpEl) {
   });
 }
 
-// 8. BẤM VÀO GHI CHÚ -> NHẢY TỨC THÌ ĐẾN ĐÚNG DÒNG/ĐOẠN VĂN ĐÃ LƯU
+// 8. BẤM VÀO GHI CHÚ -> NHẢY TỨC THÌ ĐẾN ĐÚNG DÒNG/SLIDE/ĐOẠN VĂN ĐÃ LƯU
 window.jumpToLeftPageNote = async (pageNum, fileId, scrollRatio = 0.35) => {
   const targetPage = parseInt(pageNum || 1, 10);
   if (fileId && state.activeViewerFileItem?.fileId && state.activeViewerFileItem.fileId !== fileId) {
@@ -262,18 +288,8 @@ window.jumpToLeftPageNote = async (pageNum, fileId, scrollRatio = 0.35) => {
     await window.goToPdfPageWithOffset(targetPage, scrollRatio);
   } else if (window.goToPdfPage) {
     await window.goToPdfPage(targetPage);
-    
-    setTimeout(() => {
-      const slotEl = document.getElementById(`pdf-page-slot-${targetPage}`);
-      const container = document.getElementById('viewerScrollContainer');
-      if (slotEl && container) {
-        const targetTop = slotEl.offsetTop + (slotEl.offsetHeight * scrollRatio) - (container.clientHeight / 2);
-        container.style.scrollBehavior = 'auto';
-        container.scrollTop = Math.max(0, targetTop);
-      }
-    }, 150);
   }
-  
+
   updateLeftSidebarCurrentPageIndicator(targetPage);
 };
 
@@ -284,7 +300,8 @@ window.editLeftPageNote = async (annId) => {
   const target = identity.curDoc.annotations.find(a => a.id === annId);
   if (!target) return;
 
-  const updatedNote = prompt(`✏️ Chỉnh sửa ghi chú (Trang ${target.pageNum || 1}):`, target.note || "");
+  const unitLabel = getActiveUnitLabel(identity.fileType);
+  const updatedNote = prompt(`✏️ Chỉnh sửa ghi chú (${unitLabel} ${target.pageNum || 1}):`, target.note || "");
   if (updatedNote === null) return;
   const cleaned = cleanAndNormalizeVietnameseText(updatedNote.trim());
   if (!cleaned) {
@@ -302,7 +319,8 @@ window.deleteLeftPageNote = async (annId) => {
   const target = identity.curDoc.annotations.find(a => a.id === annId);
   if (!target) return;
 
-  if (!confirm(`Bạn có chắc muốn xóa ghi chú ở Trang ${target.pageNum || 1} không?`)) return;
+  const unitLabel = getActiveUnitLabel(identity.fileType);
+  if (!confirm(`Bạn có chắc muốn xóa ghi chú ở ${unitLabel} ${target.pageNum || 1} không?`)) return;
   identity.curDoc.annotations = identity.curDoc.annotations.filter(a => a.id !== annId);
   await saveDocAnnotationsToCloud(identity.curDoc);
 };
