@@ -26,6 +26,9 @@ export function getFileBadgeMini(fileType) {
   if (t === 'PDF') {
     return `<span class="text-[10px] font-bold text-[#A51C30] bg-rose-50 border border-rose-200 px-1.5 py-0.2 rounded shrink-0">PDF</span>`;
   }
+  if (['PPTX', 'PPT'].includes(t)) {
+    return `<span class="text-[10px] font-bold text-orange-700 bg-orange-50 border border-orange-200 px-1.5 py-0.2 rounded shrink-0">PPTX</span>`;
+  }
   if (['DOCX', 'DOC'].includes(t)) {
     return `<span class="text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.2 rounded shrink-0">WORD</span>`;
   }
