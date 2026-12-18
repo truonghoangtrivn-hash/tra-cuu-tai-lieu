@@ -25,7 +25,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="css/style.css">
 
-  <!-- Thư viện đọc & cắt tài liệu (PDF.js, PDF-Lib cắt trang PDF, Word, Excel, OCR) -->
+  <!-- Thư viện đọc & cắt tài liệu (PDF.js, PDF-Lib, Word, Excel, JSZip PowerPoint, OCR) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
@@ -255,7 +255,7 @@
       <div class="bg-gradient-to-r from-slate-900 to-[#7F1424] text-white px-4 sm:px-5 py-3.5 flex justify-between items-center shrink-0 border-b border-[#A51C30]">
         <div>
           <h3 id="uploadModalMainHeading" class="font-extrabold text-sm sm:text-base tracking-tight">Đăng tải Bài đăng & Đa tệp Tài liệu lên Đám mây</h3>
-          <p id="uploadModalSubHeading" class="text-[11px] text-slate-300">Đính kèm đồng thời nhiều tài liệu: PDF, Word, Excel, Ảnh, Text trực tiếp...</p>
+          <p id="uploadModalSubHeading" class="text-[11px] text-slate-300">Đính kèm đồng thời nhiều tài liệu: PDF, PowerPoint, Word, Excel, Ảnh, Text...</p>
         </div>
         <button type="button" onclick="window.closeUploadModal()" class="text-slate-300 hover:text-white text-2xl font-bold leading-none cursor-pointer">&times;</button>
       </div>
@@ -289,18 +289,6 @@
             </label>
             <textarea id="extractCustomTextInput" rows="5" placeholder="Nội dung văn bản trích xuất..." class="w-full border border-slate-300 bg-white rounded-lg p-2.5 text-xs leading-relaxed text-slate-900 focus:outline-none focus:border-[#A51C30] focus:ring-2 focus:ring-rose-100 resize-y"></textarea>
           </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-1 border-t border-amber-200/80">
-            <div class="sm:col-span-5">
-              <label class="block text-xs font-bold text-slate-700 mb-1">2. Tựa đề chính (Tự động)</label>
-              <input type="text" id="extractMainTitleInput" class="w-full border border-slate-300 bg-slate-100/90 rounded-lg px-3 py-2 text-xs sm:text-sm font-extrabold text-slate-800 focus:border-[#A51C30] outline-none">
-            </div>
-            <div class="sm:col-span-7">
-              <label class="block text-xs font-extrabold text-[#A51C30] mb-1">3. Tựa đề phụ (Bắt buộc nhập *)</label>
-              <input type="text" id="extractSubTitleInput" placeholder="Nhập tên nội dung trích (vd: Ghế lối thoát hiểm)..." class="w-full border-2 border-[#A51C30] bg-white rounded-lg px-3 py-2 text-xs sm:text-sm font-bold text-slate-900 placeholder:font-normal placeholder:italic focus:ring-2 focus:ring-rose-100 outline-none">
-            </div>
-          </div>
-        </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-1 border-t border-amber-200/80">
             <div class="sm:col-span-5">
@@ -365,10 +353,10 @@
           <div class="flex flex-col sm:flex-row items-center justify-between gap-3">
             <div class="text-left">
               <div class="text-xs sm:text-sm font-bold text-slate-800">📎 Danh sách tệp đính kèm trong bài đăng</div>
-              <p class="text-[11px] text-slate-500 italic mt-0.5">Chọn cùng lúc nhiều tệp: PDF, Word, Excel, Ảnh, Text...</p>
+              <p class="text-[11px] text-slate-500 italic mt-0.5">Chọn cùng lúc nhiều tệp: PDF, PowerPoint (.ppt, .pptx), Word, Excel, Ảnh, Text...</p>
             </div>
             <div class="flex items-center gap-2">
-              <input type="file" id="fileInput" multiple accept=".pdf,.docx,.xlsx,.xls,.pptx,.txt,.csv,.png,.jpg,.jpeg,.webp" class="hidden">
+              <input type="file" id="fileInput" multiple accept=".pdf,.docx,.xlsx,.xls,.ppt,.pptx,.txt,.csv,.png,.jpg,.jpeg,.webp" class="hidden">
               <button type="button" onclick="document.getElementById('fileInput').click()" class="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-extrabold text-xs shadow-sm flex items-center gap-1.5 cursor-pointer transition">
                 <span>+ Thêm tệp</span>
               </button>
@@ -547,6 +535,7 @@
           <button type="button" id="viewerWatermarkBtn" onclick="window.toggleWatermarkRemoval()" class="h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-sky-700/80 hover:bg-sky-600 text-white border border-sky-500/60 text-[11px] sm:text-xs font-bold transition flex items-center gap-1 cursor-pointer whitespace-nowrap" title="Bật/tắt chế độ ẩn watermark (đang ẩn watermark)">
             <span>💧</span><span class="hidden md:inline">Ẩn WM</span>
           </button>
+
           <!-- NÚT TÌM KIẾM TRONG TỆP -->
           <button type="button" id="viewerSearchToggleBtn" onclick="window.toggleInDocSearchBar()" class="h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-slate-800 hover:bg-sky-600 text-slate-200 hover:text-white border border-slate-700 text-[11px] sm:text-xs font-bold transition flex items-center gap-1 cursor-pointer" title="Tìm kiếm chữ trong tài liệu này">
             <span>🔍</span><span class="hidden md:inline">Tìm trong tệp</span>
@@ -557,7 +546,7 @@
             <span>✂️</span><span class="hidden sm:inline">Tạo bản trích</span>
           </button>
 
-          <!-- CỤM NÚT QUẢN TRỊ BÀI ĐĂNG (CHỈ ADMIN THẤY: SỬA, THẺ, XÓA) -->
+          <!-- CỤM NÚT QUẢN TRỊ BÀI ĐĂNG (CHỈ ADMIN THẤY: SỬA, XÓA) -->
           <div id="viewerAdminActionsGroup" class="hidden items-center gap-1 shrink-0">
             <button type="button" id="viewerEditDocBtn" onclick="window.editCurrentViewerDoc()" class="h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white border border-amber-500/70 text-[11px] sm:text-xs font-bold transition flex items-center gap-1 cursor-pointer" title="Chỉnh sửa nội dung / tệp bài đăng này">
               <span>✏️</span><span class="hidden md:inline">Sửa</span>
