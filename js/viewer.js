@@ -1065,6 +1065,95 @@ export function setupMobilePinchToZoomGesture() {
 }
 
 // ============================================================================
+// 8.5. BẤM GIỮ CHUỘT TRÁI KÉO DI CHUYỂN XEM TÀI LIỆU MỌI HƯỚNG (PC)
+// - Mặc định bật cho tất cả định dạng gốc (PDF, Word, Excel, Ảnh, PowerPoint, Text)
+// - Tự động nhường chuột khi bật Khoanh hộp, khi giữ phím Shift để bôi đen chữ,
+//   khi ở chế độ Văn bản sạch, hoặc khi bấm trực tiếp lên thanh cuộn
+// ============================================================================
+function setupDesktopMouseDragPan() {
+  const container = document.getElementById('viewerScrollContainer');
+  if (!container || container.dataset.dragPanBound === 'true') return;
+  container.dataset.dragPanBound = 'true';
+
+  let isMouseDraggingPan = false;
+  let dragPanStartX = 0;
+  let dragPanStartY = 0;
+  let dragPanOriginScrollLeft = 0;
+  let dragPanOriginScrollTop = 0;
+
+  const canContainerPan = () => {
+    return (container.scrollWidth > container.clientWidth + 2) || (container.scrollHeight > container.clientHeight + 2);
+  };
+
+  const updateHoverCursor = (shiftHeld = false) => {
+    if (isMouseDraggingPan) return;
+    const shouldGrab = !shiftHeld && !pdfState.isDrawingMode && !state.isRawTextMode && canContainerPan();
+    const desired = shouldGrab ? 'grab' : '';
+    if (container.style.cursor !== desired) {
+      container.style.cursor = desired;
+    }
+  };
+
+  const stopMouseDragPan = () => {
+    if (!isMouseDraggingPan) return;
+    isMouseDraggingPan = false;
+    container.style.userSelect = '';
+    updateHoverCursor(false);
+  };
+
+  container.addEventListener('mousedown', (e) => {
+    if (e.button !== 0 || e.shiftKey || pdfState.isDrawingMode || state.isRawTextMode) return;
+    if (e.target && e.target.closest && e.target.closest('button, a, input, textarea, select')) return;
+
+    // Không can thiệp nếu người dùng bấm trực tiếp lên thanh cuộn dọc/ngang
+    const rect = container.getBoundingClientRect();
+    if ((e.clientX - rect.left) >= container.clientWidth || (e.clientY - rect.top) >= container.clientHeight) return;
+
+    if (!canContainerPan()) return;
+
+    isMouseDraggingPan = true;
+    dragPanStartX = e.clientX;
+    dragPanStartY = e.clientY;
+    dragPanOriginScrollLeft = container.scrollLeft;
+    dragPanOriginScrollTop = container.scrollTop;
+
+    container.style.cursor = 'grabbing';
+    container.style.userSelect = 'none';
+    container.style.scrollBehavior = 'auto';
+    e.preventDefault();
+  });
+
+  container.addEventListener('mousemove', (e) => {
+    if (!isMouseDraggingPan) {
+      updateHoverCursor(e.shiftKey);
+    }
+  }, { passive: true });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!isMouseDraggingPan) return;
+    if (pdfState.isDrawingMode) {
+      stopMouseDragPan();
+      return;
+    }
+    const dx = e.clientX - dragPanStartX;
+    const dy = e.clientY - dragPanStartY;
+    container.scrollLeft = dragPanOriginScrollLeft - dx;
+    container.scrollTop = dragPanOriginScrollTop - dy;
+  });
+
+  window.addEventListener('mouseup', stopMouseDragPan);
+  window.addEventListener('blur', stopMouseDragPan);
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Shift' && !isMouseDraggingPan) updateHoverCursor(true);
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.key === 'Shift' && !isMouseDraggingPan) updateHoverCursor(false);
+  });
+}
+
+setupDesktopMouseDragPan();
+
+// ============================================================================
 // 9. NHẢY TỚI TRANG / SLIDE / VỊ TRÍ GHI CHÚ ĐỒNG BỘ CHO MỌI ĐỊNH DẠNG
 // ============================================================================
 window.goToPdfPageWithOffset = async (val, scrollRatio = 0.42) => {
