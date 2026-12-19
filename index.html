@@ -173,16 +173,32 @@
           </div>
         </div>
 
-        <!-- THANH LỌC THẺ NGHIỆP VỤ 1 CHẠM -->
-        <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-100 flex-wrap">
-          <div class="flex items-center gap-1.5 flex-wrap min-w-0" id="tagFilterBar">
-            <span class="text-xs font-bold text-slate-600 mr-1 flex items-center gap-1 shrink-0">
-              <span>🏷️ Thẻ:</span>
-            </span>
-            <button type="button" onclick="window.selectTagFilter('ALL')" id="tagBtn-ALL" class="tag-pill-btn active px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-extrabold bg-[#A51C30] text-white shadow-sm transition cursor-pointer">Tất cả thẻ</button>
+        <!-- THANH LỌC THẺ NGHIỆP VỤ GỌN NHẸ (MẶC ĐỊNH THU GỌN + HIỆN GỢI Ý THEO KẾT QUẢ) -->
+        <div class="pt-2.5 border-t border-slate-100 space-y-2.5">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-1.5 flex-wrap min-w-0 flex-1" id="tagFilterBar">
+              <span class="text-xs font-bold text-slate-600 mr-0.5 flex items-center gap-1 shrink-0">
+                <span>🏷️ Thẻ:</span>
+              </span>
+              <button type="button" onclick="window.selectTagFilter('ALL')" id="tagBtn-ALL" class="tag-pill-btn active px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-extrabold bg-[#A51C30] text-white shadow-sm transition cursor-pointer shrink-0">Tất cả thẻ</button>
+              <div id="suggestedTagsList" class="flex items-center gap-1.5 flex-wrap"></div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" id="toggleAllTagsDrawerBtn" onclick="window.toggleAllTagsDrawer()" class="text-[11px] sm:text-xs font-bold text-slate-700 hover:text-[#A51C30] bg-slate-100 hover:bg-rose-50 border border-slate-300 hover:border-rose-200 px-2.5 py-1 rounded-md transition cursor-pointer whitespace-nowrap">
+                <span>📂 Toàn bộ thẻ ▼</span>
+              </button>
+              <button type="button" id="btnCreateTagMain" onclick="window.promptCreateTag()" class="hidden text-[11px] sm:text-xs font-bold text-[#A51C30] hover:text-[#801424] bg-rose-50 hover:bg-rose-100 border border-rose-200 px-2.5 py-1 rounded-md transition cursor-pointer shrink-0">+ Thẻ mới</button>
+            </div>
+          </div>
+
+          <!-- NGĂN KÉO CHỨA TOÀN BỘ THẺ (MẶC ĐỊNH THU GỌN TRÊN CẢ PC & ĐIỆN THOẠI) -->
+          <div id="allTagsDrawer" class="hidden p-2.5 sm:p-3 bg-slate-50/90 border border-slate-200 rounded-xl space-y-2">
+            <div class="flex items-center justify-between gap-2 text-[11px] text-slate-500 font-semibold border-b border-slate-200/80 pb-1.5">
+              <span>Danh sách toàn bộ thẻ phân loại (bấm để lọc theo thẻ):</span>
+              <button type="button" onclick="window.toggleAllTagsDrawer(false)" class="text-slate-500 hover:text-[#A51C30] font-bold cursor-pointer">Thu gọn ▲</button>
+            </div>
             <div id="dynamicTagsList" class="flex items-center gap-1.5 flex-wrap"></div>
           </div>
-          <button type="button" id="btnCreateTagMain" onclick="window.promptCreateTag()" class="hidden text-xs font-bold text-[#A51C30] hover:text-[#801424] bg-rose-50 hover:bg-rose-100 border border-rose-200 px-2.5 py-1 rounded-md transition cursor-pointer shrink-0">+ Thẻ mới</button>
         </div>
       </div>
 
