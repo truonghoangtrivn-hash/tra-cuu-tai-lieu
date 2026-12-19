@@ -833,7 +833,7 @@ export function performSearch() {
 
 window.performSearch = performSearch;
 
-// 10. THẺ KẾT QUẢ THOÁNG RÕ: HÀNG 1 HIỆN ĐẦY ĐỦ TÊN BÀI ĐĂNG, CÁC HÀNG DƯỚI HIỆN TỪNG TỆP ĐÍNH KÈM
+// 10. THẺ KẾT QUẢ PHONG CÁCH HARVARD CAO CẤP: PHỐI MÀU TIÊU ĐỀ XEN KẼ ĐỎ HARVARD ⟷ XANH NAVY OXFORD
 export function renderCompactDocRowHtml(itemObj, rankIdx) {
   const { doc: d, bestMatch, matchedPages = [] } = itemObj;
   const bestPageNum = bestMatch ? bestMatch.pageNum : 1;
@@ -851,10 +851,27 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
     || (filesList.length > 0 ? filesList[0] : null);
   const targetFileId = targetFileObj ? targetFileObj.fileId : '';
 
-  const isOdd = (rankIdx % 2 !== 0);
-  const cardBgClass = isOdd 
-    ? 'bg-slate-100/80 border-slate-300' 
-    : 'bg-white border-slate-200';
+  // Phối màu 2 tông cổ điển cao cấp xen kẽ: #1,#3,#5 Tông Đỏ Harvard | #2,#4,#6 Tông Xanh Navy Oxford
+  const isEvenCard = (rankIdx % 2 !== 0);
+  const theme = isEvenCard
+    ? {
+        cardCls: 'bg-slate-50/40 border-slate-300/90 border-l-4 border-l-[#1E3A5F] hover:border-[#1E3A5F]/80',
+        headerCls: 'bg-gradient-to-r from-[#EEF4FA] via-sky-50/70 to-white border-b border-slate-200/90',
+        rankBadgeCls: 'bg-[#1E3A5F] text-white',
+        titleCls: 'text-[#0F294A] group-hover:text-[#1E3A5F]',
+        snippetBorderCls: 'border-[#1E3A5F]',
+        bestFileRowCls: 'bg-sky-50/70 border-sky-200/90 hover:bg-sky-100/70',
+        bestFilePillCls: 'text-[#1E3A5F] bg-sky-50 border-sky-300'
+      }
+    : {
+        cardCls: 'bg-white border-slate-300/90 border-l-4 border-l-[#A51C30] hover:border-[#A51C30]/80',
+        headerCls: 'bg-gradient-to-r from-[#FDF2F4] via-rose-50/70 to-white border-b border-rose-200/70',
+        rankBadgeCls: 'bg-[#A51C30] text-white',
+        titleCls: 'text-[#7F1424] group-hover:text-[#A51C30]',
+        snippetBorderCls: 'border-[#A51C30]',
+        bestFileRowCls: 'bg-rose-50/60 border-rose-200/90 hover:bg-rose-100/70',
+        bestFilePillCls: 'text-[#A51C30] bg-rose-50 border-rose-300'
+      };
 
   const isAnnMatch = Boolean(bestMatch?.pageObj?.isPageAnnotation);
 
@@ -894,15 +911,15 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
 
         const pillCls = fileMatch.pageObj?.isPageAnnotation
           ? "text-amber-900 bg-amber-100 border-amber-300"
-          : (isBestFile ? "text-[#A51C30] bg-rose-50 border-rose-300" : "text-slate-700 bg-white border-slate-300");
+          : (isBestFile ? theme.bestFilePillCls : "text-slate-700 bg-white border-slate-300");
 
         fileBadgeHtml = `<span class="text-[11px] font-extrabold border px-2 py-0.5 rounded-md shrink-0 whitespace-nowrap shadow-2xs ${pillCls}">${escapeHtml(posText)}</span>`;
       }
 
       const fileClickPage = fileMatch ? (fileMatch.pageNum || 1) : 1;
       const rowCls = isBestFile
-        ? "bg-rose-50/60 border-rose-200/90 hover:bg-rose-100/70"
-        : (fileMatch ? "bg-amber-50/40 border-amber-200/80 hover:bg-amber-100/60" : "bg-slate-50/80 border-slate-200/80 hover:bg-slate-100");
+        ? theme.bestFileRowCls
+        : (fileMatch ? "bg-amber-50/40 border-amber-200/80 hover:bg-amber-100/60" : "bg-white/90 border-slate-200/90 hover:bg-slate-100");
 
       return `
         <div onclick="event.stopPropagation(); window.saveCurrentSearchInputsToHistory(); if(window.openOriginalAtPage) window.openOriginalAtPage('${d.id}', ${fileClickPage}, '${escapeHtml(f.fileId || '')}')"
@@ -919,12 +936,12 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
       ? `<div class="flex items-center"><span class="text-[11px] font-extrabold text-[#A51C30] bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md">🏷️ Khớp Tiêu đề / Chủ đề</span></div>`
       : "";
 
-    attachedFilesRowsHtml = `<div class="space-y-1.5 pt-0.5">${metaNoticeHtml}${rowsHtml}</div>`;
+    attachedFilesRowsHtml = `<div class="space-y-1.5">${metaNoticeHtml}${rowsHtml}</div>`;
   } else {
     const fallbackLabel = formatProximityBadgeLabel(bestMatch, d);
     attachedFilesRowsHtml = `
-      <div class="flex items-center pt-0.5">
-        <span class="text-[11px] font-extrabold text-slate-700 bg-slate-50 border border-slate-300 px-2.5 py-0.5 rounded-md">${escapeHtml(fallbackLabel)}</span>
+      <div class="flex items-center">
+        <span class="text-[11px] font-extrabold text-slate-700 bg-white border border-slate-300 px-2.5 py-0.5 rounded-md">${escapeHtml(fallbackLabel)}</span>
       </div>`;
   }
 
@@ -933,7 +950,7 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
   if (directNotePage && directNotePage.rawText && directNotePage.rawText.trim() && !bestMatch?.pageObj?.isNote) {
     const highlightedNote = highlightBothKeywordsInPlainText(directNotePage.rawText.trim(), kw1Val, kw2Val, true);
     noteBoxHtml = `
-      <div class="bg-white/80 border border-slate-200 rounded-lg p-2.5 text-xs text-slate-800 space-y-1">
+      <div class="bg-white border border-slate-200 rounded-lg p-2.5 text-xs text-slate-800 space-y-1">
         <div class="flex items-center gap-1.5 font-bold text-[11px] text-[#A51C30]">
           <span>📝 Ghi chú văn bản / Chỉ đạo:</span>
         </div>
@@ -943,30 +960,32 @@ export function renderCompactDocRowHtml(itemObj, rankIdx) {
 
   return `
     <div onclick="window.saveCurrentSearchInputsToHistory(); if(window.openOriginalAtPage) window.openOriginalAtPage('${d.id}', ${bestPageNum}, '${targetFileId}')" 
-         class="harvard-result-card group cursor-pointer rounded-xl border ${cardBgClass} hover:border-[#A51C30] hover:shadow-md px-4 py-3.5 space-y-2.5 transition-all duration-150">
+         class="harvard-result-card group cursor-pointer rounded-xl border ${theme.cardCls} shadow-sm hover:shadow-md overflow-hidden transition-all duration-150">
       
-      <!-- HÀNG 1: HIỆN ĐẦY ĐỦ TÊN BÀI ĐĂNG (100% CHIỀU NGANG) -->
-      <div class="flex items-start gap-2.5 w-full">
-        <span class="text-xs font-black text-[#A51C30] bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md shrink-0 mt-0.5">#${rankIdx + 1}</span>
-        <div class="font-bold text-slate-900 group-hover:text-[#A51C30] text-sm sm:text-base leading-snug break-words flex-1 tracking-tight">
+      <!-- THANH TIÊU ĐỀ NỔI BẬT PHỦ MÀU TINH TẾ -->
+      <div class="${theme.headerCls} px-4 py-2.5 flex items-start gap-2.5 w-full">
+        <span class="text-xs font-extrabold ${theme.rankBadgeCls} px-2.5 py-0.5 rounded-md shadow-2xs shrink-0 mt-0.5">#${rankIdx + 1}</span>
+        <div class="font-extrabold ${theme.titleCls} text-sm sm:text-base leading-snug break-words flex-1 tracking-tight transition-colors">
           ${highlightBothKeywordsInPlainText(d.title, kw1Val, kw2Val, true)}
         </div>
       </div>
 
-      <!-- CÁC HÀNG DƯỚI: TÊN TỪNG TỆP ĐÍNH KÈM TRONG BÀI ĐĂNG + VỊ TRÍ TRANG KHỚP -->
-      ${attachedFilesRowsHtml}
+      <!-- PHẦN THÂN THẺ: TỆP ĐÍNH KÈM & TRÍCH ĐOẠN NGỮ CẢNH -->
+      <div class="px-4 py-3 space-y-2.5">
+        ${attachedFilesRowsHtml}
 
-      ${noteBoxHtml}
+        ${noteBoxHtml}
 
-      ${snippetHtml ? `
-        <div class="text-xs text-slate-700 bg-white border-l-4 ${isAnnMatch ? 'border-amber-500' : 'border-[#A51C30]'} border-t border-r border-b border-slate-200 rounded-r-lg px-3.5 py-2.5 leading-relaxed shadow-2xs">
-          <div class="line-clamp-3 sm:line-clamp-4 font-normal text-slate-800">${snippetHtml}</div>
-        </div>
-      ` : ''}
+        ${snippetHtml ? `
+          <div class="text-xs text-slate-700 bg-white border-l-4 ${isAnnMatch ? 'border-amber-500' : theme.snippetBorderCls} border-t border-r border-b border-slate-200 rounded-r-lg px-3.5 py-2.5 leading-relaxed shadow-2xs">
+            <div class="line-clamp-3 sm:line-clamp-4 font-normal text-slate-800">${snippetHtml}</div>
+          </div>
+        ` : ''}
+      </div>
     </div>`;
 }
 
-// 11. HIỂN THỊ KẾT QUẢ
+// 11. HIỂN THỊ KẾT QUẢ KÈM ĐƯỜNG GẠCH CÁCH NGANG TINH TẾ GIỮA CÁC THẺ
 export function renderResults(closeItems, distantItems, fuzzyItems) {
   const resultsList = document.getElementById('resultsList');
   if (!resultsList) return;
@@ -976,19 +995,23 @@ export function renderResults(closeItems, distantItems, fuzzyItems) {
     return;
   }
 
+  const cardDividerHtml = `
+    <div class="py-1.5 flex items-center select-none" aria-hidden="true">
+      <div class="h-[1px] w-full bg-gradient-to-r from-transparent via-slate-300 to-transparent"></div>
+    </div>`;
+
   let html = "";
   if (closeItems.length > 0) {
-    html += `<div class="space-y-2.5"><div class="text-xs font-extrabold text-[#A51C30] uppercase tracking-wider px-1">Kết quả khớp gần nhau:</div>${closeItems.map((it, i) => renderCompactDocRowHtml(it, i)).join('')}</div>`;
+    html += `<div class="space-y-1.5"><div class="text-xs font-extrabold text-[#A51C30] uppercase tracking-wider px-1 pb-1">Kết quả khớp gần nhau:</div>${closeItems.map((it, i) => renderCompactDocRowHtml(it, i)).join(cardDividerHtml)}</div>`;
   }
   if (distantItems.length > 0) {
-    html += `<div class="pt-3 space-y-2.5"><div class="text-xs font-bold text-slate-500 uppercase tracking-wider px-1">Kết quả cùng trang / 2 trang liền kề:</div>${distantItems.map((it, i) => renderCompactDocRowHtml(it, i + closeItems.length)).join('')}</div>`;
+    html += `<div class="pt-4 space-y-1.5"><div class="text-xs font-bold text-slate-500 uppercase tracking-wider px-1 pb-1">Kết quả cùng trang / 2 trang liền kề:</div>${distantItems.map((it, i) => renderCompactDocRowHtml(it, i + closeItems.length)).join(cardDividerHtml)}</div>`;
   }
   if (fuzzyItems.length > 0) {
-    html += `<div class="pt-3 space-y-2.5"><div class="text-xs font-bold text-slate-500 uppercase tracking-wider px-1">Gợi ý khớp trên bản Scan mờ:</div>${fuzzyItems.map((it, i) => renderCompactDocRowHtml(it, i + closeItems.length + distantItems.length)).join('')}</div>`;
+    html += `<div class="pt-4 space-y-1.5"><div class="text-xs font-bold text-slate-500 uppercase tracking-wider px-1 pb-1">Gợi ý khớp trên bản Scan mờ:</div>${fuzzyItems.map((it, i) => renderCompactDocRowHtml(it, i + closeItems.length + distantItems.length)).join(cardDividerHtml)}</div>`;
   }
   resultsList.innerHTML = html;
 }
-
 // 12. Gắn bộ lắng nghe sự kiện
 const debouncedSearch = debounce(performSearch, 140);
 const sInp1 = document.getElementById('searchInput1');
