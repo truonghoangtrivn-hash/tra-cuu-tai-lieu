@@ -162,7 +162,7 @@ export function renderFolderTree() {
               return `
                 <div ${dragItemHtml} 
                      onclick="window.clickFileInTree('${d.id}', ${targetOpenPage}, '${targetFileId || ''}')" 
-                     class="group relative flex items-center justify-between gap-2 px-3 py-2.5 cursor-pointer transition-colors duration-100 hover:bg-rose-100/80 ${docItemStyle}">
+                     class="group relative flex items-center justify-between gap-2 px-3 py-1.5 cursor-pointer transition-colors duration-100 hover:bg-rose-100/80 ${docItemStyle}">
                   <div class="flex-1 min-w-0">
                     <span class="block text-xs leading-relaxed break-words whitespace-normal font-medium tracking-tight text-slate-800 group-hover:text-[#A51C30] transition-colors duration-100">${escapeHtml(d.title)}</span>
                   </div>
