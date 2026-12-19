@@ -127,39 +127,39 @@ export function renderTagFilterPills() {
     drawer.classList.toggle('hidden', !isAllTagsDrawerOpen);
   }
 
-  // A. HÀNG GỌN NHẸ BÊN NGOÀI: Hiện các thẻ người dùng đang tự chọn + Toàn bộ thẻ gợi ý từ kết quả tìm kiếm
-  if (suggestedContainer) {
-    const manualSelectedTags = isAll ? [] : Array.from(state.currentSelectedTags).filter(t => t && t !== "ALL");
-    const suggestedMap = new Map(currentSearchSuggestedTags.map(s => [s.name, s.count]));
-    const shownSet = new Set();
-    const parts = [];
+  // A. HÀNG GỌN NHẸ BÊN NGOÀI: Tự động dàn đều 100% bề ngang điện thoại, không để lại khoảng trống trắng
+if (suggestedContainer) {
+ const manualSelectedTags = isAll ? [] : Array.from(state.currentSelectedTags).filter(t => t && t !== "ALL");
+ const suggestedMap = new Map(currentSearchSuggestedTags.map(s => [s.name, s.count]));
+ const shownSet = new Set();
+ const parts = [];
 
-    // 1. Hiện các thẻ đang được người dùng tự chọn (màu đỏ đậm, bấm lại để bỏ chọn)
-    manualSelectedTags.forEach(tag => {
-      shownSet.add(tag);
-      const cnt = suggestedMap.get(tag);
-      const countLabel = cnt !== undefined ? ` <span class="opacity-85">(${cnt})</span>` : "";
-      parts.push(`
-        <button type="button" onclick="window.selectTagFilter('${escapeHtml(tag)}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-bold bg-[#A51C30] text-white shadow-xs border border-[#A51C30] transition cursor-pointer select-none" title="Đang lọc theo thẻ này (bấm để bỏ chọn)">
-          <span>✓ ${escapeHtml(tag)}${countLabel}</span>
-        </button>`);
-    });
+ // 1. Hiện các thẻ đang được người dùng tự chọn (màu đỏ đậm, bấm lại để bỏ chọn)
+ manualSelectedTags.forEach(tag => {
+   shownSet.add(tag);
+   const cnt = suggestedMap.get(tag);
+   const countLabel = cnt !== undefined ? ` <span class="opacity-85">(${cnt})</span>` : "";
+   parts.push(`
+     <button type="button" onclick="window.selectTagFilter('${escapeHtml(tag)}')" class="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[10.5px] sm:text-xs font-bold bg-[#A51C30] text-white shadow-2xs border border-[#A51C30] transition cursor-pointer select-none max-w-full text-left" title="Đang lọc theo thẻ này (bấm để bỏ chọn)">
+       <span class="break-words">✓ ${escapeHtml(tag)}${countLabel}</span>
+     </button>`);
+ });
 
-    // 2. Hiện toàn bộ các thẻ gợi ý còn lại từ chính các bài khớp kết quả (ở trạng thái chưa chọn)
-    const unselectedSuggestions = currentSearchSuggestedTags.filter(s => !shownSet.has(s.name));
-    if (unselectedSuggestions.length > 0) {
-      parts.push(`<span class="text-[11px] font-bold text-amber-800 ml-1 shrink-0">💡 Gợi ý:</span>`);
-      unselectedSuggestions.forEach(s => {
-        parts.push(`
-          <button type="button" onclick="window.selectTagFilter('${escapeHtml(s.name)}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-semibold bg-amber-50 hover:bg-rose-50 text-amber-950 hover:text-[#A51C30] border border-amber-300 hover:border-[#A51C30] transition cursor-pointer select-none" title="Bấm để lọc kết quả theo thẻ này">
-            <span>${escapeHtml(s.name)}</span>
-            <span class="text-[10px] font-extrabold text-amber-800 bg-amber-200/70 px-1.5 py-0.2 rounded-full">${s.count}</span>
-          </button>`);
-      });
-    }
+ // 2. Hiện toàn bộ các thẻ gợi ý từ các bài khớp kết quả (dàn ngang ôm sát, chữ dài tự xuống dòng)
+ const unselectedSuggestions = currentSearchSuggestedTags.filter(s => !shownSet.has(s.name));
+ if (unselectedSuggestions.length > 0) {
+   parts.push(`<span class="text-[10.5px] sm:text-xs font-bold text-amber-800 shrink-0 self-center">💡 Gợi ý:</span>`);
+   unselectedSuggestions.forEach(s => {
+     parts.push(`
+       <button type="button" onclick="window.selectTagFilter('${escapeHtml(s.name)}')" class="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[10.5px] sm:text-xs font-semibold bg-amber-50 hover:bg-rose-50 text-amber-950 hover:text-[#A51C30] border border-amber-300 hover:border-[#A51C30] transition cursor-pointer select-none max-w-full text-left" title="Bấm để lọc theo thẻ này">
+         <span class="break-words">${escapeHtml(s.name)}</span>
+         <span class="text-[9.5px] font-extrabold text-amber-900 bg-amber-200/80 px-1.5 py-0.2 rounded-full shrink-0">${s.count}</span>
+       </button>`);
+   });
+ }
 
-    suggestedContainer.innerHTML = parts.join('');
-  }
+ suggestedContainer.innerHTML = parts.join('');
+}
 
   // B. NGĂN KÉO TOÀN BỘ THẺ (chỉ hiển thị khi người dùng bấm "📂 Toàn bộ thẻ ▼")
   if (container) {
